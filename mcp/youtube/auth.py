@@ -57,7 +57,7 @@ def main():
         print(f"Connected Channel: {ch.get('title')} ({ch.get('custom_url') or ch.get('id')})")
         print(f"Subscribers: {ch.get('subscribers')} | Videos: {ch.get('video_count')}")
     print(f"Token saved to: {token_file}")
-    print("\nYou can now search YouTube, view your channel, subscriptions, and playlists via Antigravity!")
+    print("\nYou can now search YouTube, view your channel, subscriptions, and playlists via Stewart!")
     return 0
 
 if __name__ == "__main__":

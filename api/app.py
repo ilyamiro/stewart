@@ -27,10 +27,8 @@ from utils import load_yaml, filter_lang_config, load_lang, notify, sanitize_fil
 
 from .commands.tree import Manager
 from .commands.tools import ToolRegistry, ActionTool
-from .commands.router import CommandRouter
 from .commands.actions import BaseAction, ActionParameters, ActionResult, ExecutionContext, Field
 from .services.desktop import DesktopService, get_desktop_service
-from .commands.ollama import OllamaToolCaller
 from .events.events import Event, EventLogger
 from .locales.service import Locale, LocalePluginService
 from .files.caching import Runtime
@@ -227,8 +225,6 @@ class AppAPI:
         self.manager = Manager()
         self.Command = self.manager.Command
         self.tool_registry = ToolRegistry(self)
-        self.router = CommandRouter(self.manager, self.tool_registry, self.config)
-        self.manager.set_router(self.router)
         self.ActionTool = ActionTool
         self.BaseAction = BaseAction
         self.ActionParameters = ActionParameters

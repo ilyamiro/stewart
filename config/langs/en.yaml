@@ -468,6 +468,25 @@ commands:
     - - enable
       - free
       - speech
+    - - turn
+      - 'on'
+      - free
+      - speech
+    - - enable
+      - free
+      - speech
+      - mode
+    - - free
+      - speech
+    - - enable
+      - unrestricted
+      - mode
+    - - turn
+      - 'on'
+      - unrestricted
+      - mode
+    - - unrestricted
+      - mode
     parameters:
       way: 'on'
     responses:
@@ -477,7 +496,11 @@ commands:
     - Word recognition is set to free mode, sir
     - Voice recognition systems were unrestrained
     - Restrains were turned off, sir
-    synonyms: null
+    synonyms:
+      enable:
+      - activate
+      mode:
+      - speech
   - action: grammar_restrict
     command:
     - disable
@@ -489,15 +512,37 @@ commands:
       - 'off'
       - free
       - mode
+    - - turn
+      - 'off'
+      - free
+      - speech
+    - - disable
+      - free
+      - speech
     - - disable
       - free
       - mode
+    - - enable
+      - restricted
+      - mode
+    - - turn
+      - 'on'
+      - restricted
+      - mode
+    - - restricted
+      - mode
     parameters:
       way: 'off'
-    responses: []
+    responses:
+    - Voice recognition is now restricted, sir
+    - Accuracy is boosted, sir
+    - Free speech is disabled, sir
+    - I have enabled restricted command mode, sir
+    - Restricted recognition enabled, sir
     synonyms:
       disable:
       - disabled
+      - deactivate
   - action: hotkey
     command:
     - close

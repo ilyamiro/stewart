@@ -20,6 +20,8 @@ log = logging.getLogger("app")
 class App:
     def __init__(self, api):
         self.api = api
+        self.config = getattr(api, "config", {}) or {}
+        self.lang = getattr(api, "lang", "ru")
         self._action_executor = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="stewart-action")
 
     @staticmethod
@@ -38,30 +40,21 @@ class App:
     def start(self, start_time):
         self.trigger_timed_needed = self.config["settings"]["trigger"]["trigger-mode"] != "disabled"
         self.tree_init()
-        self.start_telegram_server()
-
-    def start_telegram_server(self):
-        if not self.config.get("telegram", {}).get("enabled", True):
-            return
-        try:
-            from mcp.telegram_bridge.daemon import start_daemon_in_thread
-            start_daemon_in_thread(self)
-        except Exception as e:
-            log.warning(f"Could not start Telegram server: {e}")
 
     def run(self, stt=None, last_time=None):
         self.running = True
 
         if not self.config["settings"]["text-mode"]:
             self.stt = stt
-            self.last_time = time.time() if not last_time else last_time
+            self.last_time = time.time()
 
-            if self.config["audio"]["stt"]["speech-mode-restricted"] and getattr(self.stt, "backend", "vosk") == "vosk":
-                self.grammar_recognition_restricted_create()
+            if self.config.get("audio", {}).get("stt", {}).get("speech-mode-restricted", False) and getattr(self.stt, "backend", "vosk") == "vosk":
+                grammar_path = self.get_or_create_grammar_file()
                 self.stt.recognizer = self.stt.set_grammar(
-                    f"{PROJECT_DIR}/data/grammar/grammar-{self.lang}.txt",
+                    str(grammar_path),
                     self.stt.create_new_recognizer()
                 )
+                log.info(f"Initialized Vosk STT in restricted grammar mode from: {grammar_path}")
 
             if self.stt and hasattr(self.stt, "set_command_vocabulary"):
                 triggers = self.config.get("settings", {}).get("trigger", {}).get("triggers", ["stewart"])
@@ -110,79 +103,6 @@ class App:
             for word in self.stt.listen(data):
                 self.process_trigger(word)
 
-    def ask_voice_confirmation(self, prompt: str, timeout: float = 8.0) -> bool:
-        if not prompt:
-            prompt = "Do you confirm this action, Sir?"
-
-        print(f'Stewart: "{prompt}"')
-        self.api.say(prompt)
-
-        while getattr(self.api, "is_speaking", False):
-            time.sleep(0.05)
-
-        chime_file = None
-        try:
-            from data.constants import DEFAULT_DATA_DIR
-            for cand in [Path(__file__).resolve().parent.parent / "data/sounds/beep.wav", DEFAULT_DATA_DIR / "sounds/beep.wav"]:
-                if cand.exists():
-                    chime_file = str(cand)
-                    break
-            if chime_file:
-                from audio.tts.synthesis import play_audio
-                play_audio(chime_file)
-        except Exception:
-            pass
-
-        is_text_mode = getattr(self.config.get("settings", {}), "text-mode", False) if isinstance(self.config.get("settings"), dict) else False
-        if is_text_mode or not hasattr(self, "stt") or not self.stt:
-            try:
-                ans = input(f"[Voice Confirmation] {prompt} [yes/no]: ").strip().lower()
-                try:
-                    from gui.animation import set_user_text
-                    set_user_text(ans)
-                except Exception:
-                    pass
-                return ans in ("y", "yes", "sure", "proceed", "do it", "confirm", "yeah", "yep", "да", "давай", "подтверждаю")
-            except Exception:
-                return False
-
-        affirmatives = {"yes", "sure", "proceed", "do it", "confirm", "yeah", "yep", "ok", "okay", "да", "давай", "подтверждаю", "конечно", "делай"}
-        negatives = {"no", "cancel", "stop", "don't", "abort", "нет", "отмена", "не надо", "стоп"}
-
-        if hasattr(self.stt, "flush"):
-            self.stt.flush()
-
-        start_time = time.time()
-        while time.time() - start_time < timeout:
-            try:
-                data = self.stt.stream.read(1024, exception_on_overflow=False)
-                for phrase in self.stt.listen(data):
-                    clean_phrase = phrase.strip().lower()
-                    words = set(clean_phrase.split())
-                    if words.intersection(affirmatives):
-                        try:
-                            from gui.animation import set_user_text
-                            set_user_text(phrase.strip())
-                        except Exception:
-                            pass
-                        if chime_file:
-                            try:
-                                play_audio(chime_file)
-                            except Exception:
-                                pass
-                        return True
-                    if words.intersection(negatives):
-                        try:
-                            from gui.animation import set_user_text
-                            set_user_text(phrase.strip())
-                        except Exception:
-                            pass
-                        return False
-            except Exception:
-                break
-
-        return False
-
     def handle(self, request):
         if not request:
             if self.config["settings"]["trigger"]["trigger-mode"] != "disabled":
@@ -207,29 +127,6 @@ class App:
             if len(result) == 1:
                 command = result[0]
                 cmd_obj = command[0]
-
-                if getattr(cmd_obj, "needs_confirmation", False) or cmd_obj.action == "confirmation":
-                    conf_prompt = cmd_obj.parameters.get("prompt", cmd_obj.parameters.get("text", ""))
-                    confirmed = self.ask_voice_confirmation(conf_prompt)
-                    if confirmed:
-                        orig_req = cmd_obj.parameters.get("original_request", request)
-                        router = getattr(self.api, "router", None)
-                        if router and hasattr(router, "agy_caller"):
-                            exec_res = router.agy_caller.execute_request(orig_req, confirmed=True)
-                            if exec_res:
-                                self.api.say(str(exec_res))
-                        else:
-                            self.api.say("Confirmed, proceeding Sir.")
-                    else:
-                        self.api.say("Understood, cancelled Sir.")
-                    return
-
-                if cmd_obj.action == "speak":
-                    text_to_speak = cmd_obj.parameters.get("text") or (cmd_obj.responses[0] if cmd_obj.responses else "")
-                    if text_to_speak:
-                        print(f'Stewart: "{text_to_speak}"')
-                        self.api.say(text_to_speak)
-                    return
 
                 print(f"✓ ⚡ Executing: {cmd_obj.action} ({' '.join(cmd_obj.keywords)})")
                 action_res = self.do(command, request=request)
@@ -264,22 +161,7 @@ class App:
             ))
 
         else:
-            router = getattr(self.api, "router", None)
-            if router:
-                routed = router.route(request, history=self.api.eventLogger.history)
-                if routed:
-                    for cmd_pair in routed:
-                        cmd = cmd_pair[0]
-                        if cmd.action == "speak":
-                            text_to_speak = cmd.parameters.get("text", "")
-                            if text_to_speak:
-                                self.api.say(text_to_speak)
-                        else:
-                            self.do(cmd_pair, request=request)
-                else:
-                    self.api.__no_command_callback__(context=request, history=self.api.eventLogger.history)
-            else:
-                self.api.__no_command_callback__(context=request, history=self.api.eventLogger.history)
+            self.api.__no_command_callback__(context=request, history=self.api.eventLogger.history)
 
         self.api.eventLogger.length(self.config["settings"]["max-history-length"])
 
@@ -416,9 +298,7 @@ class App:
 
         if hasattr(self.api, "tool_registry"):
             self.api.tool_registry.sync_from_app(self.api)
-        if hasattr(self.api, "router"):
-            self.api.router.config = self.config
-            self.api.router.initialize()
+            self.api.tool_registry.sync_from_mcp()
 
     def add_command(self, com: list, action: str, parameters: dict = None, responses: list = None,
                     synonyms: dict = None, equivalents: list = None, tts: bool = False, continues: bool = False):
@@ -466,8 +346,6 @@ class App:
         return {"status": "success", "action": cmd_obj.action, "context": command[1]}
 
     def find_action(self, name):
-        if name == "speak":
-            return lambda command=None, context=None, history=None: self.api.say(command.parameters.get("text", "") if command else (context or ""))
         action = self.api.__actions__.get(name)
         if action is not None:
             return action
@@ -477,25 +355,82 @@ class App:
                 return tool.func
         return None
 
-    def grammar_recognition_restricted_create(self):
-        with open(f"{PROJECT_DIR}/data/grammar/grammar-{self.lang}.txt", "w") as file:
-            file.write('["' + " ".join(self.config["settings"]["trigger"].get("triggers")))
-            file.write(self.config["audio"]["stt"].get("restricted-add-line"))
-            file.write(" " + self.api.manager.construct_recognizer_string() + '"]')
+    def get_or_create_grammar_file(self) -> Path:
+        from data.constants import USER_DATA_DIR, PROJECT_DIR
+        lang = getattr(self, "lang", None) or getattr(self.api, "lang", "ru")
+        grammar_dirs = [
+            USER_DATA_DIR / "grammar",
+            Path(PROJECT_DIR) / "data/grammar",
+        ]
+        for gdir in grammar_dirs:
+            candidate = gdir / f"grammar-{lang}.txt"
+            if candidate.exists() and candidate.stat().st_size > 0:
+                return candidate
+        return self.grammar_recognition_restricted_create()
+
+    def grammar_recognition_restricted_create(self) -> Path:
+        from data.constants import USER_DATA_DIR, PROJECT_DIR
+        lang = getattr(self, "lang", None) or getattr(self.api, "lang", "ru")
+        triggers = self.config.get("settings", {}).get("trigger", {}).get("triggers") or ["stewart", "стюарт"]
+        restricted_add = self.config.get("audio", {}).get("stt", {}).get("restricted-add-line", "") or ""
+        rec_str = self.api.manager.construct_recognizer_string() if hasattr(self.api, "manager") and self.api.manager else ""
+        content = '["' + " ".join(triggers) + ((" " + restricted_add.strip()) if restricted_add.strip() else "") + ((" " + rec_str.strip()) if rec_str.strip() else "") + '"]'
+
+        for target_dir in [USER_DATA_DIR / "grammar", Path(PROJECT_DIR) / "data/grammar"]:
+            try:
+                target_dir.mkdir(parents=True, exist_ok=True)
+                target_path = target_dir / f"grammar-{lang}.txt"
+                with open(target_path, "w", encoding="utf-8") as file:
+                    file.write(content)
+                log.info(f"Created restricted grammar file at: {target_path}")
+                return target_path
+            except Exception as e:
+                log.warning(f"Could not write grammar file to {target_dir}: {e}")
+
+        fallback = Path(f"/tmp/stewart-grammar-{lang}.txt")
+        with open(fallback, "w", encoding="utf-8") as file:
+            file.write(content)
+        return fallback
 
     def grammar_restrict(self, **kwargs):
-        if not self.config["settings"]["text-mode"]:
+        if not self.config.get("settings", {}).get("text-mode", False):
             if getattr(self.stt, "backend", "vosk") == "vosk":
-                match kwargs["command"].parameters["way"]:
+                cmd = kwargs.get("command")
+                way = cmd.parameters.get("way", "on") if cmd and hasattr(cmd, "parameters") and isinstance(cmd.parameters, dict) else "on"
+                match way:
                     case "on":
+                        # Enable free speech / unrestricted mode
                         self.stt.recognizer = self.stt.create_new_recognizer()
+                        self.config.setdefault("audio", {}).setdefault("stt", {})["speech-mode-restricted"] = False
+                        log.info("Switched Vosk STT to unrestricted free speech mode")
                     case "off":
+                        # Disable free speech / enable restricted mode
+                        grammar_path = self.get_or_create_grammar_file()
                         self.stt.recognizer = self.stt.set_grammar(
-                            f"{PROJECT_DIR}/data/grammar/grammar-{self.lang}.txt",
+                            str(grammar_path),
                             self.stt.create_new_recognizer()
                         )
+                        self.config.setdefault("audio", {}).setdefault("stt", {})["speech-mode-restricted"] = True
+                        log.info(f"Switched Vosk STT to restricted mode with grammar: {grammar_path}")
+            else:
+                log.info(f"STT backend '{getattr(self.stt, 'backend', 'unknown')}' is already unrestricted")
         else:
             self.api.say("voice recognition is not active, sir")
+
+    def add_custom_word(self, word) -> int:
+        """
+        Adds one or more custom words to the Vosk model vocabulary, recompiles the model,
+        and regenerates the active grammar if restricted mode is enabled.
+        """
+        if not hasattr(self, "stt") or not self.stt or getattr(self.stt, "backend", "vosk") != "vosk":
+            log.info("Custom word addition is currently configured for Vosk STT models.")
+            return 0
+
+        added = self.stt.add_vocabulary(word)
+        if added > 0 and self.config.get("audio", {}).get("stt", {}).get("speech-mode-restricted", False):
+            grammar_path = self.grammar_recognition_restricted_create()
+            self.stt.recognizer = self.stt.set_grammar(str(grammar_path), self.stt.create_new_recognizer())
+        return added
 
     def repeat(self, **kwargs):
         self.handle(self.history[-1].get("request"))

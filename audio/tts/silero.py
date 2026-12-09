@@ -63,7 +63,7 @@ def num_to_ru(n: int) -> str:
 
 def clean_for_silero(text: str) -> str:
     try:
-        from api.commands.agy_caller import clean_for_russian_tts
+        from audio.tts.russian import clean_for_russian_tts
         return clean_for_russian_tts(text)
     except Exception:
         if not text or not isinstance(text, str):

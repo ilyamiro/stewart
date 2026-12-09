@@ -99,8 +99,8 @@ pypkgs.buildPythonApplication rec {
   ];
 
   makeWrapperArgs = [
-    "--prefix PATH : ${lib.makeBinPath runtimeDeps}"
-    "--prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ pkgs.mpv pkgs.portaudio pkgs.stdenv.cc.cc.lib ]}"
+    "--prefix" "PATH" ":" "${lib.makeBinPath runtimeDeps}"
+    "--prefix" "LD_LIBRARY_PATH" ":" "${lib.makeLibraryPath [ pkgs.mpv pkgs.portaudio pkgs.stdenv.cc.cc.lib ]}"
   ];
 
   doCheck = false;

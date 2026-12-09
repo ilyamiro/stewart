@@ -57,7 +57,7 @@ def main():
     print(f"Connected User: {user.get('display_name')} ({user.get('email')})")
     print(f"Storage: {storage.get('used_gb')} GB / {storage.get('limit_gb')} GB ({storage.get('percent_used')}%)")
     print(f"Token saved to: {token_file}")
-    print("\nYou can now list, download, upload, and manage files on Google Drive via Antigravity!")
+    print("\nYou can now list, download, upload, and manage files on Google Drive via Stewart!")
     return 0
 
 if __name__ == "__main__":

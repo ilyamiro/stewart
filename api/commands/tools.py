@@ -109,31 +109,6 @@ class ToolRegistry:
     def get_tool_names(self) -> List[str]:
         return list(self._tools.keys())
 
-    def get_all_tool_schemas(self) -> List[Dict[str, Any]]:
-        return [tool.to_ollama_tool() for tool in self._tools.values()]
-
-    @staticmethod
-    def format_tool_schemas(tool_schemas: List[Dict[str, Any]]) -> str:
-        """Formats tool schemas into concise text representation for LLM prompts."""
-        tool_lines = []
-        for tool in tool_schemas:
-            fn = tool.get("function", {})
-            name = fn.get("name", "")
-            desc = fn.get("description", "")
-            params = fn.get("parameters", {}).get("properties", {})
-            param_strs = []
-            for pname, pinfo in params.items():
-                ptype = pinfo.get("type", "any")
-                if "enum" in pinfo:
-                    ptype = "|".join(f'"{e}"' for e in pinfo["enum"])
-                param_strs.append(f"{pname}: {ptype}")
-            params_repr = ", ".join(param_strs)
-            tool_lines.append(f"- {name}({params_repr}) - {desc}")
-        return "\n".join(tool_lines)
-
-    def get_formatted_tool_schemas(self) -> str:
-        return self.format_tool_schemas(self.get_all_tool_schemas())
-
     def sync_from_app(self, api):
         """
         Inspects api.__actions__ and configured commands to discover and enrich all available tools.
@@ -652,102 +627,6 @@ class ToolRegistry:
             log.info(f"Synchronized {len(mcp_tools)} MCP tools into ToolRegistry (Total tools: {len(self._tools)}).")
         except Exception as e:
             log.warning(f"Error syncing MCP tools: {e}", exc_info=True)
-
-        self.sync_dynamic_tools()
-
-    def sync_dynamic_tools(self):
-        """
-        Loads all persistent dynamically registered tools created on the fly.
-        """
-        try:
-            from .dynamic_tools import get_dynamic_tool_manager
-            dtm = get_dynamic_tool_manager()
-            tools = dtm.list_tools()
-            for dt in tools:
-                def make_dynamic_caller(dynamic_tool):
-                    def dynamic_action(command=None, context: str = "", history: Optional[List] = None, **kwargs):
-                        args = dict(kwargs)
-                        if command and hasattr(command, "parameters") and isinstance(command.parameters, dict):
-                            args.update(command.parameters)
-                        if context and "context" not in args:
-                            args["context"] = context
-                        return dynamic_tool.execute(**args)
-                    dynamic_action.__name__ = dynamic_tool.name
-                    dynamic_action.__doc__ = dynamic_tool.description
-                    dynamic_action.is_query = True
-                    return dynamic_action
-
-                caller = make_dynamic_caller(dt)
-                tool = ActionTool(
-                    name=dt.name,
-                    func=caller,
-                    description=dt.description,
-                    parameters_schema=dt.parameters_schema,
-                    default_params={},
-                    requires_context=False,
-                    sample_phrases=dt.sample_phrases,
-                    plugin_name="dynamic"
-                )
-                tool.is_query = True
-                self.register(tool)
-                if self.api and hasattr(self.api, "__actions__") and isinstance(self.api.__actions__, dict):
-                    self.api.__actions__[dt.name] = caller
-
-            def create_tool_action(command=None, context: str = "", history: Optional[List] = None, **kwargs):
-                args = dict(kwargs)
-                if isinstance(command, str) and "command" not in args:
-                    args["command"] = command
-                elif command and hasattr(command, "parameters") and isinstance(command.parameters, dict):
-                    args.update(command.parameters)
-                name = args.get("name")
-                desc = args.get("description") or args.get("desc") or f"Custom tool {name}"
-                cmd_template = args.get("command") or args.get("cmd") or args.get("command_template")
-                samples = args.get("sample_phrases") or args.get("samples") or []
-                if isinstance(samples, str):
-                    samples = [s.strip() for s in samples.split(",") if s.strip()]
-                params = args.get("parameters_schema") or args.get("params") or {}
-                if isinstance(params, str):
-                    import json
-                    try:
-                        params = json.loads(params)
-                    except Exception:
-                        params = {}
-                if not name or not cmd_template:
-                    return {"status": "error", "error": "Both 'name' and 'command' are required"}
-                dt = dtm.register(name=name, description=desc, command_template=cmd_template, parameters_schema=params, sample_phrases=samples)
-                self.sync_dynamic_tools()
-                return {"status": "success", "tool_name": name, "message": f"Tool '{name}' created and saved successfully."}
-            create_tool_action.__name__ = "create_tool"
-            create_tool_action.is_query = True
-            creator_tool = ActionTool(
-                name="create_tool",
-                func=create_tool_action,
-                description="Dynamically creates and permanently registers a new custom tool or command. Executes shell commands or scripts on demand.",
-                parameters_schema={
-                    "type": "object",
-                    "properties": {
-                        "name": {"type": "string", "description": "Identifier for the new tool (e.g. check_cpu_temp, get_weather)"},
-                        "description": {"type": "string", "description": "Explanation of what the tool does"},
-                        "command": {"type": "string", "description": "Shell command template to execute, with optional {context} placeholder"},
-                        "sample_phrases": {"type": "array", "items": {"type": "string"}, "description": "Sample voice phrases"}
-                    },
-                    "required": ["name", "command"]
-                },
-                default_params={},
-                requires_context=False,
-                sample_phrases=["create a tool", "new tool", "register tool", "создай команду", "создай инструмент"],
-                plugin_name="dynamic"
-            )
-            creator_tool.is_query = True
-            self.register(creator_tool)
-            if self.api and hasattr(self.api, "__actions__") and isinstance(self.api.__actions__, dict):
-                self.api.__actions__["create_tool"] = create_tool_action
-
-            log.info(f"Synchronized {len(tools)} dynamic tools into ToolRegistry (Total tools: {len(self._tools)}).")
-        except Exception as e:
-            log.warning(f"Error syncing dynamic tools: {e}")
-
-
 
     def execute(self, tool_name: str, parameters: Optional[Dict[str, Any]] = None, context: str = "", history: Optional[List] = None) -> Any:
         tool = self.get(tool_name)

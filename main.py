@@ -191,6 +191,7 @@ def main():
             stt_thread.join()
 
             if "error" in stt_result or "stt" not in stt_result:
+                log.warning(f"STT initialization failed, falling back to text mode: {stt_result.get('error')}")
                 from audio.tts.synthesis import TORCH_READY
                 TORCH_READY.set()
                 config["settings"]["text-mode"] = True
@@ -242,7 +243,9 @@ def main():
                     buffer = b""
 
     except Exception as e:
-        log.debug(f"App loop ended with error: {e}: \n{traceback.format_exc()}")
+        log.error(f"App loop ended with error: {e}: \n{traceback.format_exc()}")
+        traceback.print_exc()
+        sys.exit(1)
 
 
 if __name__ == "__main__":

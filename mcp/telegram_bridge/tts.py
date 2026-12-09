@@ -36,7 +36,6 @@ COMMON_WORDS_RU = {
     'studie+': 'студие плюс',
     'studie': 'студие',
     'stewart': 'стюарт',
-    'antigravity': 'антигравити',
     'silero': 'силеро',
     'whisper': 'виcпер',
     'chatgpt': 'чат джи пи ти',
@@ -218,7 +217,7 @@ def clean_for_silero_ru(text: str) -> str:
         return ""
 
     try:
-        from api.commands.agy_caller import clean_for_russian_tts
+        from audio.tts.russian import clean_for_russian_tts
         return clean_for_russian_tts(text)
     except Exception:
         pass

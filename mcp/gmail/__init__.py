@@ -1,1 +1,1 @@
-"""Gmail integration package for Antigravity."""
+"""Gmail integration package for Stewart."""

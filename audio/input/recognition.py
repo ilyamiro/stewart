@@ -132,7 +132,7 @@ class STT:
     def __init__(self, lang: str, size: str = None, backend: str = None):
         self.config = _get_config()
         stt_cfg = self.config.get("audio", {}).get("stt", {})
-        raw_backend = backend or stt_cfg.get("backend") or stt_cfg.get("engine") or "vosk"
+        raw_backend = backend or stt_cfg.get("backend") or stt_cfg.get("provider") or stt_cfg.get("engine") or "vosk"
         if raw_backend.lower() in ("whisper", "faster-whisper", "whisper.cpp", "whisper-cpp"):
             self.backend = "whisper"
         else:
@@ -203,6 +203,13 @@ class STT:
             else:
                 self.spk_model = None
             self.recognizer = self.create_new_recognizer()
+            self.speech_buffer = b""
+            self.pre_buffer = []
+            self.silence_count = 0
+            self.is_speaking = False
+            self.corrector = None
+            self.hotwords_str = None
+            self.initial_prompt = None
             log.info(f"Initialized Vosk STT engine (model: {self.size}, lang: {self.lang})")
         else:
             self.recognizer = None
@@ -250,20 +257,25 @@ class STT:
         """
         Load Vosk model for speech recognition.
         """
-        if not os.path.exists(self.model_path):
-            alt_path = Path(PROJECT_DIR) / f"audio/input/models/vosk-model-{self.size}-{self.lang}"
-            if alt_path.exists():
-                self.model_path = str(alt_path)
-            else:
-                cwd_path = Path.cwd() / f"audio/input/models/vosk-model-{self.size}-{self.lang}"
-                if cwd_path.exists():
-                    self.model_path = str(cwd_path)
-                else:
-                    fallback = Path(PROJECT_DIR) / f"audio/input/models/vosk-model-small-{self.lang}"
-                    if fallback.exists():
-                        self.model_path = str(fallback)
-        model = Model(str(self.model_path))
-        log.debug(f"Vosk model loaded from {self.model_path}")
+        candidate_paths = [
+            Path(self.model_path),
+            Path(PROJECT_DIR) / f"audio/input/models/vosk-model-{self.size}-{self.lang}",
+            Path.cwd() / f"audio/input/models/vosk-model-{self.size}-{self.lang}",
+            Path(PROJECT_DIR) / f"audio/input/models/vosk-model-small-{self.lang}",
+            Path.cwd() / f"audio/input/models/vosk-model-small-{self.lang}",
+            USER_DATA_DIR / f"models/vosk-model-{self.size}-{self.lang}",
+            USER_DATA_DIR / f"models/vosk-model-small-{self.lang}",
+        ]
+        chosen = None
+        for p in candidate_paths:
+            if p.exists():
+                chosen = p
+                break
+        if chosen is None:
+            raise FileNotFoundError(f"Vosk model not found for size '{self.size}' and lang '{self.lang}'. Checked: {[str(p) for p in candidate_paths]}")
+        self.model_path = str(chosen)
+        model = Model(self.model_path)
+        log.info(f"Vosk model loaded from {self.model_path}")
         return model
 
     def _load_whisper_model(self):
@@ -425,7 +437,8 @@ class STT:
             if standard not in all_triggers:
                 all_triggers.append(standard)
 
-        self.corrector.set_vocabulary(vocab_words, triggers=all_triggers, phrases=phrases)
+        if getattr(self, "corrector", None) is not None:
+            self.corrector.set_vocabulary(vocab_words, triggers=all_triggers, phrases=phrases)
 
         # Build hotwords string for faster-whisper decoder biasing
         hotword_set = set(all_triggers)
@@ -443,7 +456,8 @@ class STT:
         else:
             self.initial_prompt = f"{', '.join(all_triggers)}, open tab, close tab, pause video, play music, volume up, volume down, next video, set timer, turn off lights, find video."
 
-        log.info(f"Updated Whisper vocabulary: {len(vocab_words)} words, {len(all_triggers)} triggers, prompt length {len(self.initial_prompt)}")
+        if self.backend == "whisper":
+            log.info(f"Updated Whisper vocabulary: {len(vocab_words)} words, {len(all_triggers)} triggers, prompt length {len(self.initial_prompt)}")
 
     def transcribe_whisper(self, pcm_bytes: bytes) -> str:
         """
@@ -532,7 +546,10 @@ class STT:
             return ""
 
         # Post-transcription acoustic, phonetic & vocabulary alignment
-        corrected = self.corrector.correct(cleaned, words_with_prob)
+        if getattr(self, "corrector", None) is not None:
+            corrected = self.corrector.correct(cleaned, words_with_prob)
+        else:
+            corrected = cleaned
         if corrected != cleaned:
             log.info(f"Whisper transcript aligned: '{cleaned}' -> '{corrected}'")
         else:
@@ -605,6 +622,13 @@ class STT:
         self.silence_count = 0
         self.is_speaking = False
 
+        if self.backend == "vosk" and getattr(self, "recognizer", None) is not None:
+            try:
+                if hasattr(self.recognizer, "Reset"):
+                    self.recognizer.Reset()
+            except Exception:
+                pass
+
         if hasattr(self, "_vad_model") and self._vad_model is not None:
             try:
                 self._vad_model.reset_states()
@@ -620,7 +644,7 @@ class STT:
         if self.backend == "vosk":
             if self.recognizer and self.recognizer.AcceptWaveform(data):
                 answer = json.loads(self.recognizer.Result())
-                if self.config["audio"]["stt"]["speaker-recognition"]:
+                if self.config.get("audio", {}).get("stt", {}).get("speaker-recognition"):
                     spk_sig = _load_speaker_signature(self.lang)
                     if "spk" in answer and spk_sig:
                         distance = cosine_dist(spk_sig, answer["spk"])
@@ -639,7 +663,7 @@ class STT:
             return self.transcribe_whisper(data)
 
     def check_speaker(self, data):
-        if self.backend == "vosk" and self.config["audio"]["stt"]["speaker-recognition"]:
+        if self.backend == "vosk" and self.config.get("audio", {}).get("stt", {}).get("speaker-recognition"):
             spk_sig = _load_speaker_signature(self.lang)
             if self.recognizer and self.recognizer.AcceptWaveform(data):
                 answer = json.loads(self.recognizer.Result())
@@ -680,23 +704,56 @@ class STT:
 
     def create_new_recognizer(self):
         """
-        Initialize a new Vosk recognizer.
+        Initialize a new Vosk recognizer without grammar constraints (unrestricted free speech mode).
         """
         if self.backend == "vosk" and self.model:
             recognizer = KaldiRecognizer(self.model, 16000)
-            if self.config["audio"]["stt"]["speaker-recognition"]:
+            if self.config.get("audio", {}).get("stt", {}).get("speaker-recognition") and self.spk_model:
                 recognizer.SetSpkModel(self.spk_model)
-            log.info("New vosk recognizer instance created")
+            log.info("New unrestricted vosk recognizer instance created")
             return recognizer
         return None
 
-    @staticmethod
-    def set_grammar(path, recognizer):
+    @classmethod
+    def set_grammar(cls, grammar_source, recognizer):
         """
-        Set grammar for recognizer from file.
+        Set grammar for recognizer from file path, JSON string, or list of words/phrases.
         """
-        if recognizer is not None and os.path.exists(path):
-            with open(path, "r", encoding="utf-8") as file:
-                recognizer.SetGrammar(file.readline())
+        if recognizer is None:
+            return recognizer
+        try:
+            if isinstance(grammar_source, (list, set, tuple)):
+                recognizer.SetGrammar(json.dumps(list(grammar_source), ensure_ascii=False))
+            elif isinstance(grammar_source, (str, Path)) and os.path.exists(str(grammar_source)):
+                with open(str(grammar_source), "r", encoding="utf-8") as file:
+                    content = file.read().strip()
+                    if content:
+                        recognizer.SetGrammar(content)
+            elif isinstance(grammar_source, str) and grammar_source.strip().startswith("["):
+                recognizer.SetGrammar(grammar_source.strip())
+            else:
+                log.warning(f"Invalid grammar source provided: {grammar_source}")
+        except Exception as e:
+            log.error(f"Error setting Vosk grammar: {e}")
         return recognizer
+
+    def add_vocabulary(self, words) -> int:
+        """
+        Adds custom words to the loaded Vosk model vocabulary and recompiles its Gr.fst / words.txt.
+        Reloads the model and recognizer so the new words are recognized immediately.
+        """
+        if self.backend != "vosk":
+            log.info("add_vocabulary is only required for Vosk backend.")
+            return 0
+
+        from audio.input.vosk_compiler import add_words_to_model
+        if isinstance(words, str):
+            words = [w.strip() for w in words.replace(",", " ").split() if w.strip()]
+
+        added, total = add_words_to_model(self.model_path, words)
+        if added > 0:
+            self.model = self._load_model()
+            self.recognizer = self.create_new_recognizer()
+            log.info(f"Recompiled Vosk model '{self.model_path}': added {added} words (total: {total})")
+        return added
 

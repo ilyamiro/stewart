@@ -1,14 +1,13 @@
 audio:
   stt:
-    backend: whisper
+    backend: vosk
+    provider: vosk
     model: small
-    strength: high
-    beam_size: 5
+    speech-mode-restricted: true
+    speaker-recognition: false
     pause_threshold: 0.8
     vad_threshold: 0.5
     min_speech_duration: 0.25
-    speaker-recognition: false
-    speech-mode-restricted: false
   tts:
     enable: true
     enable-caching: true
@@ -48,31 +47,6 @@ start-up:
   sound-enable: true
   sound-path: data/sounds/startup.wav
   voice-enable: true
-
-router:
-  mode: hybrid
-  confidence_threshold: 0.50
-  model:
-    provider: agy
-    fallback_to_algorithmic: true
-  ollama:
-    endpoint: http://localhost:11434
-    model: llama3.2:1b
-    timeout: 3.0
-  agy:
-    command: agy
-    model: gemini-3.8-flash-low
-    effort: low
-    skill_name: stewart-voice
-    timeout: 60.0
-    dangerously_skip_permissions: true
-  persona:
-    enabled: true
-    provider: agy
-    skill_name: stewart-voice
-
-telegram:
-  enabled: true
 
 mcp:
   enabled: true

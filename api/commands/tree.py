@@ -119,16 +119,8 @@ class Manager:
         self._fuzzy_word_cache: Dict[str, Optional[str]] = {}
         self._words_by_len: Dict[int, List[str]] = {}
         self._query_cache: Dict[str, List] = {}
-        self.router = None
-
-    def set_router(self, router):
-        """Sets the active CommandRouter (algorithmic, model, or hybrid)."""
-        self.router = router
 
     def find(self, request: str):
-        """Dispatches command finding through router if configured, else algorithmic."""
-        if self.router is not None:
-            return self.router.route(request)
         return self.find_algorithmic(request)
 
     def _rebuild_index(self):

@@ -54,7 +54,7 @@ def main():
     print("\n🎉 Google Calendar authentication successful!")
     print(f"Connected Calendar: {cal.get('summary')} ({cal.get('id')})")
     print(f"Token saved to: {token_file}")
-    print("\nYou can now create, list, and manage Google Calendar events via Antigravity!")
+    print("\nYou can now create, list, and manage Google Calendar events via Stewart!")
     return 0
 
 if __name__ == "__main__":

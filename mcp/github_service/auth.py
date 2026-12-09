@@ -67,7 +67,7 @@ def main():
     u = res["user"]
     print(f"\n🎉 Successfully authenticated as {u.get('login')} ({u.get('name') or ''})!")
     print(f"Token saved to: {TOKEN_FILE}")
-    print("\nYou can now manage GitHub repos, issues, pull requests, and notifications via Antigravity!")
+    print("\nYou can now manage GitHub repos, issues, pull requests, and notifications via Stewart!")
     return 0
 
 if __name__ == "__main__":

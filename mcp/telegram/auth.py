@@ -54,7 +54,7 @@ def main():
     print("\n🎉 Authentication successful!")
     print(f"Logged in as: {user.get('first_name')} {user.get('last_name') or ''} (@{user.get('username') or 'no-username'})")
     print(f"Session saved to: {mgr.session_file}")
-    print("\nYou can now ask Antigravity about your Telegram messages, unread chats, and more!")
+    print("\nYou can now ask Stewart about your Telegram messages, unread chats, and more!")
     return 0
 
 if __name__ == "__main__":

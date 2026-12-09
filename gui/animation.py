@@ -6,6 +6,7 @@ import random
 import threading
 import textwrap
 import re
+import logging
 
 # Enhanced visual elements
 GRADIENT_CHARS = ['░', '▒', '▓', '█', '█']  # Added extra █ for more solid sections
@@ -43,14 +44,39 @@ _conversation_state = {
     "assistant_timestamp": 0.0,
 }
 
+_animation_active = False
+_last_logged_user_text = ""
+_last_logged_time = 0.0
+
+
+def is_animating() -> bool:
+    """Return whether the terminal animation loop is actively running."""
+    return _animation_active
+
 
 def set_user_text(text: str):
     """Update the latest text spoken by the user."""
+    global _last_logged_user_text, _last_logged_time
+    if not text:
+        return
+    text = " ".join(text.strip().split())
     if not text:
         return
     with _state_lock:
-        _conversation_state["user_text"] = text.strip()
+        _conversation_state["user_text"] = text
         _conversation_state["user_timestamp"] = time.time()
+
+    if not is_animating():
+        now = time.time()
+        is_duplicate = (
+            now - _last_logged_time < 2.0
+            and (text == _last_logged_user_text or text in _last_logged_user_text or _last_logged_user_text in text)
+        )
+        if not is_duplicate:
+            _last_logged_user_text = text
+            _last_logged_time = now
+            print(f'User: "{text}"')
+            logging.getLogger("app").info(f'User: "{text}"')
 
 
 def set_assistant_text(text: str):
@@ -284,6 +310,8 @@ def build_conversation_lines(width: int, height: int):
 
 
 def animation():
+    global _animation_active
+    _animation_active = True
     particles = []
     pulse = 0
 
@@ -359,6 +387,7 @@ def animation():
     except KeyboardInterrupt:
         pass
     finally:
+        _animation_active = False
         # Restore cursor visibility and reset color
         print('\033[?25h\033[0m', end='', flush=True)
 

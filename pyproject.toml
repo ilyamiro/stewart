@@ -36,7 +36,7 @@ stewart = "main:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["api*", "app*", "audio*", "config*", "data*", "gui*", "logs*", "modules*", "plugins*", "utils*"]
+include = ["api*", "app*", "audio*", "config*", "data*", "gui*", "logs*", "mcp*", "modules*", "plugins*", "utils*"]
 
 [tool.setuptools.package-data]
 "*" = [

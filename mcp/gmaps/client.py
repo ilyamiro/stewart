@@ -10,7 +10,7 @@ import urllib.request
 
 logger = logging.getLogger("maps_client")
 
-USER_AGENT = "Antigravity-Life-Assistant/1.0 (contact: ilyamiro.work@gmail.com; open-source mapping)"
+USER_AGENT = "Stewart/1.0 (contact: ilyamiro.work@gmail.com; open-source mapping)"
 
 NOMINATIM_BASE = "https://nominatim.openstreetmap.org"
 OSRM_BASE = "http://router.project-osrm.org"
