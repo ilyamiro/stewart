@@ -1,45 +1,35 @@
+import concurrent.futures
 import logging
+import os
 import random
-import sys
+import signal
 import threading
 import time
-import os
-import re
-import json
-import signal
-import concurrent.futures
-from datetime import datetime
 from pathlib import Path
 
-from utils import *
-from data.constants import CONFIG_FILE, PROJECT_DIR, PLUGINS_DIR
+from audio.input.corrector import fast_damerau_levenshtein
+from utils.constants import PROJECT_DIR, USER_DATA_DIR
 
 log = logging.getLogger("app")
 
 
 class App:
+    """The assistant loop: listens (or reads text), strips the wake word, matches commands and runs actions."""
+
     def __init__(self, api):
         self.api = api
-        self.config = getattr(api, "config", {}) or {}
-        self.lang = getattr(api, "lang", "ru")
+        self.config = api.config
+        self.lang = api.lang
+        self.stt = None
         self._action_executor = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="stewart-action")
 
-    @staticmethod
-    def decorator(func):
-        def wrapper(self, *args, **kwargs):
-            self.api.load_plugins()
-            self.api.__run_hooks__(self.api.__pre_init_callbacks__)
-            self.config = self.api.config
-            self.lang = self.api.lang
-            func(self, *args, **kwargs)
-            self.api.__run_hooks__(self.api.__post_init_callbacks__)
-            self.api.add_func_for_search(self.protocol, self.stop, self.repeat, self.grammar_restrict, self.sleep)
-        return wrapper
-
-    @decorator
-    def start(self, start_time):
+    def start(self):
+        """Loads plugins and the command set; call once before run()."""
+        self.api.load_plugins()
+        self.api.manager.add_from_config(self.config.get("commands"))
+        for builtin in (self.protocol, self.stop, self.repeat, self.grammar_restrict, self.sleep):
+            self.api.action(builtin)
         self.trigger_timed_needed = self.config["settings"]["trigger"]["trigger-mode"] != "disabled"
-        self.tree_init()
 
     def run(self, stt=None, last_time=None):
         self.running = True
@@ -106,7 +96,7 @@ class App:
     def handle(self, request):
         if not request:
             if self.config["settings"]["trigger"]["trigger-mode"] != "disabled":
-                self.api.__no_command_default__(context=None, history=None)
+                self.api.acknowledge()
             return
 
         try:
@@ -115,12 +105,12 @@ class App:
         except Exception:
             pass
 
-        self.api.eventLogger.record(self.api.Event(
+        self.api.events.record(self.api.Event(
             "user_request",
             {"request": request}
         ))
 
-        result, execution_time = track_time(lambda: self.api.manager.find(request))
+        result = self.api.manager.find(request)
         if result:
             self.last_time = time.time()
 
@@ -129,7 +119,7 @@ class App:
                 cmd_obj = command[0]
 
                 print(f"✓ ⚡ Executing: {cmd_obj.action} ({' '.join(cmd_obj.keywords)})")
-                action_res = self.do(command, request=request)
+                self.do(command, request=request)
 
                 if command[0].responses and not command[0].tts:
                     answer = random.choice(command[0].responses)
@@ -152,7 +142,7 @@ class App:
                     self.api.say(answer)
 
             result_visual = {" ".join(cmd[0].keywords): cmd[1] for cmd in result}
-            self.api.eventLogger.record(self.api.Event(
+            self.api.events.record(self.api.Event(
                 "command_detected",
                 {
                     "user_request": request,
@@ -160,10 +150,10 @@ class App:
                 }
             ))
 
-        else:
-            self.api.__no_command_callback__(context=request, history=self.api.eventLogger.history)
+        elif self.config["settings"]["react-no-command"]:
+            self.api.acknowledge()
 
-        self.api.eventLogger.length(self.config["settings"]["max-history-length"])
+        self.api.events.trim(self.config["settings"]["max-history-length"])
 
     def process_trigger(self, request):
         if self.trigger_timed_needed:
@@ -241,7 +231,6 @@ class App:
                 parts = cleaned_str.split(trig_clean, 1)
                 return trig_clean, parts[1].strip()
 
-        from audio.input.corrector import fast_damerau_levenshtein
         first = tokens[0]
         for trigger in all_triggers:
             trig_clean = trigger.strip().lower()
@@ -253,111 +242,30 @@ class App:
         return "blank", "blank"
 
     def trigger_counter(self, times):
-        trigger_word_countdown_thread = threading.Timer(times, self.trigger_timed_needed)
+        trigger_word_countdown_thread = threading.Timer(times, self.trigger_change)
         trigger_word_countdown_thread.start()
 
     def trigger_change(self):
         self.trigger_timed_needed = True
 
-    def tree_init(self):
-        commands = self.config["commands"]["default"]
-        commands_repeat = self.config["commands"]["repeat"]
-
-        for command in commands:
-            self.add_command(
-                command["command"],
-                command["action"],
-                command.get("parameters", {}),
-                command.get("responses", []),
-                command.get("synonyms", {}),
-                command.get("equivalents", []),
-                command.get("tts", False),
-                command.get("continues", False)
-            )
-
-        for repeat in commands_repeat:
-            param_key = repeat.get("parameter")
-            if not param_key:
-                action_name = repeat.get("action", "")
-                if action_name == "browser":
-                    param_key = "url"
-                elif action_name in ("hotkey", "key"):
-                    param_key = "hotkey"
-                else:
-                    param_key = "command"
-
-            for key in repeat.get("links", {}):
-                add = [key,] if key.count(" ") == 0 else key.split()
-                self.add_command(
-                    [*repeat.get("command", []), *add],
-                    repeat.get("action"),
-                    {param_key: repeat.get("links", {}).get(key)},
-                    [],
-                    repeat.get("synonyms"),
-                )
-
-        if hasattr(self.api, "tool_registry"):
-            self.api.tool_registry.sync_from_app(self.api)
-            self.api.tool_registry.sync_from_mcp()
-
-    def add_command(self, com: list, action: str, parameters: dict = None, responses: list = None,
-                    synonyms: dict = None, equivalents: list = None, tts: bool = False, continues: bool = False):
-        if equivalents is None:
-            equivalents = []
-
-        command = self.api.manager.Command(
-            keywords=com,
-            action=action,
-            parameters=parameters,
-            responses=responses,
-            synonyms=synonyms,
-            equivalents=equivalents,
-            tts=tts,
-            continues=continues
-        )
-
-        self.api.manager.add(command)
-
     def do(self, command, request=""):
+        """Runs the action of a matched (command, context) pair in the action thread pool."""
         cmd_obj = command[0]
         ctx = command[1] if (len(command) > 1 and command[1]) else request
-        action = getattr(cmd_obj, "_action_callable", None)
-        if action is None:
-            action = self.find_action(cmd_obj.action)
-            cmd_obj._action_callable = action
+        action = self.api.actions.get(cmd_obj.action)
         if not action:
-            return {"status": "error", "error": f"Action '{cmd_obj.action}' not found"}
-        future = self._action_executor.submit(
-            action,
-            command=cmd_obj,
-            context=ctx,
-            history=self.api.eventLogger.history
-        )
-        is_query = (getattr(cmd_obj, "is_query", False) or
-                    getattr(action, "is_query", False) or
-                    cmd_obj.action.startswith(("studieplus_", "study_", "gmail_")))
-        if is_query:
-            try:
-                query_result = future.result(timeout=10.0)
-                return query_result if query_result is not None else {"status": "success", "action": cmd_obj.action}
-            except Exception as e:
-                return {"status": "error", "error": str(e)}
+            log.warning(f"Action '{cmd_obj.action}' not found")
+            return
+        future = self._action_executor.submit(action, command=cmd_obj, context=ctx, history=self.api.events.history)
+        future.add_done_callback(self._log_action_error)
 
-        return {"status": "success", "action": cmd_obj.action, "context": command[1]}
-
-    def find_action(self, name):
-        action = self.api.__actions__.get(name)
-        if action is not None:
-            return action
-        if hasattr(self.api, "tool_registry") and self.api.tool_registry:
-            tool = self.api.tool_registry.get(name)
-            if tool:
-                return tool.func
-        return None
+    @staticmethod
+    def _log_action_error(future):
+        if future.exception():
+            log.error("Action failed", exc_info=future.exception())
 
     def get_or_create_grammar_file(self) -> Path:
-        from data.constants import USER_DATA_DIR, PROJECT_DIR
-        lang = getattr(self, "lang", None) or getattr(self.api, "lang", "ru")
+        lang = self.lang
         grammar_dirs = [
             USER_DATA_DIR / "grammar",
             Path(PROJECT_DIR) / "data/grammar",
@@ -369,11 +277,10 @@ class App:
         return self.grammar_recognition_restricted_create()
 
     def grammar_recognition_restricted_create(self) -> Path:
-        from data.constants import USER_DATA_DIR, PROJECT_DIR
-        lang = getattr(self, "lang", None) or getattr(self.api, "lang", "ru")
+        lang = self.lang
         triggers = self.config.get("settings", {}).get("trigger", {}).get("triggers") or ["stewart", "стюарт"]
         restricted_add = self.config.get("audio", {}).get("stt", {}).get("restricted-add-line", "") or ""
-        rec_str = self.api.manager.construct_recognizer_string() if hasattr(self.api, "manager") and self.api.manager else ""
+        rec_str = self.api.manager.construct_recognizer_string()
         content = '["' + " ".join(triggers) + ((" " + restricted_add.strip()) if restricted_add.strip() else "") + ((" " + rec_str.strip()) if rec_str.strip() else "") + '"]'
 
         for target_dir in [USER_DATA_DIR / "grammar", Path(PROJECT_DIR) / "data/grammar"]:
@@ -415,7 +322,7 @@ class App:
             else:
                 log.info(f"STT backend '{getattr(self.stt, 'backend', 'unknown')}' is already unrestricted")
         else:
-            self.api.say("voice recognition is not active, sir")
+            self.api.say(random.choice(self.config["answers"]["stt_inactive"]))
 
     def add_custom_word(self, word) -> int:
         """
@@ -433,7 +340,10 @@ class App:
         return added
 
     def repeat(self, **kwargs):
-        self.handle(self.history[-1].get("request"))
+        requests = [e.details["request"] for e in self.api.events.history if e.type == "user_request"]
+        # The last request is the "repeat" command itself.
+        if len(requests) >= 2:
+            self.handle(requests[-2])
 
     @staticmethod
     def stop(**kwargs):
@@ -442,10 +352,11 @@ class App:
     def sleep(self, **kwargs):
         self.running = False
 
-    def protocol(self, **kwargs):
-        for command in kwargs["command"].parameters["protocol"]:
-            self.find_action(command["action"])(command=self.api.Command(
-                keywords=kwargs["command"].keywords,
-                action=command["action"],
-                parameters=command["parameters"]
+    def protocol(self, command, **kwargs):
+        """Runs the actions listed in the command's `protocol` parameter in order."""
+        for step in command.parameters["protocol"]:
+            self.api.actions[step["action"]](command=self.api.Command(
+                keywords=command.keywords,
+                action=step["action"],
+                parameters=step.get("parameters") or {}
             ))

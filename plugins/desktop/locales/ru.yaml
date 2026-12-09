@@ -1,0 +1,665 @@
+commands:
+  default:
+  - action: launch_app
+    command:
+    - поработаем
+    - над
+    - документацией
+    parameters:
+      command:
+      - kitty
+      - --start-as=maximized
+      - bash
+      - -c
+      - cd ~/Life/projects/stewart.wiki && tmux new-session -Ad -s stewartwiki -n editor "nvim" \; split-window -h \; resize-pane -R 20 \; select-pane -L \; attach-session -t stewartwiki
+    responses:
+    - Произвел конфигурацию окружения, сэр.
+    - Подготовил ваше рабочее место, сэр
+    synonyms:
+      поработаем:
+      - работа
+      документацией:
+      - документация
+  - action: launch_app
+    command:
+    - очисти
+    - корзину
+    parameters:
+      command:
+      - gio
+      - trash
+      - --empty
+    responses:
+    - Очистил корзину, сэр
+    - Корзина была очищена, сэр
+    - Удалил ненужные файлы, сэр
+    - Удалено, сэр
+  - action: move_window_to_monitor
+    command:
+    - второй
+    - экран
+    parameters:
+      direction: next
+    responses:
+    - Переместил окно на другой экран, сэр
+    - Окно было передвинуто, сэр
+    - Выполнил, сэр
+    - Перенес окно, сэр
+    equivalents:
+    - - следующий
+      - монитор
+    - - другой
+      - экран
+    synonyms:
+      экран:
+      - монитор
+      - стол
+      - моник
+      - кран
+  - action: move_window_to_monitor
+    command:
+    - первый
+    - экран
+    parameters:
+      direction: previous
+    responses:
+    - Переместил окно, сэр
+    - Окно было передвинуто, сэр
+    - Выполнил, сэр
+    - Перенес окно, сэр
+    equivalents:
+    - - прошлый
+      - экран
+    - - предыдущий
+      - монитор
+    synonyms:
+      экран:
+      - монитор
+      - стол
+      - моник
+      - кран
+  - action: launch_app
+    command:
+    - разблокируй
+    - компьютер
+    equivalents:
+    - - войди
+      - в
+      - систему
+    parameters:
+      command:
+      - loginctl
+      - unlock-session
+    responses:
+    - Да, сэр, добро пожаловать в вашу систему
+    - Добро пожаловать, сэр
+    - Добро пожаловать в систему, сэр
+    - Система была разблокирована, сэр
+    synonyms:
+      компьютер:
+      - экран
+      - ноутбук
+      - система
+      - сессия
+      - машина
+  - action: screenshot
+    command:
+    - скриншот
+    parameters:
+      mode: area
+    equivalents:
+    - - снимок
+      - экрана
+    - - сделай
+      - скриншот
+    responses:
+    - Делаю скриншот, сэр
+    - Скриншот сделан, сэр
+  - action: screenshot
+    command:
+    - полный
+    - скриншот
+    parameters:
+      mode: full
+    equivalents:
+    - - снимок
+      - всего
+      - экрана
+    - - скриншот
+      - экрана
+    responses:
+    - Делаю полный снимок экрана, сэр
+    - Скриншот сделан, сэр
+  - action: lock_session
+    command:
+    - заблокируй
+    - компьютер
+    equivalents:
+    - - выйди
+      - из
+      - системы
+    - - заблокируй
+      - экран
+    parameters: {}
+    responses:
+    - Экран был заблокирован, сэр
+    - Система была заблокирована, сэр
+    - Я заблокировал систему, сэр
+    - До свидания, сэр
+    synonyms:
+      компьютер:
+      - экран
+      - ноутбук
+      - система
+      - сессия
+      - машина
+  - action: launch_app
+    command:
+    - открой
+    - файлы
+    equivalents:
+    - - открой
+      - проводник
+    parameters:
+      command:
+      - xdg-open
+      - ~
+    responses:
+    - Открыл файлы, сэр
+    - Открыл файловую систему для вас, сэр
+    - Файлы открыты
+    synonyms:
+      открой:
+      - запусти
+  - action: launch_app
+    command:
+    - включи
+    - блютуз
+    equivalents:
+    - - активируй
+      - блютуз
+    parameters:
+      command:
+      - bluetoothctl
+      - power
+      - 'on'
+    responses:
+    - Блютуз был активирован, сэр
+    - Включено, сэр
+    synonyms: {}
+  - action: launch_app
+    command:
+    - выключи
+    - блютуз
+    parameters:
+      command:
+      - bluetoothctl
+      - power
+      - 'off'
+    responses:
+    - Блютуз был отключен, сэр
+    - Выключено, сэр
+    synonyms: {}
+  - action: launch_app
+    command:
+    - подключи
+    - наушники
+    equivalents:
+    - - соедини
+      - с
+      - наушниками
+    - - подключи
+      - к
+      - наушникам
+    parameters:
+      command:
+      - bluetoothctl
+      - connect
+      - 84:D3:52:F5:24:1E
+    responses:
+    - Подключил наушники, сэр
+    - Активировано, сэр
+    synonyms: {}
+  - action: launch_app
+    command:
+    - подключи
+    - колонку
+    equivalents:
+    - - подключись
+      - к
+      - колонке
+    - - соедини
+      - с
+      - колонкой
+    parameters:
+      command:
+      - bluetoothctl
+      - connect
+      - 10:28:74:F5:7E:74
+    responses:
+    - Подключено, сэр
+    - Активировал, сэр
+    synonyms: {}
+  - action: launch_app
+    command:
+    - отключи
+    - наушники
+    equivalents:
+    - - отсоедини
+      - наушники
+    parameters:
+      command:
+      - bluetoothctl
+      - disconnect
+      - 84:D3:52:F5:24:1E
+    responses:
+    - Отключено, сэр
+    - Разорвал соединение, сэр
+    synonyms: {}
+  - action: launch_app
+    command:
+    - отключи
+    - колонку
+    equivalents:
+    - - отсоедини
+      - колонку
+    - - разорви
+      - соединение
+      - с
+      - колонкой
+    parameters:
+      command:
+      - bluetoothctl
+      - disconnect
+      - 10:28:74:F5:7E:74
+    responses:
+    - Отключено, сэр
+    - Отключился от устройства, сэр
+    synonyms: {}
+  - action: launch_app
+    command:
+    - почини
+    - блютуз
+    equivalents: []
+    parameters:
+      command:
+      - sudo
+      - systemctl
+      - restart
+      - bluetooth
+    responses:
+    - Пробую разные методы, сэр
+    - Одну минуту, пожалуйста
+    synonyms:
+      почини:
+      - исправь
+  - action: switch_workspace
+    command:
+    - закрой
+    - все
+    equivalents:
+    - - чистый
+      - стол
+    parameters:
+      workspace: '10'
+    responses:
+    - Переключился на пустой рабочий стол, сэр
+    - Свернул, сэр
+    synonyms:
+      закрой:
+      - скрой
+      - сверни
+      все:
+      - всё
+  - action: close_window
+    command:
+    - закрой
+    - окно
+    equivalents:
+    - - убей
+      - окно
+    - - закрой
+      - активное
+      - окно
+    - - закрой
+      - приложение
+    responses:
+    - Окно закрыто, сэр
+    - Закрыл окно, сэр
+    - Выполнил, сэр
+  - action: toggle_floating
+    command:
+    - плавающее
+    - окно
+    equivalents:
+    - - сделай
+      - плавающим
+    - - переключи
+      - плавающий
+      - режим
+    responses:
+    - Режим окна переключен, сэр
+    - Выполнил, сэр
+  - action: toggle_fullscreen
+    command:
+    - полный
+    - экран
+    equivalents:
+    - - на
+      - весь
+      - экран
+    - - разверни
+      - окно
+    responses:
+    - Полноэкранный режим переключен, сэр
+    - Выполнил, сэр
+  - action: switch_workspace
+    command:
+    - следующий
+    - воркспейс
+    equivalents:
+    - - следующий
+      - рабочий
+      - стол
+    - - следующий
+      - стол
+    parameters:
+      workspace: '+1'
+    responses:
+    - Переключил воркспейс, сэр
+    - Выполнил, сэр
+  - action: switch_workspace
+    command:
+    - предыдущий
+    - воркспейс
+    equivalents:
+    - - прошлый
+      - рабочий
+      - стол
+    - - предыдущий
+      - стол
+    parameters:
+      workspace: '-1'
+    responses:
+    - Переключил на предыдущий воркспейс, сэр
+    - Выполнил, сэр
+  - action: serp_widget
+    command:
+    - открой
+    - лаунчер
+    equivalents:
+    - - меню
+      - приложений
+    - - покажи
+      - приложения
+    parameters:
+      widget: launcher
+    responses:
+    - Открываю меню приложений, сэр
+    - Готово, сэр
+  - action: serp_widget
+    command:
+    - буфер
+    - обмена
+    equivalents:
+    - - покажи
+      - буфер
+    - - история
+      - буфера
+    parameters:
+      widget: clipboard
+    responses:
+    - Открываю буфер обмена, сэр
+    - Готово, сэр
+  - action: serp_widget
+    command:
+    - виджет
+    - музыки
+    equivalents:
+    - - панель
+      - музыки
+    - - открой
+      - плеер
+    parameters:
+      widget: music
+    responses:
+    - Панель музыки открыта, сэр
+    - Готово, сэр
+  - action: serp_widget
+    command:
+    - виджет
+    - календаря
+    equivalents:
+    - - панель
+      - календаря
+    - - открой
+      - календарь
+    parameters:
+      widget: calendar
+    responses:
+    - Панель календаря открыта, сэр
+    - Готово, сэр
+  - action: serp_widget
+    command:
+    - микшер
+    - громкости
+    equivalents:
+    - - панель
+      - звука
+    - - панель
+      - громкости
+    parameters:
+      widget: volume
+    responses:
+    - Микшер громкости открыт, сэр
+    - Готово, сэр
+  - action: serp_widget
+    command:
+    - виджет
+    - сети
+    equivalents:
+    - - панель
+      - сети
+    - - настройки
+      - вайфай
+    parameters:
+      widget: network
+    responses:
+    - Панель сети открыта, сэр
+    - Готово, сэр
+  - action: serp_widget
+    command:
+    - виджет
+    - системы
+    equivalents:
+    - - состояние
+      - системы
+    - - системный
+      - монитор
+    parameters:
+      widget: system
+    responses:
+    - Состояние системы открыто, сэр
+    - Готово, сэр
+  - action: serp_widget
+    command:
+    - смени
+    - обои
+    equivalents:
+    - - выбор
+      - обоев
+    - - панель
+      - обоев
+    parameters:
+      widget: wallpaper
+    responses:
+    - Выбор обоев открыт, сэр
+    - Готово, сэр
+  - action: serp_widget
+    command:
+    - горячие
+    - клавиши
+    equivalents:
+    - - открой
+      - подсказки
+    - - открой
+      - гайд
+    parameters:
+      widget: guide
+    responses:
+    - Подсказки по клавишам открыты, сэр
+    - Готово, сэр
+  - action: serp_reload
+    command:
+    - перезагрузи
+    - шелл
+    equivalents:
+    - - обнови
+      - шелл
+    - - обнови
+      - рабочий
+      - стол
+    responses:
+    - Перезагружаю шелл, сэр
+    - Готово, сэр
+  repeat:
+  - action: launch_app
+    command:
+    - открой
+    links:
+      браузер:
+      - firefox
+      календарь:
+      - serpantinum
+      - msg
+      - toggle
+      - calendar
+      буфер:
+      - serpantinum
+      - msg
+      - toggle
+      - clipboard
+      лаунчер:
+      - serpantinum
+      - msg
+      - toggle
+      - launcher
+      шахматы:
+      - xdg-open
+      - https://lichess.org
+      редактор кода:
+      - kitty
+      - -e
+      - nvim
+      среду разработки:
+      - kitty
+      - -e
+      - nvim
+      дискорд:
+      - flatpak
+      - run
+      - com.discordapp.Discord
+      документы:
+      - xdg-open
+      - ~/Документы
+      загрузки:
+      - xdg-open
+      - ~/Загрузки
+      редактор документов:
+      - libreoffice
+      - --writer
+      музыку:
+      - serpantinum
+      - msg
+      - toggle
+      - music
+      обсидиан:
+      - obsidian
+      изображения:
+      - xdg-open
+      - ~/Изображения
+      запись экрана:
+      - obs
+      настройки:
+      - serpantinum
+      - msg
+      - toggle
+      - system
+      центр приложений:
+      - serpantinum
+      - msg
+      - toggle
+      - launcher
+      логи:
+      - xdg-open
+      - ~/.cache/stewart/logs
+      игры:
+      - steam
+      телеграм:
+      - Telegram
+      терминал:
+      - kitty
+      видео:
+      - xdg-open
+      - ~/Видео
+      блокнот:
+      - obsidian
+    parameter: command
+    synonyms:
+      шахматы:
+      - партию
+      - пулю
+      блокнот:
+      - заметки
+      - записки
+      телеграм:
+      - телеграмм
+      открой:
+      - запусти
+      загрузки:
+      - загрузка
+      изображения:
+      - картинки
+      - фото
+      - изображение
+      терминал:
+      - консоль
+      видео:
+      - видеозаписи
+  - action: launch_app
+    command:
+    - закрой
+    links:
+      блокнот:
+      - killall
+      - obsidian
+      браузер:
+      - killall
+      - firefox
+      дискорд:
+      - killall
+      - Discord
+      файлы:
+      - killall
+      - nautilus
+      обсидиан:
+      - killall
+      - obsidian
+      запись экрана:
+      - killall
+      - obs
+      игры:
+      - killall
+      - steam
+      телеграмм:
+      - killall
+      - Telegram
+      терминал:
+      - killall
+      - kitty
+    parameter: command
+    synonyms:
+      выход:
+      - закрой
+      наутилус:
+      - файлы

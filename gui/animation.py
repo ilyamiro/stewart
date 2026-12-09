@@ -1,4 +1,3 @@
-import os
 import math
 import shutil
 import time
@@ -337,7 +336,7 @@ def animation():
             radius = max(5.8, min(available_height - 3, width // 2) / 3.0 * 1.15)
 
             # Create a new screen with background color
-            screen = [[f" " for _ in range(width)] for _ in range(height)]
+            screen = [[" " for _ in range(width)] for _ in range(height)]
 
             # Draw the arc
             for y in range(height):

@@ -1,0 +1,144 @@
+strings:
+  tell_time:
+    zero: ноль
+    variants:
+    - Сейчас {hour_words} {minute_words}, сэр.
+    - Сейчас {hours} и {minutes}, сэр.
+    - В данный момент {hour_words} {minute_words}.
+    - Прямо сейчас {hour_words} {minute_words}.
+    - Ровно {hour_words} {minute_words}.
+    - На данный момент {hour_words} {minute_words}.
+  tell_time_on_the_hour:
+    - Сейчас ровно {hours}, сэр.
+    - Ровно {hours}.
+    - На часах ровно {hours}.
+  tell_day:
+    mapping:
+      Monday: Понедельник
+      Tuesday: Вторник
+      Wednesday: Среда
+      Thursday: Четверг
+      Friday: Пятница
+      Saturday: Суббота
+      Sunday: Воскресенье
+    variants:
+    - Сегодня {day_of_week}, сэр.
+    - Сегодня {day_of_week}.
+    - Сейчас {day_of_week}.
+    - Сегодня {day_of_week}. Чем могу помочь?
+    - На данный момент {day_of_week}.
+    - Сегодня чудесный {day_of_week}, не так ли?
+  tell_month:
+    mapping:
+      January: Январь
+      February: Февраль
+      March: Март
+      April: Апрель
+      May: Май
+      June: Июнь
+      July: Июль
+      August: Август
+      September: Сентябрь
+      October: Октябрь
+      November: Ноябрь
+      December: Декабрь
+    variants:
+    - Сейчас {month}, сэр.
+    - Текущий месяц — {month}.
+    - На дворе {month}.
+    - Сейчас {month}.
+  timer:
+    no_duration: Я не нашёл в запросе, на сколько поставить таймер. Попробуйте ещё раз.
+    started: Ставлю таймер на {duration}.
+    finished: Время вышло! Таймер на {duration} закончился.
+  stopwatch:
+    not_started: Секундомер ещё не был запущен, сэр.
+    elapsed: 'Секундомер: {duration}, сэр.'
+commands:
+  default:
+  - action: stopwatch
+    command:
+    - останови
+    - секундомер
+    equivalents:
+    - - останови
+      - учет
+      - времени
+    parameters:
+      way: 'off'
+    synonyms: null
+    tts: true
+  - action: stopwatch
+    command:
+    - запусти
+    - секундомер
+    equivalents:
+    - - отслеживай
+      - время
+    parameters:
+      way: 'on'
+    responses:
+    - Запустил секундомер, сэр
+    - Отсчет начался, сэр
+    - Отслеживаю время, сэр
+    - Секундомер запущен, сэр
+    - Отсчет времени был запущен, сэр
+    synonyms: null
+  - action: timer
+    command:
+    - поставь
+    - таймер
+    equivalents:
+    - - засеки
+      - время
+    synonyms:
+      поставь:
+      - запусти
+      таймер:
+      - отсчет
+    tts: true
+  - action: tell_time
+    command:
+    - скажи
+    - время
+    equivalents:
+    - - сколько
+      - времени
+    - - сколько
+      - время
+    - - текущее
+      - время
+    parameters: null
+    responses: null
+    tts: true
+    synonyms:
+      скажи:
+      - подскажи
+  - action: tell_day
+    command:
+    - какой
+    - день
+    equivalents:
+    - - текущий
+      - день
+    - - день
+      - недели
+    parameters: null
+    responses: null
+    synonyms:
+      скажи:
+      - подскажи
+    tts: true
+  - action: tell_month
+    tts: true
+    command:
+    - скажи
+    - месяц
+    equivalents:
+    - - какой
+      - месяц
+    parameters: null
+    responses: null
+    synonyms:
+      скажи:
+      - подскажи

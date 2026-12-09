@@ -8,7 +8,7 @@ Supports English and Russian.
 
 import re
 import logging
-from typing import List, Tuple, Set, Dict, Optional, Any
+from typing import List, Tuple, Set, Dict, Optional
 
 log = logging.getLogger("stt:corrector")
 
@@ -320,9 +320,6 @@ class WhisperVoiceCorrector:
             return " ".join(tokens)
 
         first_word = tokens[start_idx].lower()
-
-        # Check direct triggers
-        target_trigger = self.trigger_words[0] if self.trigger_words else ("stewart" if self.lang == "en" else "стюарт")
 
         # Acoustic check
         if first_word in self.acoustic_map:

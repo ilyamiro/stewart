@@ -1,0 +1,26 @@
+strings:
+  battery:
+    spoken: Your phone's battery is at {percent}. {suggestion}, sir.
+    failed: Could not retrieve phone battery information, sir.
+    suggestion:
+      charging: It is currently charging
+      critical: Immediately connect the device to the charger
+      low: I really recommend you connect your device to the charger
+      moderate: It will last for a few hours at least
+      enough: Your device is charged enough
+    notification:
+      charging: ⚡ Charging
+      critical: 🪫 Really low, charge immediately
+      low: 🪫 Low, plug it in
+      moderate: 🔋 Moderate charge
+      enough: 🔋 Enough charge
+commands:
+  default:
+  - action: phone_battery
+    command:
+    - phone
+    - battery
+    equivalents:
+    - - phone
+      - charge
+    tts: true

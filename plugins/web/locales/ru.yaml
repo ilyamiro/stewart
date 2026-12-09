@@ -1,0 +1,52 @@
+strings:
+  find: Вот что мне удалось найти по запросу {query}.
+  video_not_found: Извините, сэр, я не смог найти подходящее видео, пожалуйста, попробуйте снова.
+commands:
+  default:
+  - action: find_video
+    command:
+    - найди
+    - видео
+    continues: true
+    equivalents: null
+    parameters: null
+    responses:
+    - Ищу это, сэр
+    synonyms: null
+  - action: find
+    command:
+    - найди
+    continues: true
+    synonyms:
+      найди:
+      - поиск
+    tts: true
+  - action: find_open
+    command:
+    - найди
+    - сайт
+    continues: true
+    synonyms:
+      найди:
+      - поиск
+      сайт:
+      - ссылку
+      - страницу
+  repeat:
+  - action: browser
+    command:
+    - открой
+    links:
+      фейсбук: https://www.facebook.com
+      гугл: https://www.google.com
+      инстаграм: https://www.instagram.com
+      почту: https://gmail.com
+      твиттер: https://twitter.com
+      ютуб: https://www.youtube.com
+      документацию: https://ilyamiro.github.io/stewart/docs/Overview
+    parameter: url
+    synonyms:
+      инстаграм:
+      - инст
+      ютуб:
+      - ютюб

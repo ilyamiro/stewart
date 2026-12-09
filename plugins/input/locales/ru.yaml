@@ -1,0 +1,206 @@
+commands:
+  default:
+  - action: click
+    command:
+    - нажми
+    parameters: null
+    synonyms:
+      нажми:
+      - кликни
+      - зажми
+  - action: key
+    command:
+    - подтверди
+    parameters:
+      key: enter
+    equivalents:
+    - - дальше
+    - - нажми
+      - энтер
+    synonyms:
+      подтверди:
+      - утверди
+      энтер:
+      - ентер
+  - action: hotkey
+    command:
+    - закрой
+    - вкладку
+    equivalents: null
+    parameters:
+      hotkey:
+      - ctrl
+      - w
+    responses:
+    - Закрыл последнюю вкладку, сэр
+    - Закрыл, сэр
+    - Вкладка закрыта, сэр
+    - Открыто, сэр
+    - Готово
+  - action: hotkey
+    command:
+    - открой
+    - вкладку
+    equivalents: null
+    parameters:
+      hotkey:
+      - ctrl
+      - t
+    responses:
+    - Открыл новую вкладку, сэр
+    - Открыл, сэр
+    - Новая вкладка открыта, сэр
+    - Открыл вкладку браузера, сэр
+    - Открыто, сэр
+    - Готово
+  - action: hotkey
+    command:
+    - смени
+    - язык
+    parameters:
+      hotkey:
+      - shift
+      - alt
+    responses:
+    - Сменил раскладку клавиатуры, сэр
+    - Язык был изменен, сэр
+    - Поменял язык, сэр
+    synonyms:
+      смени:
+      - измени
+      - поменяй
+      язык:
+      - раскладку
+      - клавиатуру
+  - action: scroll
+    command:
+    - страница
+    - вниз
+    equivalents:
+    - - прокрути
+      - вниз
+    parameters:
+      way: down
+    responses:
+    - Прокрутил вниз, сэр
+    - Страница вниз, сэр
+    synonyms: {}
+  - action: scroll
+    command:
+    - страница
+    - вверх
+    equivalents:
+    - - прокрути
+      - вверх
+    parameters:
+      way: up
+    responses: []
+    synonyms: {}
+  - action: hotkey
+    command:
+    - удали
+    - слово
+    responses:
+    - Удалил последнее слово, сэр
+    - Удалил, сэр
+    - Конечно, сэр
+    parameters:
+      hotkey:
+      - ctrl
+      - backspace
+    synonyms:
+      удали:
+      - убери
+      - вытри
+      слово:
+      - слова
+  - action: hotkey
+    command:
+    - вставь
+    responses:
+    - Вставил с буфера обмена, сэр
+    - Вставил текст, сэр
+    - Вставил, сэр
+    parameters:
+      hotkey:
+      - ctrl
+      - v
+  - action: hotkey
+    command:
+    - вырежи
+    responses:
+    - Вырезал, сэр
+    - Конечно, сэр
+    - Сделано, сэр
+    parameters:
+      hotkey:
+      - ctrl
+      - x
+  - action: hotkey
+    command:
+    - удали
+    - все
+    responses:
+    - Удалил весь текст, сэр
+    - Удалил, сэр
+    - Конечно, сэр
+    parameters:
+      hotkey:
+      - ctrl
+      - a
+      - backspace
+    synonyms:
+      удали:
+      - вытри
+      - убери
+      все:
+      - текст
+  - action: hotkey
+    command:
+    - выдели
+    - все
+    responses:
+    - Выделил, сэр
+    - Выделено, сэр
+    - Выделил весь текст, сэр
+    parameters:
+      hotkey:
+      - ctrl
+      - a
+    synonyms:
+      выдели:
+      - выбери
+      все:
+      - текст
+  - action: hotkey
+    command:
+    - вырежи
+    - все
+    responses:
+    - Вырезал, сэр
+    - Вырезал все, сэр
+    - Вырезал выбранное, сэр
+    parameters:
+      hotkey:
+      - ctrl
+      - a
+      - x
+    synonyms:
+      все:
+      - текст
+  - action: hotkey
+    command:
+    - скопируй
+    responses:
+    - Скопировал, сэр
+    - Переместил в буфер обмена, сэр
+    - Конечно, сэр
+    parameters:
+      hotkey:
+      - ctrl
+      - c
+    synonyms:
+      выдели:
+      - выбери
+      все:
+      - текст

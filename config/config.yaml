@@ -27,8 +27,11 @@ lang:
   name: english
   prefix: en
 plugins:
-  core:
+  calendar:
+    ics-path: ~/.local/share/evolution/calendar/system/calendar.ics
+  media:
     music-download: false
+  system:
     usb-default:
     - linux foundation
     - webcam
@@ -47,40 +50,3 @@ start-up:
   sound-enable: true
   sound-path: data/sounds/startup.wav
   voice-enable: true
-
-mcp:
-  enabled: true
-  servers:
-    life:
-      command: bin/life-mcp
-      args: []
-    studieplus:
-      command: bin/studieplus-mcp
-      args: []
-    gmail:
-      command: bin/gmail-mcp
-      args: []
-    telegram:
-      command: bin/telegram-mcp
-      args: []
-    calendar:
-      command: bin/calendar-mcp
-      args: []
-    drive:
-      command: bin/drive-mcp
-      args: []
-    github:
-      command: bin/github-mcp
-      args: []
-    maps:
-      command: bin/maps-mcp
-      args: []
-    youtube:
-      command: bin/youtube-mcp
-      args: []
-    memory:
-      command: bin/memory-mcp
-      args: []
-    streaming:
-      command: bin/streaming-mcp
-      args: []

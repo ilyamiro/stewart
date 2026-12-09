@@ -1,0 +1,593 @@
+commands:
+  default:
+  - action: launch_app
+    command:
+    - unlock
+    - session
+    equivalents:
+    - - log
+      - in
+      - session
+    parameters:
+      command:
+      - loginctl
+      - unlock-session
+    responses:
+    - Yes, sir, welcome to your system
+    - Welcome, sir
+    - Welcome back, sir
+    - The system was unlocked, sir
+    synonyms:
+      session:
+      - screen
+      - laptop
+      - computer
+      - system
+      - machine
+  - action: lock_session
+    command:
+    - lock
+    - session
+    equivalents:
+    - - log
+      - out
+      - session
+    - - lock
+      - screen
+    - - lock
+      - computer
+    parameters: {}
+    responses:
+    - The system was locked down, sir
+    - The system is locked, sir
+    - I locked the system, sir
+    - Goodbye, sir
+    synonyms:
+      session:
+      - screen
+      - laptop
+      - computer
+      - system
+      - machine
+  - action: launch_app
+    command:
+    - open
+    - files
+    equivalents:
+    - - open
+      - system
+      - files
+    parameters:
+      command:
+      - xdg-open
+      - ~
+    responses:
+    - Opened files, sir
+    - Opened the file system for you, sir
+    - Files are opened
+    synonyms:
+      open:
+      - start
+  - action: launch_app
+    command:
+    - enable
+    - bluetooth
+    equivalents:
+    - - turn
+      - bluetooth
+      - 'on'
+    - - turn
+      - 'on'
+      - bluetooth
+    parameters:
+      command:
+      - bluetoothctl
+      - power
+      - 'on'
+    responses:
+    - Bluetooth was activated, sir
+    - Enabled, sir
+    synonyms: {}
+  - action: launch_app
+    command:
+    - disable
+    - bluetooth
+    equivalents:
+    - - turn
+      - 'off'
+      - bluetooth
+    - - turn
+      - bluetooth
+      - 'off'
+    parameters:
+      command:
+      - bluetoothctl
+      - power
+      - 'off'
+    responses:
+    - Bluetooth was diactivated, sir
+    - Disabled, sir
+    synonyms: {}
+  - action: launch_app
+    command:
+    - connect
+    - to
+    - headphones
+    equivalents:
+    - - connect
+      - headphones
+    - - connect
+      - to
+      - the
+      - headphones
+    parameters:
+      command:
+      - bluetoothctl
+      - connect
+      - 84:D3:52:F5:24:1E
+    responses:
+    - Connected to headphones, sir
+    - Activated, sir
+    synonyms: {}
+  - action: launch_app
+    command:
+    - connect
+    - to
+    - speaker
+    equivalents:
+    - - connect
+      - to
+      - the
+      - speaker
+    - - connect
+      - speaker
+    parameters:
+      command:
+      - bluetoothctl
+      - connect
+      - 10:28:74:F5:7E:74
+    responses:
+    - Connected, sir
+    - Activated it, sir
+    synonyms: {}
+  - action: launch_app
+    command:
+    - disconnect
+    - from
+    - headphones
+    equivalents:
+    - - disconnect
+      - headphones
+    parameters:
+      command:
+      - bluetoothctl
+      - disconnect
+      - 84:D3:52:F5:24:1E
+    responses:
+    - Disconnected, sir
+    - Broke the connection, sir
+    synonyms: {}
+  - action: launch_app
+    command:
+    - disconnect
+    - from
+    - the
+    - speaker
+    equivalents:
+    - - disconnect
+      - the
+      - speaker
+    - - disconnect
+      - speaker
+    parameters:
+      command:
+      - bluetoothctl
+      - disconnect
+      - 10:28:74:F5:7E:74
+    responses:
+    - Disconnected, sir
+    - Disconnected from the device, sir
+    synonyms: {}
+  - action: launch_app
+    command:
+    - fix
+    - bluetooth
+    equivalents: []
+    parameters:
+      command:
+      - sudo
+      - systemctl
+      - restart
+      - bluetooth
+    responses:
+    - Trying different methods, sir
+    - One moment, please
+    synonyms:
+      fix:
+      - repair
+  - action: close_window
+    command:
+    - close
+    - window
+    equivalents:
+    - - kill
+      - window
+    - - close
+      - active
+      - window
+    - - close
+      - app
+    responses:
+    - Closed the window, sir
+    - Window closed, sir
+    - Done, sir
+  - action: toggle_floating
+    command:
+    - toggle
+    - floating
+    equivalents:
+    - - float
+      - window
+    - - unfloat
+      - window
+    responses:
+    - Toggled floating mode, sir
+    - Done, sir
+  - action: toggle_fullscreen
+    command:
+    - toggle
+    - fullscreen
+    equivalents:
+    - - full
+      - screen
+    - - fullscreen
+      - window
+    responses:
+    - Fullscreen toggled, sir
+    - Done, sir
+  - action: move_window_to_monitor
+    command:
+    - next
+    - monitor
+    equivalents:
+    - - next
+      - screen
+    - - other
+      - monitor
+    - - second
+      - monitor
+    responses:
+    - Moved window to next monitor, sir
+    - Moved, sir
+    - Done, sir
+  - action: switch_workspace
+    command:
+    - next
+    - workspace
+    equivalents:
+    - - next
+      - desktop
+    parameters:
+      workspace: '+1'
+    responses:
+    - Switched workspace, sir
+    - Done, sir
+  - action: switch_workspace
+    command:
+    - previous
+    - workspace
+    equivalents:
+    - - previous
+      - desktop
+    - - last
+      - workspace
+    parameters:
+      workspace: '-1'
+    responses:
+    - Switched to previous workspace, sir
+    - Done, sir
+  - action: serp_widget
+    command:
+    - open
+    - launcher
+    equivalents:
+    - - toggle
+      - launcher
+    - - app
+      - launcher
+    - - show
+      - apps
+    parameters:
+      widget: launcher
+    responses:
+    - Opening launcher, sir
+    - Done, sir
+  - action: serp_widget
+    command:
+    - open
+    - clipboard
+    equivalents:
+    - - show
+      - clipboard
+    - - toggle
+      - clipboard
+    - - clipboard
+      - history
+    parameters:
+      widget: clipboard
+    responses:
+    - Opening clipboard history, sir
+    - Done, sir
+  - action: serp_widget
+    command:
+    - open
+    - music
+    - widget
+    equivalents:
+    - - music
+      - panel
+    - - toggle
+      - music
+      - widget
+    parameters:
+      widget: music
+    responses:
+    - Music widget toggled, sir
+    - Done, sir
+  - action: serp_widget
+    command:
+    - open
+    - calendar
+    - widget
+    equivalents:
+    - - calendar
+      - panel
+    - - toggle
+      - calendar
+      - widget
+    parameters:
+      widget: calendar
+    responses:
+    - Calendar widget toggled, sir
+    - Done, sir
+  - action: serp_widget
+    command:
+    - open
+    - volume
+    - mixer
+    equivalents:
+    - - volume
+      - panel
+    - - toggle
+      - volume
+      - widget
+    parameters:
+      widget: volume
+    responses:
+    - Volume panel toggled, sir
+    - Done, sir
+  - action: serp_widget
+    command:
+    - open
+    - network
+    - widget
+    equivalents:
+    - - network
+      - panel
+    - - wifi
+      - panel
+    parameters:
+      widget: network
+    responses:
+    - Network panel opened, sir
+    - Done, sir
+  - action: serp_widget
+    command:
+    - open
+    - system
+    - stats
+    equivalents:
+    - - system
+      - widget
+    - - system
+      - monitor
+    parameters:
+      widget: system
+    responses:
+    - System status opened, sir
+    - Done, sir
+  - action: serp_widget
+    command:
+    - change
+    - wallpaper
+    equivalents:
+    - - wallpaper
+      - selector
+    - - toggle
+      - wallpaper
+    parameters:
+      widget: wallpaper
+    responses:
+    - Wallpaper selector opened, sir
+    - Done, sir
+  - action: serp_widget
+    command:
+    - open
+    - guide
+    equivalents:
+    - - keybind
+      - guide
+    - - shortcuts
+      - guide
+    parameters:
+      widget: guide
+    responses:
+    - Opening shortcuts guide, sir
+    - Done, sir
+  - action: serp_reload
+    command:
+    - reload
+    - shell
+    equivalents:
+    - - reload
+      - desktop
+    - - restart
+      - shell
+    responses:
+    - Reloading desktop shell, sir
+    - Done, sir
+  - action: screenshot
+    command:
+    - take
+    - screenshot
+    equivalents:
+    - - capture
+      - screen
+    - - make
+      - screenshot
+    parameters:
+      mode: area
+    responses:
+    - Taking screenshot, sir
+    - Screenshot captured, sir
+  - action: screenshot
+    command:
+    - full
+    - screenshot
+    equivalents:
+    - - fullscreen
+      - screenshot
+    - - screenshot
+      - whole
+      - screen
+    parameters:
+      mode: full
+    responses:
+    - Captured full screen, sir
+    - Full screenshot taken, sir
+  repeat:
+  - action: launch_app
+    command:
+    - open
+    links:
+      browser:
+      - firefox
+      calendar:
+      - serpantinum
+      - msg
+      - toggle
+      - calendar
+      chess:
+      - xdg-open
+      - https://lichess.org
+      clipboard:
+      - serpantinum
+      - msg
+      - toggle
+      - clipboard
+      code editor:
+      - kitty
+      - -e
+      - nvim
+      discord:
+      - flatpak
+      - run
+      - com.discordapp.Discord
+      documents:
+      - xdg-open
+      - ~/Документы
+      downloads:
+      - xdg-open
+      - ~/Загрузки
+      launcher:
+      - serpantinum
+      - msg
+      - toggle
+      - launcher
+      libra office:
+      - libreoffice
+      - --writer
+      music:
+      - serpantinum
+      - msg
+      - toggle
+      - music
+      notes:
+      - obsidian
+      obsidian:
+      - obsidian
+      pictures:
+      - xdg-open
+      - ~/Изображения
+      screen recorder:
+      - obs
+      settings:
+      - serpantinum
+      - msg
+      - toggle
+      - system
+      software center:
+      - serpantinum
+      - msg
+      - toggle
+      - launcher
+      steam:
+      - steam
+      telegram:
+      - Telegram
+      terminal:
+      - kitty
+      video:
+      - xdg-open
+      - ~/Видео
+    parameter: command
+    synonyms:
+      download:
+      - downloads
+      pictures:
+      - image
+      - images
+      - picture
+      terminal:
+      - console
+      video:
+      - videos
+  - action: launch_app
+    command:
+    - close
+    links:
+      browser:
+      - killall
+      - firefox
+      discord:
+      - killall
+      - Discord
+      files:
+      - killall
+      - nautilus
+      notes:
+      - killall
+      - obsidian
+      obsidian:
+      - killall
+      - obsidian
+      proxy:
+      - killall
+      - openvpn
+      screen recorder:
+      - killall
+      - obs
+      steam:
+      - killall
+      - steam
+      telegram:
+      - killall
+      - Telegram
+      terminal:
+      - killall
+      - kitty
+    parameter: command
+    synonyms:
+      close:
+      - quit
+      - exit

@@ -1,18 +1,16 @@
-import time
-PROCESS_START_TIME = time.time()
 
 import logging
-import random
-import subprocess
-import threading
 import os
+import random
 import sys
+import threading
+import time
 import traceback
 
-import utils
-from logs import logging_setup, set_logging
-from utils import system_setup, admin, clear
+from utils.log import logging_setup, set_logging
+from utils.system import admin, set_lang, system_setup
 
+logging_setup()
 log = logging.getLogger("main")
 
 if admin():
@@ -40,28 +38,23 @@ Environment Variables:
         sys.exit(0)
 
     if "-v" in sys.argv or "--version" in sys.argv:
-        from data.constants import APP_VERSION
+        from utils.constants import APP_VERSION
         print(f"stewart {APP_VERSION}")
         sys.exit(0)
 
     for idx, arg in enumerate(sys.argv):
+        lang = None
         if arg == "--set-lang" and idx + 1 < len(sys.argv):
-            lang = sys.argv[idx + 1].strip().lower()
-            from utils.system import set_lang
-            path = set_lang(lang)
-            print(f"Default language set to '{lang}' ({path})")
-            sys.exit(0)
+            lang = sys.argv[idx + 1]
         elif arg.startswith("--set-lang="):
-            lang = arg.split("=", 1)[1].strip().lower()
-            from utils.system import set_lang
-            path = set_lang(lang)
+            lang = arg.split("=", 1)[1]
+        if lang:
+            path = set_lang(lang.strip().lower())
             print(f"Default language set to '{lang}' ({path})")
             sys.exit(0)
 
 
 parse_cli_early()
-
-from data.constants import PLUGINS_DIR
 
 
 def check_text_mode_early() -> bool:
@@ -90,10 +83,8 @@ if not IS_TEXT_MODE:
     except Exception:
         pass
 
-from app import App
-from api import app as iapp
-
-utils.import_utils(iapp.lang, globals())
+from app import App  # noqa: E402  (imported after the early CLI handling and torch warm-up)
+from api import app as iapp  # noqa: E402
 
 STARTUP_AUDIO_DONE = threading.Event()
 
@@ -106,7 +97,7 @@ def trigger_startup_feedback(api, config):
 
         sound_path = startup_cfg.get("sound-path", "data/sounds/startup.wav")
         if not os.path.exists(sound_path):
-            from data.constants import DEFAULT_DATA_DIR
+            from utils.constants import DEFAULT_DATA_DIR
             candidate = DEFAULT_DATA_DIR / "sounds/startup.wav"
             if candidate.exists():
                 sound_path = str(candidate)
@@ -143,7 +134,6 @@ def main():
         system_setup()
         set_logging(True)
 
-        start_time = PROCESS_START_TIME
         app = App(iapp)
         config = app.api.config
 
@@ -153,7 +143,7 @@ def main():
         if config["settings"]["text-mode"]:
             from audio.tts.synthesis import TORCH_READY
             TORCH_READY.set()
-            app.start(start_time)
+            app.start()
             audio_thread = threading.Thread(
                 target=trigger_startup_feedback,
                 args=(app.api, config),
@@ -167,8 +157,8 @@ def main():
 
             def init_stt():
                 try:
-                    from audio.input import STT
-                    stt = STT(app.api.lang)
+                    from audio.input.recognition import STT
+                    stt = STT(app.api.lang, app.api.config)
                     if hasattr(stt, "wait_ready"):
                         stt.wait_ready(timeout=60)
                     stt_result["stt"] = stt
@@ -178,7 +168,7 @@ def main():
             stt_thread = threading.Thread(target=init_stt, daemon=True, name="STT-Init")
             stt_thread.start()
 
-            app.start(start_time)
+            app.start()
 
             audio_thread = threading.Thread(
                 target=trigger_startup_feedback,

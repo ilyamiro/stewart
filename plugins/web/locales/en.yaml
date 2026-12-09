@@ -1,0 +1,54 @@
+strings:
+  find: That's what I could find for {query}.
+  video_not_found: Sorry, I have not found a matching video, sir, please try again.
+commands:
+  default:
+  - action: find_video
+    command:
+    - find
+    - video
+    continues: true
+    equivalents: null
+    parameters: null
+    responses:
+    - Searching for it, sir
+    synonyms: null
+  - action: find
+    command:
+    - find
+    continues: true
+    synonyms:
+      find:
+      - search
+      - google
+    tts: true
+  - action: find_open
+    command:
+    - find
+    - link
+    continues: true
+    synonyms:
+      find:
+      - search
+      - google
+      link:
+      - site
+      - website
+      - page
+      - webpage
+  repeat:
+  - action: browser
+    command:
+    - open
+    links:
+      facebook: https://www.facebook.com
+      google: https://www.google.com
+      instagram: https://www.instagram.com
+      mail: https://gmail.com
+      twitter: https://twitter.com
+      web telegram: https://telegram.org
+      youtube: https://www.youtube.com
+    parameter: url
+    synonyms:
+      instagram:
+      - insta

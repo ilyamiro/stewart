@@ -30,16 +30,17 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 │  - Pause Buffering: pause_threshold (0.8s) prevents mid-sentence cutoffs   │
 │  - Wake-Word Detection: remove_trigger_word() handles 'стюарт', 'stewart'   │
 │  - Command Matching: Manager.find() parses commands and synonyms            │
-│  - Action Execution: Dispatches to plugin actions (plugins/core, custom)    │
+│  - Action Execution: Runs plugin actions (app.actions) in a thread pool    │
 └──────────────────────────────────────┬──────────────────────────────────────┘
                                        │
                                        ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                           AppAPI (api/app.py)                               │
 │                                                                             │
-│  - Config Merger: default config.yaml + ~/.config/stewart/config.yaml + lang │
-│  - Audio Player: libmpv IPC socket client                                   │
-│  - Speech Synthesis (audio/tts/):                                           │
+│  - Config (api/config.py): config.yaml + user overrides + language file     │
+│  - Plugins (api/plugins.py): loads plugins/*, their actions and commands    │
+│  - Services: desktop (api/services/desktop.py), mpv audio (.../audio.py)    │
+│  - Speech (api/speech.py) → audio/tts/:                                     │
 │      • English / Multilingual -> Kokoro-82M (audio/tts/synthesis.py)         │
 │      • Russian (ru)           -> Silero TTS v5 (audio/tts/silero.py)        │
 │  - Audio Cache: ~/.cache/stewart/tts/<engine>|<hash>.wav                    │
@@ -48,27 +49,16 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 
 ---
 
-## 2. Rebuilding Stewart
+## 2. Building and Running
 
-### Build with Nix
-The application is packaged with Nix and builds into `./result/bin/stewart`:
-```bash
-nix-build default.nix
-```
-
-### Interactive Development Shell
-To enter an environment with all Python dependencies (`torch`, `scipy`, `faster-whisper`, `kokoro`, `soundfile`, `pyaudio`, `python-mpv`, etc.):
-```bash
-nix-shell default.nix --run "python3 main.py --text-mode"
-# Or run with voice:
-nix-shell default.nix --run "python3 main.py"
-```
-
-### Adding New Python Packages
-Whenever a new library is required:
-1. Add it to `propagatedBuildInputs` in `default.nix` (under `with pypkgs; [ ... ]`).
-2. Add it to `pyproject.toml` under `dependencies` or `optional-dependencies`.
-3. Re-run `nix-build default.nix`.
+- `default.nix` builds the package (`nix-build` → `./result/bin/stewart`); its version comes from `pyproject.toml`.
+- `shell.nix` is a dev shell with exactly the package's Python dependencies and runtime tools:
+  ```bash
+  nix-shell --run "python main.py --text-mode"   # text input
+  nix-shell --run "python main.py"               # voice
+  ```
+- New Python dependency: add it to `pyproject.toml` `dependencies` and to `propagatedBuildInputs` in `default.nix`.
+  New system tool: add it to `runtimeDeps` in `default.nix`.
 
 ---
 
@@ -112,25 +102,87 @@ Whenever a new library is required:
 `utils/system.py:normalize_lang()` standardizes aliases so `russian`, `ru`, `русский` all map to `ru`, and `english`, `eng` map to `en`.
 
 ### Configuration Files
-- System Defaults: `config/config.yaml`
-- User Override: `~/.config/stewart/config.yaml`
-- Language Lexicons & Commands: `config/langs/ru.yaml`, `config/langs/en.yaml`
+- System defaults: `config/config.yaml` (plugin settings live under `plugins.<plugin name>`)
+- User overrides: `~/.config/stewart/config.yaml` (or `$STEWART_CONFIG_DIR`), `~/.stewart/config.yaml`
+- Language files: `config/langs/<lang>.yaml` — `specifications` (triggers, STT), `answers`, and the
+  commands of the built-in actions (`protocol`, `repeat`, `stop`, `sleep`, `grammar_restrict`)
 
 ---
 
-## 5. Codebase Memory Knowledge Graph
+## 5. Project Layout
 
-This repository is indexed with `codebase-memory-mcp`:
-```bash
-# Get architecture overview
-.agents/bin/cbm get_architecture
-
-# Read architectural record (ADR)
-.agents/bin/cbm get_adr
-
-# Search graph symbols
-.agents/bin/cbm search_graph --name-pattern ".*TTS.*"
-
-# Reindex after code modifications
-.agents/bin/cbm reindex
 ```
+main.py              CLI entry: arguments, startup sound/greeting, STT init, main loop
+app/app.py           App: wake word, command matching, action dispatch, built-in actions
+api/                 AppAPI (`from api import app`) and its services
+  app.py             facade: lang, config, actions registry, say(), plugin loading
+  commands.py        Command / Manager: fuzzy multi-command matching
+  config.py          config loading and language overlay
+  plugins.py         plugin loader
+  speech.py          TTS with on-disk phrase cache
+  locales.py         per-plugin translated strings
+  events.py          session event history
+  runtime.py         persistent key/value store + cache directories
+  services/          desktop (compositor, input, apps) and audio (mpv)
+audio/input/         speech recognition (Vosk / Whisper), VAD, voice isolation, corrector
+audio/tts/           Kokoro / Silero synthesis, Russian text normalization
+plugins/<name>/      one directory per plugin (see below)
+utils/               constants (paths, version), logging, system helpers, weather,
+                     utils/lang/<lang>.py number & phrase helpers (app.lang_utils)
+modules/words2num/   vendored English words→number parser
+config/, data/       configuration and bundled assets (sounds, images, grammar)
+scripts/             standalone tools (speaker signature recording)
+docs/                built documentation website
+```
+
+---
+
+## 6. Writing a Plugin
+
+```
+plugins/weather/
+  manifest.yaml        name: weather
+  actions.py           any number of .py modules
+  locales/en.yaml      strings + commands (one file per language; optional)
+```
+
+Actions are plain functions registered with `@app.action`; they receive keyword arguments
+`command` (the matched `Command`, with `.parameters`), `context` (the rest of the utterance)
+and `history`:
+
+```python
+from api import app
+
+@app.action
+def say_weather(command, context="", **_):
+    app.say(app.locales.translate("weather", "report", temp=app.lang_utils.count(21, "degree")))
+```
+
+Everything the assistant says lives in the locale files, never in Python, and every language
+has the same string keys. Numbers with units go through `app.lang_utils.count(n, unit)`, which
+declines the unit for the active language ("twenty-one degrees" / "двадцать один градус";
+`accusative=True` gives the form after "через"/"на": "одну минуту"). Units are listed in
+`UNITS` of `utils/lang/<lang>.py`.
+
+A locale file holds the plugin's strings (`app.locales.translate("<plugin>", "<dotted.key>")`;
+a list value picks a random variant) and its voice commands:
+
+```yaml
+strings:
+  report: "It's {temp} outside, sir."
+commands:
+  default:
+  - action: say_weather
+    command: [weather]
+    equivalents: [[how, is, the, weather]]
+    synonyms: {weather: [forecast]}
+    parameters: {}
+    tts: true          # the action speaks itself; otherwise a `responses` entry is said
+  repeat:              # one command per link: command + link words, parameters[parameter] = value
+  - action: browser
+    command: [open]
+    parameter: url
+    links: {youtube: https://youtube.com}
+```
+
+User plugins in `~/.local/share/stewart/plugins/` are loaded the same way.

@@ -1,0 +1,326 @@
+strings:
+  list_usb:
+    total_connected: There are {count} connected in total. That is {device_list}.
+    no_connected: There aren't any devices connected, sir.
+    separator: ', and '
+  power_reload:
+    x_minutes: The computer will be restarted in {minutes}, sir.
+    one_minute: The system will be restarted in a minute, sir.
+    now: Restarting the system immediately, sir.
+    cancel: System restart was cancelled.
+  power_off:
+    x_minutes: The system will shut down in {minutes}, sir.
+    one_minute: The system will shut down in a minute, sir.
+    now: Shutting down immediately, sir.
+    cancel: Shutdown was cancelled.
+  update:
+    no_update: All packages are up to date, sir.
+    update_before: Updating {packages}, sir.
+    update_after: The system was successfully updated.
+    started: Starting the system update.
+    nixos: NixOS detected. Please run nixos-rebuild switch to update your system.
+    no_manager: No supported package manager found to update the system.
+  battery:
+    not_found: No battery detected or unable to read battery information.
+    charging:
+      high: Your laptop is charging and already at {percent}. You might consider unplugging soon.
+      mid: Your laptop is charging and currently at {percent}. Keep it plugged in for now.
+      low: Your laptop is charging and only at {percent}. Let it charge longer.
+    discharging:
+      high: Your battery is at {percent}. You're good to go!
+      mid: Your battery is at {percent}. You might want to charge it soon.
+      low: Your battery is getting low at {percent}. Please find a charger.
+      critical: Warning! Your battery is critically low at {percent}. Plug in your charger immediately!
+  battery_health:
+    unavailable: I'm sorry, but I couldn't check your battery.
+    intro:
+    - Hey there! I've just analyzed your battery status.
+    - I've completed a comprehensive battery analysis for you.
+    - I've run a detailed diagnostic of your laptop's power system.
+    - Battery analysis complete! Here's what I found.
+    - I've finished analyzing your battery's current condition.
+    percentage:
+    - Your battery is currently at {percent}.
+    - Battery level shows {percent} remaining.
+    - You have {percent} battery left.
+    - The battery is charged to {percent}.
+    - Your current charge level is {percent}.
+    state:
+      charging:
+      - Your laptop is currently charging.
+      - The battery is actively charging right now.
+      - Power is flowing into your battery at this moment.
+      - Your device is plugged in and accumulating charge.
+      - The battery is receiving power and charging up.
+      discharging:
+      - Your battery is currently discharging.
+      - Your laptop is running on battery power.
+      - You're using battery power right now.
+      - The battery is being drained at the moment.
+      - Your device is not connected to power and using its battery.
+      fully-charged:
+      - Your battery is fully charged.
+      - The battery has reached full capacity.
+      - You've got a full charge on your battery.
+      - Your laptop battery is at maximum charge.
+      - The battery is completely charged up.
+    time_to_empty:
+    - At this rate, you have about {duration} left.
+    - Based on current usage, you've got roughly {duration} before you'll need to plug in.
+    - I estimate about {duration} of battery life remaining.
+    - Your battery should last approximately {duration} more.
+    - You have around {duration} before your battery runs out.
+    time_to_full:
+    - Your battery will be fully charged in approximately {duration}.
+    - It will take about {duration} to reach a full charge.
+    - The battery needs around {duration} to charge completely.
+    - I estimate about {duration} until the battery is fully charged.
+    - Your laptop should be fully charged in about {duration}.
+    power:
+    - Your current power consumption is {power}.
+    - The battery is using {power} right now.
+    - Your laptop is drawing {power} at the moment.
+    - The current power usage is {power}.
+    - Your system is consuming {power}.
+    health:
+      good:
+      - Your battery is in excellent condition at {percent} of its original capacity.
+      - Battery health is great! It's still at {percent} of the original capacity.
+      - Good news! Your battery is holding {percent} of its design capacity.
+      - The battery is performing well with {percent} of its original capacity remaining.
+      - Your battery has maintained {percent} of its initial capacity, which is excellent.
+      fair:
+      - Your battery is at {percent} of its original capacity, which is still decent.
+      - Battery health is showing some wear at {percent} of original capacity.
+      - Your battery has {percent} of its design capacity left.
+      - The battery has degraded somewhat, retaining {percent} of initial capacity.
+      - Battery health check shows {percent} capacity compared to when it was new.
+      poor:
+      - Your battery has significantly degraded to {percent} of its original capacity.
+      - Battery health is concerning, with only {percent} of original capacity remaining.
+      - I'm seeing significant battery wear, with {percent} of design capacity left.
+      - The battery has worn down to {percent} of its initial capacity. You might want to consider a replacement.
+      - Battery capacity has deteriorated to {percent} of what it was when new.
+    cycles:
+      low:
+      - Your battery has only been through {cycles}, which is quite low.
+      - With just {cycles}, your battery is still relatively fresh.
+      - The battery has experienced {cycles} so far.
+      - You've only put {cycles} on this battery.
+      - The battery has seen {cycles}, which is quite new.
+      mid:
+      - Your battery has been through {cycles}, which is moderate usage.
+      - With {cycles}, your battery has seen reasonable use.
+      - The battery has experienced {cycles}, which is within normal range.
+      - You've put {cycles} on this battery so far.
+      - The battery has seen {cycles}, showing moderate usage.
+      high:
+      - Your battery has been through {cycles}, which is quite high.
+      - With {cycles}, your battery has seen substantial use.
+      - The battery has experienced {cycles}, which is on the higher end.
+      - You've put {cycles} on this battery, indicating extensive use.
+      - The battery has seen {cycles}, which suggests it's well-used.
+    temperature:
+      cool:
+      - Your battery temperature is {temperature}, which is quite cool.
+      - The battery is running at a cool {temperature}.
+      - Battery temperature reading is {temperature}, well within safe limits.
+      - Your battery is keeping cool at {temperature}.
+      - The current battery temperature is a comfortable {temperature}.
+      normal:
+      - Your battery temperature is {temperature}, which is normal.
+      - The battery is running at a normal temperature of {temperature}.
+      - Battery temperature reading is {temperature}, which is within typical operating range.
+      - Your battery temperature is at {temperature}, a typical operating temperature.
+      - The current battery temperature is {temperature}, which is normal.
+      warm:
+      - Your battery temperature is {temperature}, which is on the warmer side.
+      - The battery is running at {temperature}, which is warmer than ideal.
+      - Battery temperature reading is {temperature}. You might want to check for airflow issues.
+      - Your battery is running a bit hot at {temperature}.
+      - The current battery temperature is {temperature}, which is elevated.
+    voltage:
+    - Your battery is operating at {voltage}.
+    - The current battery voltage is {voltage}.
+    - Battery voltage reading shows {voltage}.
+    - The power system is running at {voltage}.
+    - Your battery voltage is currently {voltage}.
+commands:
+  default:
+  - action: battery
+    command:
+    - battery
+    synonyms:
+      battery:
+      - power
+    tts: true
+  - action: list_usb
+    command:
+    - list
+    - usb
+    equivalents: null
+    parameters: null
+    responses: null
+    synonyms:
+      list:
+      - specify
+    tts: true
+  - action: power_off
+    command:
+    - turn
+    - computer
+    - 'off'
+    equivalents:
+    - - shut
+      - computer
+      - down
+    - - shut
+      - down
+    - - shut
+      - down
+      - computer
+    - - turn
+      - 'off'
+      - computer
+    parameters:
+      way: 'off'
+    responses:
+    - Turning computer off, sir
+    - Yes, sir, right away
+    - Computer is going to be shutdown
+    synonyms: null
+  - action: power_off
+    command:
+    - turn
+    - computer
+    - 'off'
+    - now
+    equivalents:
+    - - shut
+      - computer
+      - down
+      - now
+    - - shut
+      - down
+      - now
+    - - shut
+      - down
+      - computer
+      - now
+    - - turn
+      - 'off'
+      - computer
+      - now
+    parameters:
+      way: now
+    responses:
+    - Turning computer off, sir
+    - Yes, sir, right away
+    - Computer is going to be shutdown
+    synonyms: null
+  - action: power_reload
+    command:
+    - reload
+    - computer
+    - now
+    equivalents:
+    - - reload
+      - pc
+      - now
+    - - reload
+      - the
+      - computer
+      - now
+    parameters:
+      way: now
+    responses:
+    - Reloading, sir
+    - Yes, sir, right away
+    - Computer is going to be shutdown and booted up again
+    synonyms:
+      computer:
+      - laptop
+      - system
+  - action: power_reload
+    command:
+    - reload
+    - computer
+    equivalents:
+    - - reload
+      - pc
+    - - reload
+      - the
+      - computer
+    parameters:
+      way: 'off'
+    responses:
+    - Reloading, sir
+    - Yes, sir, right away
+    - Computer is going to be shutdown and booted up again
+    synonyms:
+      computer:
+      - laptop
+      - system
+  - action: power_reload
+    command:
+    - stop
+    - computer
+    - reload
+    equivalents:
+    - - stop
+      - the
+      - reload
+    - - stop
+      - reload
+    parameters:
+      way: 'on'
+    responses:
+    - Stopped the reload, sir
+    - Yes, the reload was stopped
+    - Computer is not going to be shut down
+    synonyms:
+      computer:
+      - laptop
+      - system
+  - action: power_off
+    command:
+    - stop
+    - computer
+    - shutdown
+    equivalents:
+    - - cancel
+      - shutdown
+    - - stop
+      - shutdown
+    - - dont
+      - shutdown
+    - - 'no'
+      - shutdown
+    parameters:
+      way: cancel
+    responses:
+    - Stopped the shutdown, sir
+    - Yes, the shutdown was cancelled
+    synonyms: null
+  - action: update
+    command:
+    - update
+    - the
+    - system
+    equivalents:
+    - - update
+      - system
+    - - download
+      - updates
+    responses: []
+    synonyms: null
+  - action: battery_health
+    command:
+    - check
+    - battery
+    synonyms:
+      check:
+      - analyze
+      - monitor
+      - test
+    tts: true

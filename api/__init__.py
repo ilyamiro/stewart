@@ -1,5 +1,3 @@
-try:
-    from .app import app
-except ImportError:
-    app = None
+from .app import app
 
+__all__ = ["app"]

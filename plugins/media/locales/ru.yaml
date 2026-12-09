@@ -1,0 +1,254 @@
+strings:
+  song:
+    playing: Воспроизведение запрошенной песни
+    not_found: Извините, сэр, я не смог найти подходящую песню весом меньше двадцати мегабайт.
+commands:
+  default:
+  - action: stream
+    command:
+    - включи
+    - расслабляющую
+    - музыку
+    parameters:
+      link: https://fluxfm.streamabc.net/flx-chillhop-mp3-128-8581707?sABC=6825027p%230%233n1o17opo5312o497o69212842qq72s8%23fgernzf.syhksz.qr&aw_0_1st.playerid=streams.fluxfm.de&amsparams=playerid:streams.fluxfm.de;skey:1747255932
+    synonyms:
+      включи:
+      - проиграй
+      расслабляющую:
+      - вайбовую
+    equivalents:
+    - - добавь
+      - атмосферы
+    - - добавь
+      - вайба
+    tts: true
+  - action: media_control
+    command:
+    - пауза
+    parameters:
+      control: play-pause
+    equivalents:
+    - - пауза
+      - видео
+    - - возобнови
+      - видео
+    synonyms:
+      пауза:
+      - продолжи
+      - возобнови
+    responses:
+    - Да, сэр
+    - Поставил на паузу, сэр
+    - Остановил видео, сэр
+    - Видео на паузе, сэр
+    - Видео приостановлено
+  - action: media_control
+    command:
+    - следующее
+    - видео
+    parameters:
+      control: next
+    equivalents:
+    - - следующий
+      - трек
+    - - переключи
+      - трек
+    synonyms:
+      следующее:
+      - далее
+      видео:
+      - ролик
+      - трек
+    responses:
+    - Да, сэр
+    - Следующее видео, сэр
+    - Переключил, сэр
+    - Далее, сэр
+  - action: media_control
+    command:
+    - предыдущее
+    - видео
+    equivalents:
+    - - предыдущий
+      - трек
+    - - прошлый
+      - трек
+    parameters:
+      control: previous
+    synonyms:
+      предыдущее:
+      - прошлое
+      - прошлый
+      видео:
+      - ролик
+      - трек
+    responses:
+    - Да, сэр
+    - Предыдущее видео, сэр
+    - Переключил, сэр
+    - Включил предыдущее видео, сэр
+  - action: kill_audio
+    command:
+    - выключи
+    - музыку
+    equivalents:
+    - - останови
+      - музыку
+    parameters: null
+    responses:
+    - Конечно, сэр
+    - Остановил музыкальный процесс, сэр
+    synonyms: null
+  - action: pause_audio
+    command:
+    - приостанови
+    - музыку
+    equivalents:
+    - - поставь
+      - на
+      - паузу
+    parameters: null
+    responses: null
+    synonyms:
+      музыку:
+      - аудио
+      - музыка
+      приостанови: пауза
+  - action: resume_audio
+    command:
+    - возобнови
+    - музыку
+    equivalents:
+    - - запусти
+      - музыку
+      - снова
+    parameters: null
+    responses: null
+    synonyms:
+      музыку:
+      - аудио
+      - воспроизведение
+  - action: volume
+    command:
+    - увеличь
+    - громкость
+    equivalents:
+    - - сделай
+      - громче
+    - - сделай
+      - погромче
+    parameters:
+      command: up
+    responses:
+    - Сию минуту, сэр
+    - Громкость увеличена, сэр
+    synonyms:
+      увеличь:
+      - прибавь
+      - повысь
+      громкость:
+      - звук
+  - action: volume
+    command:
+    - уменьши
+    - громкость
+    equivalents:
+    - - сделай
+      - потише
+    - - сделай
+      - тише
+    parameters:
+      command: down
+    responses:
+    - Сию минуту, сэр
+    - Громкость уменьшена, сэр
+    - Убавил её, сэр
+    synonyms:
+      уменьши:
+      - убавь
+      - понизь
+      громкость:
+      - звук
+  - action: volume
+    command:
+    - установи
+    - громкость
+    equivalents: null
+    parameters:
+      command: set
+    responses:
+    - Сию минуту, сэр
+    - Да, сэр
+    synonyms:
+      установи:
+      - сделай
+      - поставь
+  - action: mute_volume
+    command:
+    - отключи
+    - звук
+    equivalents: null
+    parameters:
+      command: 'off'
+    responses: null
+    synonyms:
+      отключи:
+      - выключи
+      - заглуши
+  - action: mute_volume
+    command:
+    - включи
+    - звук
+    equivalents: null
+    parameters:
+      command: 'on'
+    responses: null
+    synonyms:
+      звук:
+      - громкость
+  - action: boost_bass
+    command:
+    - усиль
+    - бас
+    equivalents: null
+    parameters: null
+    responses: null
+    synonyms:
+      усиль:
+      - улучши
+      - увеличь
+      - добавь
+      бас:
+      - баса
+      - басов
+  - action: normalize_sound
+    command:
+    - нормализуй
+    - звук
+    equivalents:
+    - - уменьши
+      - басы
+    - - стандартный
+      - звук
+    parameters: null
+    responses: null
+    synonyms: null
+  - action: play_song
+    command:
+    - включи
+    - песню
+    continues: true
+    equivalents: null
+    parameters: null
+    responses:
+    - Ищу это, сэр
+    - Минуточку, сэр
+    - Я работаю над этим, сэр
+    - Подождите секунду, пожалуйста
+    - Скачиваю это, сэр
+    synonyms:
+      включи:
+      - воспроизведи
+      песню:
+      - аудио
+      - музыку

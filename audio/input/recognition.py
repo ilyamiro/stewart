@@ -4,10 +4,10 @@ import json
 import threading
 import ast
 import logging
-import time
 import shutil
 import re
 import functools
+import importlib.util
 import contextlib
 from pathlib import Path
 
@@ -49,8 +49,7 @@ except (ImportError, Exception):
 WhisperModel = None
 openai_whisper = None
 
-from data.constants import PROJECT_DIR, CONFIG_FILE, USER_DATA_DIR
-from utils import load_yaml
+from utils.constants import PROJECT_DIR, USER_DATA_DIR
 from audio.input.corrector import WhisperVoiceCorrector
 from audio.input.voice_isolator import isolate_voice
 
@@ -72,22 +71,6 @@ WHISPER_STRENGTH_PRESETS = {
     "ultra": {"model": "large-v3", "beam_size": 5},
     "maximum": {"model": "large-v3", "beam_size": 5},
 }
-
-_config = None
-
-
-def _get_config():
-    global _config
-    if _config is not None:
-        return _config
-    try:
-        from api import app
-        _config = app.config
-        return _config
-    except Exception:
-        _config = load_yaml(CONFIG_FILE) or {}
-        return _config
-
 
 @functools.lru_cache(maxsize=16)
 def _load_speaker_signature(lang: str):
@@ -129,8 +112,8 @@ def cosine_dist(x, y):
 
 
 class STT:
-    def __init__(self, lang: str, size: str = None, backend: str = None):
-        self.config = _get_config()
+    def __init__(self, lang: str, config: dict, size: str = None, backend: str = None):
+        self.config = config
         stt_cfg = self.config.get("audio", {}).get("stt", {})
         raw_backend = backend or stt_cfg.get("backend") or stt_cfg.get("provider") or stt_cfg.get("engine") or "vosk"
         if raw_backend.lower() in ("whisper", "faster-whisper", "whisper.cpp", "whisper-cpp"):
@@ -146,17 +129,7 @@ class STT:
             if Model is None:
                 missing.append("vosk")
         elif self.backend == "whisper":
-            whisper_avail = False
-            try:
-                from faster_whisper import WhisperModel
-                whisper_avail = True
-            except (ImportError, Exception):
-                pass
-            try:
-                import whisper as openai_whisper
-                whisper_avail = True
-            except (ImportError, Exception):
-                pass
+            whisper_avail = any(importlib.util.find_spec(m) for m in ("faster_whisper", "whisper"))
             if not whisper_avail and shutil.which("whisper-cli") is None:
                 missing.append("faster-whisper (or openai-whisper / whisper-cpp)")
 

@@ -1,0 +1,117 @@
+import hashlib
+import logging
+import threading
+from typing import Optional
+
+from audio.tts import TTS
+from audio.tts.synthesis import play_audio
+from utils.constants import TTS_CACHE_DIR
+from utils.system import sanitize_filename
+
+log = logging.getLogger("API: speech")
+
+
+def _show_in_gui(text: str):
+    try:
+        from gui.animation import set_assistant_text
+        set_assistant_text(text)
+    except Exception:
+        pass
+
+
+class Speech:
+    """Speaks text through the TTS engine, caching synthesized phrases on disk."""
+
+    def __init__(self, config: dict, lang: str, runtime):
+        self.config = config
+        self.runtime = runtime
+        self.tts = TTS(config, lang)
+        self.is_speaking = False
+        self._lock = threading.Lock()
+
+    @property
+    def _caching(self) -> bool:
+        return self.config.get("audio", {}).get("tts", {}).get("enable-caching", True)
+
+    def _cache_key(self, text: str, prosody, speaker) -> str:
+        engine = getattr(self.tts, "engine", "kokoro")
+        return f"engine={engine}|{text.strip().lower()}|prosody={prosody}|speaker={speaker or ''}"
+
+    def _cached_file(self, key: str) -> Optional[str]:
+        cached_hash = self.runtime.read(f"tts:{key}")
+        if cached_hash:
+            cached_file = self.runtime.mkdir_cache("tts") / f"{cached_hash}.wav"
+            if cached_file.exists():
+                return str(cached_file)
+        return None
+
+    def _new_cache_file(self, key: str) -> str:
+        phrase_hash = hashlib.sha256(key.encode()).hexdigest()
+        self.runtime.write(f"tts:{key}", phrase_hash)
+        return str(self.runtime.mkdir_cache("tts") / sanitize_filename(f"{phrase_hash}.wav"))
+
+    def get_cached_audio_path(self, text: str, prosody=94, speaker=None) -> Optional[str]:
+        """Returns the cached audio file for `text` if it was synthesized before, otherwise None."""
+        if not text or not self._caching:
+            return None
+        parsed = self.tts.parse_config_answers(text)
+        return self._cached_file(self._cache_key(parsed, prosody, speaker))
+
+    def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None):
+        """Synthesizes and plays `text`, returning when playback has finished."""
+        if not text:
+            return
+        text = self.tts.parse_config_answers(text)
+        _show_in_gui(text)
+        if not self.tts.active:
+            log.debug(f"No sound: {text}")
+            return
+
+        self.is_speaking = True
+        try:
+            if not self._caching:
+                self.tts.say(text=text, no_audio=no_audio, prosody=prosody, speaker=speaker)
+                return
+            key = self._cache_key(text, prosody, speaker)
+            cached_file = self._cached_file(key)
+            if cached_file:
+                play_audio(cached_file)
+            else:
+                path = self._new_cache_file(key)
+                self.tts.say(text=text, path=path, no_audio=no_audio, prosody=prosody, speaker=speaker)
+        finally:
+            self.is_speaking = False
+
+    def say(self, text: str, no_audio=False, prosody=94, speaker=None):
+        """Speaks `text` in a background thread."""
+        if not text:
+            return
+        text = self.tts.parse_config_answers(text)
+        _show_in_gui(text)
+        if not self.tts.active:
+            log.debug(f"No sound: {text}")
+            return
+
+        if self._caching:
+            key = self._cache_key(text, prosody, speaker)
+            cached_file = self._cached_file(key)
+            if cached_file:
+                log.debug(f"Using cached tts file {cached_file} for text: {text}")
+                self._speak_in_thread(play_audio, cached_file)
+                return
+            path = self._new_cache_file(key)
+        else:
+            TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            path = str(TTS_CACHE_DIR / "audio.wav")
+
+        self._speak_in_thread(self.tts.say, text=text, path=path, no_audio=no_audio, prosody=prosody, speaker=speaker)
+
+    def _speak_in_thread(self, func, *args, **kwargs):
+        def run():
+            with self._lock:
+                self.is_speaking = True
+                try:
+                    func(*args, **kwargs)
+                finally:
+                    self.is_speaking = False
+        threading.Thread(target=run, daemon=True, name="TTS").start()

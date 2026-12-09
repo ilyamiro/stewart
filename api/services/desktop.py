@@ -2,11 +2,10 @@ import os
 import re
 import shutil
 import logging
-import threading
 import webbrowser
 import subprocess as sp
 from pathlib import Path
-from typing import List, Optional, Union, Dict, Any
+from typing import List, Union
 
 log = logging.getLogger("service: desktop")
 
@@ -23,8 +22,31 @@ class DesktopService:
     X11 utilities (xdotool), shell frameworks (Serpantinum), and input backends (pynput).
     """
 
-    def __init__(self, api=None):
-        self.api = api
+    def __init__(self):
+        self._keyboard = None
+        self._mouse = None
+
+    @property
+    def keyboard(self):
+        """Lazily created pynput keyboard controller (None when unavailable)."""
+        if self._keyboard is None:
+            try:
+                from pynput.keyboard import Controller
+                self._keyboard = Controller()
+            except Exception as e:
+                log.warning(f"Could not initialize keyboard controller: {e}")
+        return self._keyboard
+
+    @property
+    def mouse(self):
+        """Lazily created pynput mouse controller (None when unavailable)."""
+        if self._mouse is None:
+            try:
+                from pynput.mouse import Controller
+                self._mouse = Controller()
+            except Exception as e:
+                log.warning(f"Could not initialize mouse controller: {e}")
+        return self._mouse
 
     def get_compositor(self) -> str:
         """Identifies active Wayland compositor or desktop environment."""
@@ -103,10 +125,11 @@ class DesktopService:
             sp.run(["niri", "msg", "action", "close-window"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
             return True
 
-        if self.api and getattr(self.api, "keyboard", None) and getattr(self.api, "Key", None):
+        if self.keyboard:
             try:
-                with self.api.keyboard.pressed(self.api.Key.alt):
-                    self.api.keyboard.tap(self.api.Key.f4)
+                from pynput.keyboard import Key
+                with self.keyboard.pressed(Key.alt):
+                    self.keyboard.tap(Key.f4)
                 return True
             except Exception as e:
                 log.warning(f"Fallback close window via pynput failed: {e}")
@@ -241,18 +264,11 @@ class DesktopService:
             sp.run(["xdotool", "key", "--delay", "0", "+".join(keys)], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
             return True
 
-        keyboard = getattr(self.api, "keyboard", None)
-        key_class = getattr(self.api, "Key", None)
-        if keyboard and key_class:
+        keyboard = self.keyboard
+        if keyboard:
             try:
-                key_objects = []
-                for k in keys:
-                    try:
-                        key_obj = getattr(key_class, k)
-                    except AttributeError:
-                        key_obj = k
-                    key_objects.append(key_obj)
-
+                from pynput.keyboard import Key
+                key_objects = [getattr(Key, k, k) for k in keys]
                 for name in key_objects:
                     keyboard.press(name)
                 for name in reversed(key_objects):
@@ -276,7 +292,7 @@ class DesktopService:
             sp.run(["xdotool", "key", key_name], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
             return True
 
-        keyboard = getattr(self.api, "keyboard", None)
+        keyboard = self.keyboard
         if keyboard:
             try:
                 keyboard.tap(key_name)
@@ -292,7 +308,7 @@ class DesktopService:
         layout = self.get_system_layout()
         self.set_xwayland_layout(layout)
 
-        keyboard = getattr(self.api, "keyboard", None)
+        keyboard = self.keyboard
         if keyboard:
             try:
                 keyboard.type(text)
@@ -313,12 +329,11 @@ class DesktopService:
 
     def mouse_click(self, button: str = "left") -> bool:
         """Performs a mouse click."""
-        mouse = getattr(self.api, "mouse", None)
-        mouse_button = getattr(self.api, "MouseButton", None)
-        if mouse and mouse_button:
+        mouse = self.mouse
+        if mouse:
             try:
-                btn = mouse_button.right if button == "right" else mouse_button.left
-                mouse.click(btn)
+                from pynput.mouse import Button
+                mouse.click(Button.right if button == "right" else Button.left)
                 return True
             except Exception as e:
                 log.debug(f"pynput click failed: {e}")
@@ -326,7 +341,7 @@ class DesktopService:
 
     def mouse_scroll(self, direction: str = "up", amount: int = 10) -> bool:
         """Scrolls the mouse wheel."""
-        mouse = getattr(self.api, "mouse", None)
+        mouse = self.mouse
         if mouse:
             try:
                 dy = amount if direction == "up" else -amount
@@ -339,7 +354,7 @@ class DesktopService:
     def launch_app(self, command: Union[str, List[str]], detached: bool = True) -> bool:
         """Launches a desktop application in detached background mode."""
         try:
-            cmd = command if isinstance(command, list) else command.split()
+            cmd = [os.path.expanduser(arg) for arg in (command if isinstance(command, list) else command.split())]
             if detached:
                 sp.Popen(cmd, stdout=sp.DEVNULL, stderr=sp.DEVNULL, start_new_session=True)
             else:
@@ -363,121 +378,3 @@ class DesktopService:
             sp.run(["playerctl", action], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
             return True
         return False
-
-    def power_off(self, delay_minutes: Optional[int] = None) -> bool:
-        """Powers down system immediately or schedules shutdown."""
-        if delay_minutes is None:
-            if shutil.which("systemctl"):
-                sp.run(["systemctl", "poweroff"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            else:
-                sp.run(["shutdown", "-h", "now"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-        else:
-            if shutil.which("shutdown"):
-                sp.run(["shutdown", "-h", f"+{delay_minutes}"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            elif shutil.which("systemctl"):
-                sp.run(["systemctl", "poweroff"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-        return True
-
-    def power_reload(self, delay_minutes: Optional[int] = None) -> bool:
-        """Reboots system immediately or schedules reboot."""
-        if delay_minutes is None:
-            if shutil.which("systemctl"):
-                sp.run(["systemctl", "reboot"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            else:
-                sp.run(["shutdown", "-r", "now"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-        else:
-            if shutil.which("shutdown"):
-                sp.run(["shutdown", "-r", f"+{delay_minutes}"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            elif shutil.which("systemctl"):
-                sp.run(["systemctl", "reboot"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-        return True
-
-    def get_active_window(self) -> Dict[str, Any]:
-        """Returns JSON info of currently focused window via hyprctl."""
-        if shutil.which("hyprctl"):
-            try:
-                res = sp.run(["hyprctl", "activewindow", "-j"], capture_output=True, text=True, timeout=1.0)
-                if res.returncode == 0 and res.stdout.strip():
-                    import json
-                    return json.loads(res.stdout)
-            except Exception:
-                pass
-        return {}
-
-    def focus_window(self, name: str) -> bool:
-        """Focuses window matching name/class."""
-        if shutil.which("hyprctl"):
-            res = sp.run(["hyprctl", "dispatch", "focuswindow", name], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return res.returncode == 0
-        return False
-
-    def open_file(self, path: str) -> bool:
-        """Opens file with default handler via xdg-open."""
-        expanded = os.path.expanduser(os.path.expandvars(path))
-        if shutil.which("xdg-open"):
-            sp.Popen(["xdg-open", expanded], stdout=sp.DEVNULL, stderr=sp.DEVNULL, start_new_session=True)
-            return True
-        return False
-
-    def set_brightness(self, command: str = "set", value: Optional[str] = None) -> bool:
-        """Adjusts brightness via brightnessctl or serpantinum."""
-        val = value or "50%"
-        if not val.endswith("%") and not val.endswith("-") and not val.startswith("+"):
-            val = f"{val}%"
-        if shutil.which("brightnessctl"):
-            if command == "set":
-                arg = val
-            elif command == "up":
-                arg = f"+{val}" if not val.startswith("+") else val
-            elif command == "down":
-                clean = val.replace("%", "").replace("-", "")
-                arg = f"{clean}%-"
-            else:
-                arg = val
-            sp.run(["brightnessctl", "set", arg], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        return False
-
-    def set_volume(self, command: str = "set", value: Optional[str] = None) -> bool:
-        """Adjusts volume via wpctl (PipeWire) or pactl (PulseAudio)."""
-        val = value or "50%"
-        clean_num = "".join(c for c in val if c.isdigit())
-        num = int(clean_num) if clean_num else 50
-        if shutil.which("wpctl"):
-            if command == "mute":
-                sp.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            elif command == "unmute":
-                sp.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            elif command == "up":
-                sp.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{num}%+"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            elif command == "down":
-                sp.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{num}%-"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            elif command == "set":
-                sp.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{num}%"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        elif shutil.which("pactl"):
-            if command == "mute":
-                sp.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            elif command == "unmute":
-                sp.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            elif command == "up":
-                sp.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"+{num}%"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            elif command == "down":
-                sp.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"-{num}%"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            elif command == "set":
-                sp.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{num}%"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        return False
-
-
-_GLOBAL_DESKTOP_SERVICE: Optional[DesktopService] = None
-
-
-def get_desktop_service(api=None) -> DesktopService:
-    """Returns singleton DesktopService instance."""
-    global _GLOBAL_DESKTOP_SERVICE
-    if _GLOBAL_DESKTOP_SERVICE is None:
-        _GLOBAL_DESKTOP_SERVICE = DesktopService(api=api)
-    elif api is not None and _GLOBAL_DESKTOP_SERVICE.api is None:
-        _GLOBAL_DESKTOP_SERVICE.api = api
-    return _GLOBAL_DESKTOP_SERVICE

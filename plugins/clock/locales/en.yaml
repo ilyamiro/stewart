@@ -1,0 +1,155 @@
+strings:
+  tell_time:
+    zero: oh
+    variants:
+    - It's {hour_words} {minute_words} at the moment, sir.
+    - It's {hours} and {minutes} now.
+    - The time is currently {hour_words} {minute_words}.
+    - Right now, it's {hour_words} {minute_words}.
+    - It's exactly {hour_words} {minute_words}.
+    - As of now, it's {hour_words} {minute_words}.
+  tell_time_on_the_hour:
+    - It's exactly {hour_words} o'clock, sir.
+    - It's {hour_words} o'clock now.
+    - The time is {hour_words} o'clock.
+  tell_day:
+    mapping:
+      Monday: Monday
+      Tuesday: Tuesday
+      Wednesday: Wednesday
+      Thursday: Thursday
+      Friday: Friday
+      Saturday: Saturday
+      Sunday: Sunday
+    variants:
+    - Today is {day_of_week}, sir.
+    - It's {day_of_week} today.
+    - Right now, it's {day_of_week}.
+    - Happy {day_of_week}! What can I do for you?
+    - As of now, it's {day_of_week}.
+    - It's a lovely {day_of_week} today, isn't it?
+  tell_month:
+    mapping:
+      January: January
+      February: February
+      March: March
+      April: April
+      May: May
+      June: June
+      July: July
+      August: August
+      September: September
+      October: October
+      November: November
+      December: December
+    variants:
+    - It's {month} right now, sir.
+    - The current month is {month}.
+    - As of now, it's {month}.
+    - It's {month} at the moment.
+  timer:
+    no_duration: I couldn't find any time specifications in your request. Please try again.
+    started: Starting a timer for {duration}.
+    finished: Time is up! Your {duration} are over.
+  stopwatch:
+    not_started: The stopwatch was not started yet, sir.
+    elapsed: '{duration} have passed, sir.'
+commands:
+  default:
+  - action: stopwatch
+    command:
+    - stop
+    - stopwatch
+    equivalents:
+    - - stop
+      - track
+      - time
+    parameters:
+      way: 'off'
+    synonyms:
+      stopwatch:
+      - countdown
+    tts: true
+  - action: stopwatch
+    command:
+    - start
+    - stopwatch
+    equivalents:
+    - - track
+      - time
+    parameters:
+      way: 'on'
+    responses:
+    - Started the stopwatch, sir
+    - The countdown begun, sir
+    - Tracking time, sir
+    - The time is being tracked, sir
+    - The stopwatch started, sir
+    synonyms:
+      stopwatch:
+      - countdown
+  - action: timer
+    command:
+    - set
+    - timer
+    equivalents:
+    - - count
+    synonyms:
+      set:
+      - start
+      timer:
+      - countdown
+    tts: true
+  - action: tell_time
+    command:
+    - tell
+    - time
+    equivalents:
+    - - what
+      - time
+    - - current
+      - time
+    - - how
+      - much
+      - time
+    parameters: null
+    responses: null
+    synonyms:
+      tell:
+      - say
+    tts: true
+  - action: tell_day
+    command:
+    - tell
+    - day
+    equivalents:
+    - - what
+      - day
+    - - current
+      - day
+    - - day
+      - of
+      - week
+    parameters: null
+    responses: null
+    tts: true
+    synonyms:
+      tell:
+      - say
+  - action: tell_month
+    command:
+    - tell
+    - month
+    equivalents:
+    - - what
+      - month
+    - - current
+      - month
+    - - which
+      - month
+    parameters: null
+    responses: null
+    synonyms:
+      tell:
+      - say
+    tts: true

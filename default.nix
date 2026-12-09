@@ -42,7 +42,7 @@ let
 in
 pypkgs.buildPythonApplication rec {
   pname = "stewart";
-  version = "1.9.3.1";
+  version = (builtins.fromTOML (builtins.readFile ./pyproject.toml)).project.version;
   pyproject = true;
 
   src = lib.cleanSourceWith {
@@ -51,12 +51,9 @@ pypkgs.buildPythonApplication rec {
       let base = baseNameOf path; in
       !(base == ".git"
         || base == ".venv"
-        || base == ".backup"
-        || base == ".idea"
         || base == "__pycache__"
         || base == "docs"
         || base == "models"
-        || base == "dataset"
         || base == "result");
   };
 
@@ -78,7 +75,6 @@ pypkgs.buildPythonApplication rec {
     python-dotenv
     pynput
     numpy
-    pydub
     mpv
     requests
     lxml
@@ -93,9 +89,6 @@ pypkgs.buildPythonApplication rec {
     scipy
     vosk
     faster-whisper
-    pydantic
-    json-repair
-    telethon
   ];
 
   makeWrapperArgs = [
@@ -105,10 +98,12 @@ pypkgs.buildPythonApplication rec {
 
   doCheck = false;
 
+  passthru = { inherit runtimeDeps; };
+
   meta = with lib; {
     description = "Voice assistant for Linux";
     homepage = "https://github.com/ilyamiro/stewart";
-    license = licenses.gpl3Only;
+    license = licenses.agpl3Plus;
     platforms = platforms.linux;
     mainProgram = "stewart";
   };

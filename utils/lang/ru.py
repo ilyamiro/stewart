@@ -1,19 +1,53 @@
 import re
 import random
-from utils import num2words
-from utils.system import fetch_weather
 from datetime import datetime
+
+from num2words import num2words
+
+from utils.weather import condition, fetch_weather
+
+# unit: (one, few, many, gender of the noun for num2words)
+UNITS = {
+    "day": ("день", "дня", "дней", "m"),
+    "hour": ("час", "часа", "часов", "m"),
+    "minute": ("минута", "минуты", "минут", "f"),
+    "second": ("секунда", "секунды", "секунд", "f"),
+    "percent": ("процент", "процента", "процентов", "m"),
+    "degree": ("градус", "градуса", "градусов", "m"),
+    "cycle": ("цикл зарядки", "цикла зарядки", "циклов зарядки", "m"),
+    "volt": ("вольт", "вольта", "вольт", "m"),
+    "watt": ("ватт", "ватта", "ватт", "m"),
+    "task": ("задача", "задачи", "задач", "f"),
+    "device": ("устройство", "устройства", "устройств", "n"),
+    "package": ("пакет", "пакета", "пакетов", "m"),
+    "meters_per_second": ("метр в секунду", "метра в секунду", "метров в секунду", "m"),
+}
+
+
+_ACCUSATIVE = {"одна": "одну", "минута": "минуту", "секунда": "секунду", "задача": "задачу"}
+
+
+def count(n, unit: str, accusative: bool = False) -> str:
+    """
+    Number in words followed by the unit in the right case, e.g. count(21, "minute") -> "двадцать одна минута".
+    accusative=True gives the form after "на"/"через": "двадцать одну минуту".
+    """
+    one, few, many, gender = UNITS[unit]
+    if isinstance(n, float) and not n.is_integer():
+        return f"{num2words(n, lang='ru')} {few}"
+    n = int(n)
+    words = f"{num2words(n, lang='ru', gender=gender)} {_plural(abs(n), one, few, many)}".split()
+    if accusative:
+        words = [_ACCUSATIVE.get(w, w) for w in words]
+    return " ".join(words)
 
 
 def numbers_to_strings(text: str):
-    all_numbers = re.findall(r"[-+]?\d*\.\d+|\d+", text)
-    all_numbers = [int(num) if num.isdigit() else float(num) for num in all_numbers]
+    def word(match):
+        number = match.group(0)
+        return num2words(float(number) if "." in number else int(number), lang="ru")
 
-    for number in all_numbers:
-        word = num2words(float(number), lang="ru")
-        text = text.replace(str(number), word)
-
-    return text
+    return re.sub(r"[-+]?\d*\.\d+|\d+", word, text)
 
 
 def find_num(text):
@@ -96,7 +130,7 @@ def get_weather_description():
         weather_description = weather_data["weather"][0]["description"]
 
         reactions = {
-            "clear sky": [
+            "clear": [
                 "Сегодня солнечно, сэр. Идеальный день, чтобы все успеть!",
                 "Сэр, сегодня ясное небо. Наслаждайтесь солнечным светом!",
                 "Солнце светит, сэр."
@@ -128,11 +162,11 @@ def get_weather_description():
             ]
         }
 
-        for key, response_list in reactions.items():
-            if key in weather_description.lower():
-                return random.choice(response_list)
+        key = condition(weather_description)
+        if key in reactions:
+            return random.choice(reactions[key])
 
-        return f"Погода сегодня {weather_description}, сэр."
+        return f"Сейчас на улице {count(round(weather_data['main']['temp']), 'degree')}, сэр."
     else:
         return "Я не могу получить информацию о погоде прямо сейчас, сэр."
 
@@ -149,9 +183,30 @@ def normalize(text: str) -> str:
     str: Normalized text.
     """
     text = numbers_to_strings(text)
-    text = re.sub(r"[^a-zA-Z.\s]", "", text)
+    text = re.sub(r"[^a-zA-Zа-яА-ЯёЁ.\s]", "", text)
     text = text.lower()
     text = re.sub(r"\s+", " ", text)
     text = text.strip()
 
     return text
+
+
+def _plural(n: int, one: str, few: str, many: str) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return few
+    return many
+
+
+def seconds_readable(total_seconds, accusative: bool = False):
+    total_seconds = int(total_seconds)
+    days, total_seconds = divmod(total_seconds, 86400)
+    hours, total_seconds = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(total_seconds, 60)
+
+    parts = [count(value, unit, accusative) for value, unit in ((days, "day"), (hours, "hour"), (minutes, "minute"))
+             if value]
+    if seconds or not parts:
+        parts.append(count(seconds, "second", accusative))
+    return " и ".join(parts)

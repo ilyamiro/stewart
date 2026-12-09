@@ -1,0 +1,72 @@
+strings:
+  unavailable: I couldn't fetch the current weather, sir. Please try again later.
+  report:
+    clear:
+      hot: Wow, it's a scorcher! A clear sky and {temperature} today. Feels like {feels_like} – better grab your sunglasses and sunscreen! Winds are at {wind}, so no breezes to cool you down.
+      warm: The sun's out and the sky's clear. It's a lovely {temperature}, but it feels like {feels_like}. Ideal weather for a walk outside, with winds just gently blowing at {wind}.
+      cool: A beautiful clear sky, but it's a bit chilly at {temperature}. Feels like {feels_like}, so you might want to layer up. The wind's making its presence known at {wind}.
+      cold: Clear skies, but it's cold out there! It's only {temperature}, and it feels like {feels_like}. The wind is kicking up at {wind}, so don't forget your jacket!
+    clouds:
+      warm: Cloudy skies, but the temperature is nice at {temperature}. Feels like {feels_like} though, so you might still want a light jacket. The wind is calm at {wind}, so it's a good day for a stroll.
+      cool: Overcast today with {temperature}, but it feels like {feels_like}. The clouds are keeping the sun at bay, and the wind is blowing at {wind} – nothing too strong.
+      cold: Cloudy skies with a chilly {temperature}. Feels like {feels_like}. The wind's picking up at {wind}, so maybe stay inside with a hot drink!
+    rain:
+      warm: Don't forget your umbrella! It's {description} with {temperature}, but it feels like {feels_like}. The wind's picking up a bit at {wind}, so hold on tight!
+      cool: Rainy and mild at {temperature}. Feels like {feels_like}, so maybe skip the shorts today. The wind's blowing at {wind} – just enough to make things interesting.
+      cold: Rain, rain, go away... It's {temperature} and feels like {feels_like}. Definitely a good day for a hot cup of tea, with winds of {wind} making things a bit gloomy.
+    snow:
+      warm: Snow is falling and it's a bit warmer than usual at {temperature}. Feels like {feels_like}, but still chilly. The wind is making snowflakes dance at {wind}!
+      cool: Snowy and cold at {temperature}, with a chilly {feels_like}. Winds are whipping at {wind}, so it's a perfect day for a snowball fight!
+      cold: It's a winter wonderland out there with {temperature} and {feels_like}. Bundle up, because the wind's blowing at {wind} – perfect for a hot cocoa indoors!
+    thunderstorm:
+      hot: Boom! A thunderstorm is brewing with a hot {temperature}. Feels like {feels_like}. With wind speeds at {wind}, I wouldn't stand too close to a tree!
+      warm: Thunderstorms rolling in at {temperature}. Feels like {feels_like}, and the wind's blowing at {wind} – it's going to get loud!
+      cool: A storm is coming with {temperature} and {feels_like}. The wind's blowing at {wind}, so stay indoors if you can. The thunder's really giving us a show!
+    fog:
+      warm: Everything's a little mysterious today with {description}. The temperature's {temperature}, but it feels like {feels_like}. Winds are at a mild {wind} – keeping things spooky.
+      cool: The fog's rolling in, making everything look eerie. It's {temperature}, but it feels like {feels_like}. Winds are whispering at {wind}.
+      cold: Foggy and cold out there at {temperature}, and it feels like {feels_like}. Wind speed's {wind} – the perfect day to curl up with a book.
+    haze:
+      hot: Hot and hazy today with {temperature}, feeling like {feels_like}. Winds are calm at {wind}, so it's a bit of a lazy day!
+      warm: The haze is giving everything a soft glow today. It's {temperature}, and it feels like {feels_like}. Wind's barely noticeable at {wind}.
+      cool: It's a hazy, cool day with {temperature}. Feels like {feels_like}, with the wind lazily blowing at {wind}.
+    other: Today's weather is {description}. It's {temperature}, but feels like {feels_like}. Winds are moving at {wind} – not too strong, but enough to make things feel a bit fresh.
+  temperature:
+    freezing:
+    - Brrr! It's {temperature}. Colder than a snowman's toes!
+    - It's {temperature}. Ice, ice, baby—stay warm out there!
+    - At {temperature}, it's officially frostbite season. Bundle up!
+    cold:
+    - It's {temperature}. Definitely sweater weather!
+    - With {temperature} outside, you might need a coat—or two!
+    - Brr! It's {temperature}. Warm socks are a must today.
+    cool:
+    - It's {temperature}. A refreshing kind of cool.
+    - At {temperature}, it's a good day for a light jacket.
+    - The temperature is {temperature}. Comfortable but cool—grab a hoodie!
+    mild:
+    - It's {temperature}. Perfect weather to step outside!
+    - At {temperature}, the weather's just right - enjoy it!
+    - With {temperature}, it's mild and lovely out there.
+    warm:
+    - It's {temperature}. Summer vibes incoming!
+    - At {temperature}, it's warm enough for some ice cream.
+    - The temperature is {temperature}. A sunny delight!
+    hot:
+    - Phew! It's {temperature}. Like walking on the sun—stay cool!
+    - At {temperature}, it's hotter than your favorite spicy dish!
+    - With {temperature}, summer is in full blast—don't forget sunscreen!
+commands:
+  default:
+  - action: temperature
+    command:
+    - temperature
+    - outside
+    synonyms:
+      temperature:
+      - temp
+    tts: true
+  - action: say_weather
+    command:
+    - weather
+    tts: true

@@ -1,0 +1,34 @@
+strings:
+  none: You don't have any active tasks, sir.
+  list_intro: You have the following tasks
+  count: You have {tasks}, sir.
+  due:
+    future: due in {amount}
+    past: that was due {amount} ago
+    now: due in less than a minute
+commands:
+  default:
+  - action: tell_task
+    command:
+    - tell
+    - task
+    equivalents:
+    - - what
+      - task
+    synonyms:
+      task:
+      - problem
+      - tasks
+    tts: true
+  - action: count_task
+    command:
+    - how
+    - many
+    - tasks
+    synonyms:
+      many:
+      - much
+      tasks:
+      - task
+      - todos
+    tts: true

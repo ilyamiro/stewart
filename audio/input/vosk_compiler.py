@@ -22,7 +22,7 @@ import struct
 import shutil
 import logging
 from pathlib import Path
-from typing import Iterable, Set, Tuple, List, Optional
+from typing import Iterable, Set, Tuple, List
 
 log = logging.getLogger("vosk_compiler")
 

@@ -1,0 +1,94 @@
+commands:
+  default:
+  - action: hotkey
+    command:
+    - close
+    - tab
+    equivalents: null
+    parameters:
+      hotkey:
+      - ctrl
+      - w
+    responses:
+    - Closed the last tab, sir
+    - Closed it, sir
+    - A tab was closed, sir
+    - Opened, sir
+    - Done.
+  - action: hotkey
+    command:
+    - open
+    - tab
+    equivalents: null
+    parameters:
+      hotkey:
+      - ctrl
+      - t
+    responses:
+    - Opened a new tab, sir
+    - Opened it, sir
+    - A new tab was open, sir
+    - A new browser tab was open, sir
+    - Opened, sir
+    - Done.
+  - action: hotkey
+    command:
+    - change
+    - language
+    parameters:
+      hotkey:
+      - shift
+      - alt
+      pynput: true
+    responses:
+    - Changed the keyboard layout, sir
+    - The keyboard layout was changes, sir
+    - Switched the language, sir
+    synonyms:
+      change:
+      - switch
+      language:
+      - keyboard
+      - layout
+  - action: scroll
+    command:
+    - scroll
+    - down
+    equivalents:
+    - - page
+      - down
+    parameters:
+      way: down
+    responses:
+    - Scrolled down, sir
+    - Page down, sir
+    synonyms: {}
+  - action: scroll
+    command:
+    - scroll
+    - up
+    equivalents:
+    - - page
+      - up
+    parameters:
+      way: up
+    responses: []
+    synonyms: {}
+  - action: hotkey
+    command:
+    - close
+    - all
+    - window
+    equivalents:
+    - - close
+      - it
+      - all
+    parameters:
+      hotkey:
+      - cmd
+      - d
+    synonyms:
+      close:
+      - hide
+      window:
+      - windows

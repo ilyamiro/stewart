@@ -5,7 +5,6 @@ import subprocess
 import sys
 import threading
 from importlib import import_module
-from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -17,8 +16,7 @@ KPipeline = None
 # first TorchScript/BLAS use crashes the process (SIGFPE/SIGSEGV in libopenblas sgemm).
 TORCH_READY = threading.Event()
 
-from data.constants import PROJECT_DIR, TTS_CACHE_DIR, USER_DATA_DIR
-from utils import called_from
+from utils.constants import TTS_CACHE_DIR
 
 log = logging.getLogger("tts")
 
@@ -237,7 +235,6 @@ class TTS:
         except Exception as e:
             log.error(f"Error during {self.engine} speech synthesis: {e}")
 
-        called_from()
         log.debug(text)
 
     def parse_config_answers(self, string: str, module=None) -> str:

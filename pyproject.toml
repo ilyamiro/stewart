@@ -7,8 +7,8 @@ name = "stewart"
 version = "1.9.3.1"
 description = "Voice assistant for Linux"
 readme = "README.md"
-requires-python = ">=3.10"
-license = { text = "GPL-3.0-only" }
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-or-later" }
 dependencies = [
     "PyYAML",
     "num2words>=0.5.13",
@@ -16,7 +16,6 @@ dependencies = [
     "python-dotenv",
     "pynput>=1.7.7",
     "numpy>=1.26.0",
-    "pydub>=0.25.1",
     "python-mpv",
     "requests",
     "lxml>=5.3.0",
@@ -36,7 +35,7 @@ stewart = "main:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["api*", "app*", "audio*", "config*", "data*", "gui*", "logs*", "mcp*", "modules*", "plugins*", "utils*"]
+include = ["api*", "app*", "audio*", "config*", "data*", "gui*", "modules*", "plugins*", "utils*"]
 
 [tool.setuptools.package-data]
 "*" = [

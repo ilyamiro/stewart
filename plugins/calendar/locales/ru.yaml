@@ -1,0 +1,35 @@
+strings:
+  no_events: Запланированных событий нет.
+  no_title: Событие без названия
+  time:
+    midnight: полночь
+    noon: полдень
+    on_the_hour: '{hours}'
+    hour_minute: '{hour} {minute}'
+    zero: ноль
+  weekday:
+    Monday: в понедельник
+    Tuesday: во вторник
+    Wednesday: в среду
+    Thursday: в четверг
+    Friday: в пятницу
+    Saturday: в субботу
+    Sunday: в воскресенье
+  event:
+    today: 'сегодня в {at}: {name}.'
+    tomorrow: 'завтра в {at}: {name}.'
+    soon: 'позже на этой неделе, {day} в {at}: {name}.'
+    later: 'ближе к концу недели, {day} в {at}: {name}.'
+  joiner:
+    next: также
+    last: и наконец
+commands:
+  default:
+  - action: upcoming_events
+    command:
+    - планы
+    equivalents:
+    - - предстоящие события
+    parameters: null
+    responses: null
+    tts: true

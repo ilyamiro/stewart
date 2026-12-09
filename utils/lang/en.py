@@ -1,10 +1,24 @@
 import re
-import threading
 import random
 from datetime import datetime
 
-from utils import num2words
-from utils.system import fetch_weather
+from num2words import num2words
+
+from utils.weather import condition, fetch_weather
+
+UNITS = {
+    "day": "day", "hour": "hour", "minute": "minute", "second": "second", "percent": None,
+    "degree": "degree", "cycle": "charge cycle", "volt": "volt", "watt": "watt", "task": "active task",
+    "device": "device", "package": "package", "meters_per_second": None,
+}
+_IRREGULAR = {"percent": ("percent", "percent"), "meters_per_second": ("meter per second", "meters per second")}
+
+
+def count(n, unit: str, accusative: bool = False) -> str:
+    """Number in words followed by the unit in the right form, e.g. count(2, "hour") -> "two hours".
+    `accusative` exists for parity with languages that inflect; English ignores it."""
+    one, many = _IRREGULAR.get(unit) or (UNITS[unit], UNITS[unit] + "s")
+    return f"{num2words(n)} {one if n == 1 else many}"
 
 
 def find_num(text):
@@ -63,7 +77,7 @@ def get_weather_description():
         weather_description = weather_data["weather"][0]["description"]
 
         reactions = {
-            "clear sky": [
+            "clear": [
                 "It's sunny today, sir. A perfect day to get things done!",
                 "Sir, it’s clear skies today. Enjoy the sunshine!",
                 "The sun is out, sir"
@@ -95,9 +109,9 @@ def get_weather_description():
             ]
         }
 
-        for key, response_list in reactions.items():
-            if key in weather_description.lower():
-                return random.choice(response_list)
+        key = condition(weather_description)
+        if key in reactions:
+            return random.choice(reactions[key])
 
         return f"The weather is {weather_description} today, sir. "
     else:
@@ -129,36 +143,24 @@ def get_weather_temperature():
         return "I'm unable to fetch the temperature information right now, sir."
 
 
-def seconds_readable(total_seconds):
-    days = total_seconds // 86400
-    total_seconds %= 86400
-    hours = total_seconds // 3600
-    total_seconds %= 3600
-    minutes = total_seconds // 60
-    seconds = total_seconds % 60
+def seconds_readable(total_seconds, accusative: bool = False):
+    total_seconds = int(total_seconds)
+    days, total_seconds = divmod(total_seconds, 86400)
+    hours, total_seconds = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(total_seconds, 60)
 
-    readable_time = []
-    if days > 0:
-        readable_time.append(f"{num2words(days)} day{'s' if days > 1 else ''}")
-    if hours > 0:
-        readable_time.append(f"{num2words(hours)} hour{'s' if hours > 1 else ''}")
-    if minutes > 0:
-        readable_time.append(f"{num2words(minutes)} minute{'s' if minutes > 1 else ''}")
-    if seconds > 0 or not readable_time:
-        readable_time.append(f"{num2words(seconds)} second{'s' if seconds > 1 else ''}")
-
-    return " and ".join(readable_time)
+    parts = [count(value, unit) for value, unit in ((days, "day"), (hours, "hour"), (minutes, "minute")) if value]
+    if seconds or not parts:
+        parts.append(count(seconds, "second"))
+    return " and ".join(parts)
 
 
 def numbers_to_strings(text: str):
-    all_numbers = re.findall(r"[-+]?\d*\.\d+|\d+", text)
-    all_numbers = [int(num) if num.isdigit() else float(num) for num in all_numbers]
+    def word(match):
+        number = match.group(0)
+        return num2words(float(number) if "." in number else int(number), lang="en")
 
-    for number in all_numbers:
-        word = num2words(float(number), lang="en")
-        text = text.replace(str(number), word)
-
-    return text
+    return re.sub(r"[-+]?\d*\.\d+|\d+", word, text)
 
 
 def normalize(text: str) -> str:
