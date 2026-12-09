@@ -1,0 +1,94 @@
+"""
+Early execution of voice commands from Vosk's partial transcript (the utterance so far).
+
+In "turn the volume up and open files" nothing said later can change the volume command once "open files"
+has begun, so it runs then instead of after the whole utterance has ended. A command runs early when what
+follows it can only be another command:
+  - the next command is already complete in the transcript, or
+  - the two words after it begin a command. One word is not enough: "на" begins commands too, and
+    "сделай громче на двадцать" must wait for "двадцать".
+Its context then ends where the next command begins, as in the final transcript. The last command always
+waits for the end of the utterance, and commands run in the order they were said. Commands taking free text
+(`continues`, e.g. a search query) never run early: Vosk keeps revising such text until the very end, even
+inserting words no partial transcript had.
+
+Vosk revises the newest words of a partial transcript (a spurious last word often appears and vanishes),
+so a decision is acted on only once a newer, different partial transcript repeats it. What actions say is
+held until the utterance ends, because speaking stops the listening.
+"""
+import logging
+
+log = logging.getLogger("app: early")
+
+
+class EarlyCommands:
+    def __init__(self, app):
+        self.app = app
+        self.executed = []  # [(Command, context)] run early during the current utterance
+        self._pending = None  # (Command, context) decided on the previous partial transcript
+        self._last_partial = ""
+
+    def update(self, partial):
+        """Feeds Vosk's current partial transcript ("" once the utterance is over)."""
+        if not partial:
+            if self._last_partial:
+                self.finish()
+            return
+        if partial == self._last_partial:
+            return
+        self._last_partial = partial
+
+        decision = self._decide(partial)
+        pending, self._pending = self._pending, decision
+        if decision is not None and pending is not None and decision[0] is pending[0] and decision[1:] == pending[1:]:
+            self._pending = None
+            self._run(*decision)
+
+    def take(self):
+        """The commands run early in the utterance that just ended; the final transcript skips them."""
+        executed, self.executed = self.executed, []
+        return executed
+
+    def finish(self):
+        """Ends the utterance: says what was held and resets."""
+        self.executed = []
+        self._pending = None
+        self._last_partial = ""
+        self.app.api.speech.release()
+
+    def _decide(self, partial):
+        request = self.app.request_from_transcript(partial)
+        if not request:
+            return None
+        manager = self.app.api.manager
+        tokens, matches = manager.match(request)
+        done = len(self.executed)
+        if len(matches) <= done:
+            return None
+        # The commands already run must still lead the transcript; if Vosk revised it, the rest is left
+        # to the final transcript.
+        for (command, _), (match, _) in zip(self.executed, matches):
+            if match.command is not command:
+                return None
+
+        match, context = matches[done]
+        if match.command.continues:
+            return None
+        if done + 1 < len(matches):
+            evidence_end = matches[done + 1][0].end
+        else:
+            start = manager.command_start_after(tokens, match.end)
+            if start is None:
+                return None
+            context = manager.context(match.command, tokens, match.end, start, True)
+            evidence_end = start + 1
+        # An action given no context gets the request instead (see App.do); give it the request only up to
+        # the words that justified running it, not the newest words, which Vosk may still revise.
+        return match.command, context, request[:tokens[evidence_end].end_char]
+
+    def _run(self, command, context, request):
+        self.app.api.speech.hold()
+        self.executed.append((command, context))
+        print(f"✓ ⚡ Executing early: {command.action} ({' '.join(command.keywords)})")
+        log.info(f"Running '{command.action}' before the utterance ended (context: '{context}')")
+        self.app.do([command, context], request=request)

@@ -31,6 +31,7 @@ plugins:
     music-download: false
 settings:
   animation: true
+  early-execution: true
   inactivity-threshold: 300
   max-history-length: 100
   react-no-command: false

@@ -77,6 +77,11 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   - `vad_threshold`: Silero VAD threshold (default: `0.5`).
   - Pre-buffer: 350ms of audio preceding voice onset is preserved to avoid clipping initial consonants.
 - **Model Readiness**: `STT.wait_ready()` ensures background model loading / downloading is complete before speech recognition starts.
+- **Early Execution** (`app/early.py`, `settings.early-execution`, Vosk only): from Vosk's partial transcript, a command
+  runs before the utterance ends once what follows it can only be another command (the next command is complete, or
+  the next two words begin one). The last command and free-text (`continues`) commands wait for the end; a decision
+  must be repeated by a newer partial transcript; speech is held (`Speech.hold/release`) until the user stops talking.
+- **Torch Threads** (`utils/torch_threads.py`): torch's thread count is per thread. VAD runs on one, TTS on all.
 
 ### B. Text-to-Speech (TTS) — `audio/tts/`
 - **Dual Engine Architecture**:
@@ -85,6 +90,11 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 - **Russian Speakers**: `aidar`, `baya`, `kseniya`, `xenia`, `eugene`. Default user voice is `eugene`.
 - **Speaker Fallback**: If an invalid or foreign voice name is supplied, `SileroTTS` automatically falls back to a valid Russian speaker, preventing `ValueError` crashes.
 - **TTS Caching**: Audio clips are hashed using `engine={engine}|{text}|prosody={prosody}|speaker={speaker}` and stored in `~/.cache/stewart/tts/` to eliminate engine collision.
+- **Warm-up**: both engines synthesize a throwaway phrase right after loading, so the first answer does not pay
+  the ~0.6–1 s first-synthesis cost.
+- **Playback** (`audio/tts/playback.py`): one shared PortAudio instance (also the microphone's) plays sound within
+  milliseconds; pw-play / paplay / aplay / mpv are the fallback. A spoken text of several sentences is synthesized
+  sentence by sentence while the previous ones play (`join_sentences` keeps the engine's pauses between them).
 
 ---
 

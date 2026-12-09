@@ -5,7 +5,9 @@ inter-word background noise attenuation, and peak/RMS normalization before passi
 audio to Whisper.
 """
 
+import functools
 import logging
+
 import numpy as np
 
 try:
@@ -13,14 +15,18 @@ try:
 except ImportError:
     torch = None
 
-try:
-    import scipy.signal as signal
-    _SCIPY_AVAILABLE = True
-except ImportError:
-    signal = None
-    _SCIPY_AVAILABLE = False
-
 log = logging.getLogger("stt:voice_isolator")
+
+
+@functools.lru_cache(maxsize=None)
+def _bandpass_sos(sr: int, lowcut: float, highcut: float):
+    """Butterworth coefficients, or None without scipy. scipy.signal is imported here, on first use,
+    because it costs ~0.5 s and only the Whisper backend needs it."""
+    try:
+        import scipy.signal as signal
+    except ImportError:
+        return None
+    return signal.butter(2, [lowcut, highcut], btype='bandpass', fs=sr, output='sos')
 
 
 def apply_bandpass_filter(audio: np.ndarray, sr: int = 16000, lowcut: float = 80.0, highcut: float = 7500.0) -> np.ndarray:
@@ -28,11 +34,14 @@ def apply_bandpass_filter(audio: np.ndarray, sr: int = 16000, lowcut: float = 80
     Applies a 2nd-order Butterworth bandpass filter to eliminate sub-rumble (<80Hz)
     and high-frequency digital noise (>7.5kHz), focusing energy on vocal formants.
     """
-    if not _SCIPY_AVAILABLE or len(audio) < 64:
+    if len(audio) < 64:
         return audio - np.mean(audio)
 
     try:
-        sos = signal.butter(2, [lowcut, highcut], btype='bandpass', fs=sr, output='sos')
+        sos = _bandpass_sos(sr, lowcut, highcut)
+        if sos is None:
+            return audio - np.mean(audio)
+        import scipy.signal as signal
         filtered = signal.sosfilt(sos, audio)
         return filtered.astype(np.float32)
     except Exception as e:
@@ -77,7 +86,10 @@ def isolate_voice(
         return filtered
 
     confidences = np.zeros(num_frames, dtype=np.float32)
+    # The VAD model is stateful and shared with live speech detection: scan the utterance from a clean
+    # state, and leave a clean state behind, so neither run skews the other.
     try:
+        vad_model.reset_states()
         with torch.no_grad():
             for i in range(num_frames):
                 frame = filtered[i * window_size : (i + 1) * window_size]
@@ -89,6 +101,11 @@ def isolate_voice(
         if peak > 0.005:
             filtered = (filtered / peak) * 0.92
         return filtered
+    finally:
+        try:
+            vad_model.reset_states()
+        except Exception:
+            pass
 
     speech_frames = np.where(confidences >= vad_threshold)[0]
     if len(speech_frames) == 0:

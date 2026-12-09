@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 
+from app.early import EarlyCommands
 from audio.input.corrector import fast_damerau_levenshtein
 from utils.constants import PROJECT_DIR, USER_DATA_DIR
 
@@ -22,6 +23,7 @@ class App:
         self.lang = api.lang
         self.stt = None
         self._action_executor = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="stewart-action")
+        self.early = EarlyCommands(self)
 
     def start(self):
         """Loads plugins and the command set; call once before run()."""
@@ -76,25 +78,51 @@ class App:
     def recognition(self):
         threshold = int(self.config["settings"]["inactivity-threshold"])
         was_speaking = False
-        while self.running:
-            if time.time() - self.last_time > threshold:
-                self.running = False
-            data = self.stt.stream.read(1024, exception_on_overflow=False)
+        early = self._early_execution_enabled()
+        try:
+            while self.running:
+                if time.time() - self.last_time > threshold:
+                    self.running = False
+                data = self.stt.stream.read(1024, exception_on_overflow=False)
 
-            if getattr(self.api, "is_speaking", False):
-                was_speaking = True
-                continue
-            elif was_speaking:
-                was_speaking = False
-                if hasattr(self.stt, "flush"):
-                    self.stt.flush()
-                continue
+                if getattr(self.api, "is_speaking", False):
+                    was_speaking = True
+                    continue
+                elif was_speaking:
+                    was_speaking = False
+                    if hasattr(self.stt, "flush"):
+                        self.stt.flush()
+                    continue
 
-            for word in self.stt.listen(data):
-                self.process_trigger(word)
+                transcripts = list(self.stt.listen(data))
+                for word in transcripts:
+                    self.process_trigger(word, early=self.early.take())
+                if transcripts:
+                    self.early.finish()
+                elif early:
+                    self.early.update(self.stt.partial())
+        finally:
+            self.early.finish()
 
-    def handle(self, request):
-        if not request:
+    def _early_execution_enabled(self) -> bool:
+        """Running commands before the utterance ends needs Vosk's partial transcripts, and no speaker
+        check (only the final transcript carries the speaker)."""
+        return (self.config["settings"].get("early-execution", True)
+                and getattr(self.stt, "backend", None) == "vosk"
+                and hasattr(self.stt, "partial")
+                and not self.config.get("audio", {}).get("stt", {}).get("speaker-recognition"))
+
+    def request_from_transcript(self, text):
+        """The request in a voice transcript, without the wake word; None while a wake word is needed and missing."""
+        if self.trigger_timed_needed:
+            _, result = self.remove_trigger_word(text)
+            return None if result == "blank" else result
+        return text
+
+    def handle(self, request, early=None):
+        """Runs the commands in `request`; `early` lists (command, context) pairs of it already run."""
+        early = early or []
+        if not request and not early:
             if self.config["settings"]["trigger"]["trigger-mode"] != "disabled":
                 self.api.acknowledge()
             return
@@ -110,38 +138,42 @@ class App:
             {"request": request}
         ))
 
-        result = self.api.manager.find(request)
-        if result:
+        result = self.api.manager.find(request) if request else []
+        remaining = list(result)
+        for command, context in early:
+            for i, (cmd, ctx) in enumerate(remaining):
+                if cmd is command:
+                    if ctx != context:
+                        log.warning(f"'{cmd.action}' ran early with context '{context}'; the full transcript gives '{ctx}'")
+                    del remaining[i]
+                    break
+        commands = [[command, context] for command, context in early] + remaining
+
+        if commands:
             self.last_time = time.time()
 
-            if len(result) == 1:
-                command = result[0]
-                cmd_obj = command[0]
-
-                print(f"✓ ⚡ Executing: {cmd_obj.action} ({' '.join(cmd_obj.keywords)})")
+            for command in remaining:
+                print(f"✓ ⚡ Executing: {command[0].action} ({' '.join(command[0].keywords)})")
                 self.do(command, request=request)
 
-                if command[0].responses and not command[0].tts:
-                    answer = random.choice(command[0].responses)
+            if len(commands) == 1:
+                cmd_obj = commands[0][0]
+                if cmd_obj.responses and not cmd_obj.tts:
+                    answer = random.choice(cmd_obj.responses)
                     print(f'Stewart: "{answer}"')
                     self.api.say(answer)
-                elif not command[0].tts:
+                elif not cmd_obj.tts:
                     answers_list = self.config.get("answers", {}).get("multi", ["Done, Sir."])
                     answer = random.choice(answers_list)
                     print(f'Stewart: "{answer}"')
                     self.api.say(answer)
-            else:
-                for command in result:
-                    print(f"✓ ⚡ Executing: {command[0].action} ({' '.join(command[0].keywords)})")
-                    self.do(command, request=request)
+            elif all(not command[0].tts for command in commands):
+                answers_list = self.config.get("answers", {}).get("multi", ["Done, Sir."])
+                answer = random.choice(answers_list)
+                print(f'Stewart: "{answer}"')
+                self.api.say(answer)
 
-                if all(not command[0].tts for command in result):
-                    answers_list = self.config.get("answers", {}).get("multi", ["Done, Sir."])
-                    answer = random.choice(answers_list)
-                    print(f'Stewart: "{answer}"')
-                    self.api.say(answer)
-
-            result_visual = {" ".join(cmd[0].keywords): cmd[1] for cmd in result}
+            result_visual = {" ".join(cmd[0].keywords): cmd[1] for cmd in commands}
             self.api.events.record(self.api.Event(
                 "command_detected",
                 {
@@ -155,7 +187,7 @@ class App:
 
         self.api.events.trim(self.config["settings"]["max-history-length"])
 
-    def process_trigger(self, request):
+    def process_trigger(self, request, early=None):
         if self.trigger_timed_needed:
             trigger, result = self.remove_trigger_word(request)
             if result != "blank":
@@ -167,14 +199,14 @@ class App:
                 if self.config["settings"]["trigger"]["trigger-mode"] == "timed":
                     self.trigger_timed_needed = False
                     self.trigger_counter(int(self.config["settings"]["trigger"]["trigger-time"]))
-                self.handle(result)
+                self.handle(result, early)
         else:
             try:
                 from gui.animation import set_user_text
                 set_user_text(request.strip())
             except Exception:
                 pass
-            self.handle(request)
+            self.handle(request, early)
 
     def process_trigger_no_voice(self, request):
         trigger, result = self.remove_trigger_word(request)

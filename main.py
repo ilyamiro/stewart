@@ -113,7 +113,9 @@ def trigger_startup_feedback(api, config):
         if voice_enable:
             answers = startup_cfg.get("answers", [])
             if answers:
-                chosen = random.choice(answers)
+                # Resolve templates such as [get_weather_description] once: the cache lookup and the
+                # synthesis below then use the same text (resolving again would rerun them).
+                chosen = api.speech.tts.parse_config_answers(random.choice(answers))
                 cached_wav = api.get_cached_audio_path(chosen)
                 if cached_wav and os.path.exists(cached_wav):
                     api.is_speaking = True

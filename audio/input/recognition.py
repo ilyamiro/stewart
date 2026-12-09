@@ -1,5 +1,4 @@
 import os
-import sys
 import json
 import threading
 import ast
@@ -8,28 +7,11 @@ import shutil
 import re
 import functools
 import importlib.util
-import contextlib
 from pathlib import Path
 
 import numpy as np
 
-@contextlib.contextmanager
-def silence_c_stderr():
-    """Silences C-level stderr (file descriptor 2) to eliminate noisy ALSA/Jack/PortAudio logs."""
-    try:
-        devnull = os.open(os.devnull, os.O_WRONLY)
-        old_stderr = os.dup(2)
-        sys.stderr.flush()
-        os.dup2(devnull, 2)
-        os.close(devnull)
-        try:
-            yield
-        finally:
-            sys.stderr.flush()
-            os.dup2(old_stderr, 2)
-            os.close(old_stderr)
-    except Exception:
-        yield
+from utils.system import silence_c_stderr
 
 try:
     with silence_c_stderr():
@@ -52,6 +34,8 @@ openai_whisper = None
 from utils.constants import PROJECT_DIR, USER_DATA_DIR
 from audio.input.corrector import WhisperVoiceCorrector
 from audio.input.voice_isolator import isolate_voice
+from utils import torch_threads
+from audio.tts import playback
 
 # Logging setup
 log = logging.getLogger("stt")
@@ -156,9 +140,10 @@ class STT:
         self.min_speech_duration = float(stt_cfg.get("min_speech_duration", 0.25))
 
         # -------- Audio Stream Initialization --------
-        with silence_c_stderr():
-            self.pyaudio_instance = pyaudio.PyAudio()
-            self.stream = self._initialize_audio_stream()
+        self.pyaudio_instance = playback.portaudio()  # shared with audio output
+        if self.pyaudio_instance is None:
+            raise RuntimeError("PortAudio could not be initialized")
+        self.stream = self._initialize_audio_stream()
 
         # -------- VAD Model Background Loading --------
         # NOTE: must load on the main thread. Loading the TorchScript model in a background thread
@@ -212,7 +197,7 @@ class STT:
         Uses a mono, 16kHz, 16-bit format.
         """
         device_index = self.config.get("audio", {}).get("stt", {}).get("device_index")
-        with silence_c_stderr():
+        with playback.pa_lock, silence_c_stderr():
             open_kwargs = {
                 "rate": 16000,
                 "channels": 1,
@@ -276,7 +261,11 @@ class STT:
         try:
             from faster_whisper import WhisperModel
             log.info(f"Loading faster-whisper model '{model_name}' on {device} ({compute_type})...")
-            model = WhisperModel(model_name, device=device, compute_type=compute_type)
+            try:
+                # From the local cache first: going through the hub asks the network whether the model changed.
+                model = WhisperModel(model_name, device=device, compute_type=compute_type, local_files_only=True)
+            except Exception:
+                model = WhisperModel(model_name, device=device, compute_type=compute_type)
             log.info("faster-whisper model loaded successfully")
             return ("faster-whisper", model)
         except (ImportError, Exception):
@@ -351,10 +340,8 @@ class STT:
         global torch
         if torch is None:
             import torch
-        try:
-            torch.set_num_threads(1)
-        except Exception:
-            pass
+        torch_threads.default_count()  # read torch's default before VAD lowers it
+        torch_threads.use(1)
         vad_path = f"{MODEL_BASE_PATH}/silero_vad.jit"
         if not os.path.exists(vad_path):
             alt = Path(PROJECT_DIR) / "audio/input/models/silero_vad.jit"
@@ -445,6 +432,7 @@ class STT:
 
         # Voice isolation: bandpass filter (80Hz-7.5kHz), Silero VAD speech masking,
         # non-speech gap attenuation, and peak/RMS AGC normalization
+        torch_threads.use(1)
         audio_float32 = isolate_voice(audio_float32, vad_model=self.vad_model, sr=16000)
 
         model_entry = self.whisper_model
@@ -610,6 +598,15 @@ class STT:
         log.debug("STT audio stream and internal buffers flushed.")
 
 
+    def partial(self):
+        """
+        Vosk's transcript so far of the utterance in progress ("" between utterances), or None for
+        Whisper, which transcribes whole utterances only.
+        """
+        if self.backend != "vosk" or self.recognizer is None:
+            return None
+        return json.loads(self.recognizer.PartialResult()).get("partial", "")
+
     def process(self, data):
         """
         Process audio data.
@@ -657,6 +654,7 @@ class STT:
         """
         if not data or len(data) < 512:
             return False
+        torch_threads.use(1)
         audio_int16 = np.frombuffer(data, np.int16)
         audio_float32 = int2float(audio_int16)
         if len(audio_float32) < 512:

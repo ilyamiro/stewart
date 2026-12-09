@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import os
 import re
@@ -13,6 +14,26 @@ LANGUAGE_ALIASES = {
     "ru": "ru", "rus": "ru", "russian": "ru", "русский": "ru",
     "en": "en", "eng": "en", "english": "en", "en_us": "en", "en_gb": "en",
 }
+
+
+@contextlib.contextmanager
+def silence_c_stderr():
+    """Silences C-level stderr (file descriptor 2) to eliminate noisy ALSA/Jack/PortAudio logs."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        old_stderr = os.dup(2)
+        sys.stderr.flush()
+        os.dup2(devnull, 2)
+        os.close(devnull)
+    except Exception:
+        yield
+        return
+    try:
+        yield
+    finally:
+        sys.stderr.flush()
+        os.dup2(old_stderr, 2)
+        os.close(old_stderr)
 
 
 def load_yaml(path):

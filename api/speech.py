@@ -28,6 +28,27 @@ class Speech:
         self.tts = TTS(config, lang)
         self.is_speaking = False
         self._lock = threading.Lock()
+        # While the user is still talking (commands run before the utterance ended), speech is held:
+        # speaking would stop the listening. say() calls are queued in `_held` until release().
+        self._hold_lock = threading.Lock()
+        self._held = None
+        self._released = threading.Event()
+        self._released.set()
+
+    def hold(self):
+        """Queues what is said from now on until release()."""
+        with self._hold_lock:
+            if self._held is None:
+                self._held = []
+                self._released.clear()
+
+    def release(self):
+        """Says what was queued since hold(), in order."""
+        with self._hold_lock:
+            queued, self._held = self._held, None
+            self._released.set()
+        for args, kwargs in queued or []:
+            self.say(*args, **kwargs)
 
     @property
     def _caching(self) -> bool:
@@ -61,6 +82,7 @@ class Speech:
         """Synthesizes and plays `text`, returning when playback has finished."""
         if not text:
             return
+        self._released.wait()
         text = self.tts.parse_config_answers(text)
         _show_in_gui(text)
         if not self.tts.active:
@@ -86,6 +108,10 @@ class Speech:
         """Speaks `text` in a background thread."""
         if not text:
             return
+        with self._hold_lock:
+            if self._held is not None:
+                self._held.append(((text,), {"no_audio": no_audio, "prosody": prosody, "speaker": speaker}))
+                return
         text = self.tts.parse_config_answers(text)
         _show_in_gui(text)
         if not self.tts.active:

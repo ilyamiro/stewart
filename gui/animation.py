@@ -1,3 +1,4 @@
+import functools
 import math
 import shutil
 import time
@@ -175,6 +176,27 @@ def is_point_in_circle(x, y, center_x, center_y, radius, current_angle, arc_leng
     return None
 
 
+@functools.lru_cache(maxsize=4)
+def ring_cells(width, height, center_x, center_y, radius):
+    """
+    The cells of the circle's ring as (y, x, gradient_index, point_angle). They depend only on the geometry,
+    which changes only on resize, so they are computed once instead of for every cell of every frame.
+    """
+    cells = []
+    for y in range(height):
+        for x in range(width):
+            adjusted_x = x * (5 / 12)
+            adjusted_center_x = center_x * (5 / 12)
+            distance = math.sqrt((adjusted_x - adjusted_center_x) ** 2 + (y - center_y) ** 2)
+            gradient_index = get_point_gradient(distance, radius, thickness=2.0)
+            if gradient_index < 0:
+                continue
+            point_angle = math.degrees(math.atan2(y - center_y, adjusted_x - adjusted_center_x))
+            point_angle = (point_angle + 360) % 360
+            cells.append((y, x, gradient_index, point_angle))
+    return tuple(cells)
+
+
 def overlay_ascii_art(screen, center_x, center_y, ascii_art, pulse):
     ascii_height = len(ascii_art)
     ascii_width = len(ascii_art[0])
@@ -319,6 +341,7 @@ def animation():
         arc_length = 180
         direction = 1
         frame_count = 0
+        drawn_size = None
 
         while True:
             width, height = get_terminal_size()
@@ -338,14 +361,19 @@ def animation():
             # Create a new screen with background color
             screen = [[" " for _ in range(width)] for _ in range(height)]
 
-            # Draw the arc
-            for y in range(height):
-                for x in range(width):
-                    gradient_index = is_point_in_circle(x, y, center_x, center_y, radius, angle, arc_length)
-                    if gradient_index is not None:
-                        char = GRADIENT_CHARS[gradient_index]
-                        color = COLORS[gradient_index]
-                        screen[y][x] = f"{color}{char}{RESET_COLOR}"
+            # Draw the arc (the visible part of the ring, as in is_point_in_circle)
+            start_angle = angle
+            end_angle = (start_angle + arc_length) % 360
+            full_circle = arc_length >= 360
+            for y, x, gradient_index, point_angle in ring_cells(width, height, center_x, center_y, radius):
+                if full_circle:
+                    visible = True
+                elif start_angle <= end_angle:
+                    visible = start_angle <= point_angle <= end_angle
+                else:
+                    visible = point_angle >= start_angle or point_angle <= end_angle
+                if visible:
+                    screen[y][x] = f"{COLORS[gradient_index]}{GRADIENT_CHARS[gradient_index]}{RESET_COLOR}"
 
             # Update and render particles
             frame_count += 1
@@ -365,8 +393,12 @@ def animation():
                 if 0 <= target_y < height:
                     screen[target_y] = [pad_row(line, width, margin)]
 
-            # Clear screen and hide cursor
-            print('\033[2J\033[?25l', end='')
+            # Hide the cursor; clear the screen only when its size changed, since every frame
+            # overwrites every cell (clearing each frame made it flicker)
+            if (width, height) != drawn_size:
+                print('\033[2J', end='')
+                drawn_size = (width, height)
+            print('\033[?25l', end='')
 
             # Render the frame
             print('\033[H' + '\n'.join(''.join(row) for row in screen), end='', flush=True)

@@ -4,9 +4,9 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-import numpy as np
-
 from audio.tts.russian import clean_for_russian_tts
+from audio.tts.synthesis import TORCH_READY, join_sentences, render, split_sentences
+from utils import torch_threads
 from utils.constants import PROJECT_DIR, USER_CACHE_DIR
 
 log = logging.getLogger("tts.silero")
@@ -17,6 +17,9 @@ DEFAULT_SPEAKERS = {
     "m": "aidar",
     "f": "baya",
 }
+CYRILLIC = set("абвгдежзийклмнопрстуфхцчшщъыьэюяё")
+# Silence Silero leaves between the sentences of one text.
+SENTENCE_GAP = 0.45
 
 
 class SileroTTS:
@@ -99,8 +102,8 @@ class SileroTTS:
             raise
 
     def _init_pipeline(self) -> None:
-        from audio.tts.synthesis import TORCH_READY
         TORCH_READY.wait(timeout=60)
+        torch_threads.use(torch_threads.default_count())
 
         with self._model_lock:
             if self._model is not None:
@@ -125,8 +128,13 @@ class SileroTTS:
                 model = importer.load_pickle("tts_models", "model")
                 device = torch.device("cpu")
                 model.to(device)
-                self._model = ("torch", model)
                 log.info("Silero TTS v5 Russian model loaded successfully")
+                # The first synthesis takes ~0.6 s longer than later ones: pay it now, not on the first answer.
+                try:
+                    model.apply_tts(text="привет", speaker=self.default_voice, sample_rate=self.sample_rate)
+                except Exception as e:
+                    log.debug(f"Silero warm-up failed: {e}")
+                self._model = ("torch", model)
             except Exception as e:
                 log.error(f"Could not initialize Silero TTS pipeline: {e}")
                 self._model = None
@@ -137,8 +145,13 @@ class SileroTTS:
         path: str,
         voice: Optional[str] = None,
         speed: float = 1.0,
+        play: bool = False,
     ) -> str:
-        """Synthesizes text to a WAV audio file using Silero TTS."""
+        """
+        Synthesizes text to a WAV audio file using Silero TTS; with `play`, also plays it.
+        A text of several sentences is synthesized sentence by sentence while the previous ones play,
+        so the answer starts after its first sentence rather than after all of it.
+        """
         loaded = self.get_model()
         if not loaded:
             raise RuntimeError("Silero TTS model is not initialized.")
@@ -150,42 +163,28 @@ class SileroTTS:
             if speaker not in AVAILABLE_SPEAKERS:
                 speaker = "eugene"
 
-        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-
         clean_text = clean_for_russian_tts(text or "")
-        if not clean_text or not any(c in 'абвгдежзийклмнопрстуфхцчшщъыьэюяё' for c in clean_text):
+        if not clean_text or not any(c in CYRILLIC for c in clean_text):
             log.debug(f"Silero: text '{text}' has no synthesizable Russian Cyrillic characters after cleaning, skipping.")
             return path
 
-        if backend == "torch":
-            try:
-                audio_tensor = model.apply_tts(
-                    text=clean_text,
-                    speaker=speaker,
-                    sample_rate=self.sample_rate,
-                )
-                audio_np = audio_tensor.cpu().numpy()
-            except Exception as e:
-                raise RuntimeError(f"Silero TTS synthesis error: {e}") from e
-        elif backend == "onnx":
+        if backend == "onnx":
             raise NotImplementedError("ONNX session inference without pre-processing not configured.")
 
-        saved = False
-        try:
-            import soundfile as sf
-            sf.write(path, audio_np, self.sample_rate)
-            saved = True
-        except ImportError:
-            pass
+        torch_threads.use(torch_threads.default_count())
+        sentences = [s for s in split_sentences(clean_text) if any(c in CYRILLIC for c in s)] if play else []
 
-        if not saved:
-            import wave
-            int_audio = (np.clip(audio_np, -1.0, 1.0) * 32767).astype(np.int16)
-            with wave.open(path, "wb") as wf:
-                wf.setnchannels(1)
-                wf.setsampwidth(2)
-                wf.setframerate(self.sample_rate)
-                wf.writeframes(int_audio.tobytes())
+        def synthesize(part):
+            try:
+                return model.apply_tts(text=part, speaker=speaker, sample_rate=self.sample_rate).cpu().numpy()
+            except Exception as e:
+                raise RuntimeError(f"Silero TTS synthesis error: {e}") from e
 
-        log.debug(f"Silero synthesized {len(audio_np) / self.sample_rate:.2f}s audio to {path}")
+        if len(sentences) > 1:
+            chunks = join_sentences((synthesize(s) for s in sentences), self.sample_rate, SENTENCE_GAP)
+        else:
+            chunks = iter([synthesize(clean_text)])
+        audio_np = render(chunks, self.sample_rate, path, play)
+        if audio_np is not None:
+            log.debug(f"Silero synthesized {len(audio_np) / self.sample_rate:.2f}s audio to {path}")
         return path

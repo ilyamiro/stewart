@@ -6,6 +6,12 @@ CONNECTORS = {
     "и", "потом", "затем", "также", "пожалуйста", "сейчас", "давай", "чтобы"
 }
 
+COMMON_NOISE = {
+    "right", "now", "the", "a", "an", "please", "just", "for",
+    "thank", "you", "so", "much", "thanks", "very",
+    "сейчас", "прямо", "пожалуйста", "спасибо", "большое"
+}
+
 _PUNCT_TABLE = str.maketrans(
     ",.!?;:()[]{}\"'`~*¿¡",
     "                   "
@@ -253,9 +259,23 @@ class Manager:
         if not request or not request.strip():
             return []
 
-        tokens = self._tokenize(request)
+        tokens, matches = self.match(request)
         if not tokens:
             return []
+
+        final_results = [[match.command, context] for match, context in matches]
+        if len(self._query_cache) < 1000:
+            self._query_cache[request] = [[c[0], c[1]] for c in final_results]
+        return final_results
+
+    def match(self, request: str) -> Tuple[List[Token], List[Tuple[CandidateMatch, str]]]:
+        """
+        The tokens of `request` and the commands found in it, in order, each with its position (start/end
+        token index) and context; find() returns the same commands and contexts. Not cached.
+        """
+        tokens = self._tokenize(request)
+        if not tokens:
+            return [], []
 
         query_words = set(t.clean for t in tokens)
         fuzzy_word_map = {}
@@ -267,9 +287,7 @@ class Manager:
 
         all_query_words = query_words.union(fuzzy_word_map.values())
         if all_query_words.isdisjoint(self._all_known_words):
-            if len(self._query_cache) < 1000:
-                self._query_cache[request] = []
-            return []
+            return tokens, []
 
         candidate_cmd_indices = set()
         for w in all_query_words:
@@ -354,9 +372,7 @@ class Manager:
                 search_comb(0, [])
 
         if not candidates:
-            if len(self._query_cache) < 1000:
-                self._query_cache[request] = []
-            return []
+            return tokens, []
 
         candidates.sort(key=lambda c: (c.end, -c.score))
 
@@ -397,43 +413,45 @@ class Manager:
         selected = dp[n][1]
         selected.sort(key=lambda c: c.start)
 
-        final_results = []
+        matches = []
         m = len(selected)
-
         for i, match in enumerate(selected):
-            cmd = match.command
             next_start = selected[i + 1].start if i + 1 < m else len(tokens)
+            matches.append((match, self.context(match.command, tokens, match.end, next_start, i + 1 < m)))
+        return tokens, matches
 
-            subsequent_words = [tokens[idx] for idx in range(match.end + 1, next_start)]
+    @staticmethod
+    def context(cmd: Command, tokens: List[Token], end: int, next_start: int, has_next: bool) -> str:
+        """The context of `cmd` matched up to token `end`: the words before the next command (at `next_start`)."""
+        subsequent_words = [tokens[idx] for idx in range(end + 1, next_start)]
 
-            if i + 1 < m:
-                while subsequent_words and subsequent_words[-1].clean in CONNECTORS:
-                    subsequent_words.pop()
+        if has_next:
+            while subsequent_words and subsequent_words[-1].clean in CONNECTORS:
+                subsequent_words.pop()
 
-            if cmd.continues:
-                while subsequent_words and subsequent_words[0].clean in CONNECTORS:
-                    subsequent_words.pop(0)
-                payload_words = [t.text for t in subsequent_words]
-                context_str = " ".join(payload_words).strip()
-            else:
-                filtered = [t for t in subsequent_words if t.clean not in CONNECTORS]
-                clean_words = [t.clean for t in filtered]
-                common_noise = {
-                    "right", "now", "the", "a", "an", "please", "just", "for",
-                    "thank", "you", "so", "much", "thanks", "very",
-                    "сейчас", "прямо", "пожалуйста", "спасибо", "большое"
-                }
-                if not filtered or all(w in common_noise for w in clean_words):
-                    context_str = ""
-                else:
-                    context_str = " ".join(t.text for t in filtered).strip()
+        if cmd.continues:
+            while subsequent_words and subsequent_words[0].clean in CONNECTORS:
+                subsequent_words.pop(0)
+            payload_words = [t.text for t in subsequent_words]
+            return " ".join(payload_words).strip()
 
-            final_results.append([cmd, context_str])
+        filtered = [t for t in subsequent_words if t.clean not in CONNECTORS]
+        clean_words = [t.clean for t in filtered]
+        if not filtered or all(w in COMMON_NOISE for w in clean_words):
+            return ""
+        return " ".join(t.text for t in filtered).strip()
 
-        if len(self._query_cache) < 1000:
-            self._query_cache[request] = [[c[0], c[1]] for c in final_results]
-
-        return final_results
+    def command_start_after(self, tokens: List[Token], end: int) -> Optional[int]:
+        """
+        Index of the first token after `end` that, with the token after it, begins a command (its first two
+        keywords, in order), or None. One word is not enough: words such as "на" begin commands too.
+        """
+        words = [t.clean if t.clean in self._all_known_words else (self._closest_known_word(t.clean) or t.clean)
+                 for t in tokens]
+        for j in range(end + 1, len(words) - 1):
+            if words[j] in self._all_first_words and self.get_matching_commands(words[j:j + 2]):
+                return j
+        return None
 
     @staticmethod
     def is_constructed(keywords, constructed, synonyms):

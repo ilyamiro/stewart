@@ -81,6 +81,7 @@ pypkgs.buildPythonApplication rec {
     pyaudio
     soundfile
     kokoro
+    spacy-models.en_core_web_sm  # misaki's English G2P loads it; without it, it tries to pip-download at runtime
     torch
     scipy
     vosk
