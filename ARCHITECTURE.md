@@ -123,11 +123,11 @@ api/                 AppAPI (`from api import app`) and its services
   locales.py         per-plugin translated strings
   events.py          session event history
   runtime.py         persistent key/value store + cache directories
-  services/          desktop (compositor, input, apps) and audio (mpv)
+  services/          desktop (compositor, windows, apps, Serpantinum CLI) and audio (mpv)
 audio/input/         speech recognition (Vosk / Whisper), VAD, voice isolation, corrector
 audio/tts/           Kokoro / Silero synthesis, Russian text normalization
 plugins/<name>/      one directory per plugin (see below)
-utils/               constants (paths, version), logging, system helpers, weather,
+utils/               constants (paths, version), logging, system helpers, weather (Serpantinum),
                      utils/lang/<lang>.py number & phrase helpers (app.lang_utils)
 modules/words2num/   vendored English words→number parser
 config/, data/       configuration and bundled assets (sounds, images, grammar)

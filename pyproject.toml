@@ -14,7 +14,6 @@ dependencies = [
     "num2words>=0.5.13",
     "yt_dlp",
     "python-dotenv",
-    "pynput>=1.7.7",
     "numpy>=1.26.0",
     "python-mpv",
     "requests",
@@ -22,7 +21,6 @@ dependencies = [
     "beautifulsoup4>=4.12.3",
     "plyer>=2.1.0",
     "ytmusicapi>=1.9.1",
-    "icalendar>=6.0.1",
 ]
 
 [project.optional-dependencies]

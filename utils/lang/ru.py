@@ -4,7 +4,7 @@ from datetime import datetime
 
 from num2words import num2words
 
-from utils.weather import condition, fetch_weather
+from utils.weather import fetch_weather
 
 # unit: (one, few, many, gender of the noun for num2words)
 UNITS = {
@@ -17,14 +17,11 @@ UNITS = {
     "cycle": ("цикл зарядки", "цикла зарядки", "циклов зарядки", "m"),
     "volt": ("вольт", "вольта", "вольт", "m"),
     "watt": ("ватт", "ватта", "ватт", "m"),
-    "task": ("задача", "задачи", "задач", "f"),
-    "device": ("устройство", "устройства", "устройств", "n"),
-    "package": ("пакет", "пакета", "пакетов", "m"),
     "meters_per_second": ("метр в секунду", "метра в секунду", "метров в секунду", "m"),
 }
 
 
-_ACCUSATIVE = {"одна": "одну", "минута": "минуту", "секунда": "секунду", "задача": "задачу"}
+_ACCUSATIVE = {"одна": "одну", "минута": "минуту", "секунда": "секунду"}
 
 
 def count(n, unit: str, accusative: bool = False) -> str:
@@ -127,8 +124,6 @@ def get_weather_description():
     """
     weather_data = fetch_weather()
     if weather_data:
-        weather_description = weather_data["weather"][0]["description"]
-
         reactions = {
             "clear": [
                 "Сегодня солнечно, сэр. Идеальный день, чтобы все успеть!",
@@ -162,11 +157,7 @@ def get_weather_description():
             ]
         }
 
-        key = condition(weather_description)
-        if key in reactions:
-            return random.choice(reactions[key])
-
-        return f"Сейчас на улице {count(round(weather_data['main']['temp']), 'degree')}, сэр."
+        return random.choice(reactions[weather_data["condition"]])
     else:
         return "Я не могу получить информацию о погоде прямо сейчас, сэр."
 

@@ -1,9 +1,6 @@
 import logging
 import os
-import platform
 import re
-import shutil
-import subprocess
 import sys
 
 import yaml
@@ -68,22 +65,6 @@ def set_lang(lang: str) -> str:
 
 def admin() -> bool:
     return os.geteuid() == 0
-
-
-def run_stdout(*args) -> str:
-    return subprocess.run(args, capture_output=True, text=True).stdout
-
-
-def system_setup():
-    """Allows local X clients (needed for input simulation under XWayland)."""
-    if platform.system() != "Linux":
-        return
-    if shutil.which("xhost") and os.environ.get("DISPLAY"):
-        try:
-            subprocess.run(["xhost", f"+local:{os.environ['USER']}"], check=True,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except subprocess.CalledProcessError as e:
-            log.info(f"Failed to run xhost: {e}")
 
 
 def notify(title: str, message: str, timeout: int = 10):

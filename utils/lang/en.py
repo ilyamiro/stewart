@@ -4,12 +4,12 @@ from datetime import datetime
 
 from num2words import num2words
 
-from utils.weather import condition, fetch_weather
+from utils.weather import fetch_weather
 
 UNITS = {
     "day": "day", "hour": "hour", "minute": "minute", "second": "second", "percent": None,
-    "degree": "degree", "cycle": "charge cycle", "volt": "volt", "watt": "watt", "task": "active task",
-    "device": "device", "package": "package", "meters_per_second": None,
+    "degree": "degree", "cycle": "charge cycle", "volt": "volt", "watt": "watt",
+    "meters_per_second": None,
 }
 _IRREGULAR = {"percent": ("percent", "percent"), "meters_per_second": ("meter per second", "meters per second")}
 
@@ -18,7 +18,7 @@ def count(n, unit: str, accusative: bool = False) -> str:
     """Number in words followed by the unit in the right form, e.g. count(2, "hour") -> "two hours".
     `accusative` exists for parity with languages that inflect; English ignores it."""
     one, many = _IRREGULAR.get(unit) or (UNITS[unit], UNITS[unit] + "s")
-    return f"{num2words(n)} {one if n == 1 else many}"
+    return f"{num2words(n)} {one if abs(n) == 1 else many}"
 
 
 def find_num(text):
@@ -74,8 +74,6 @@ def get_weather_description():
     """
     weather_data = fetch_weather()
     if weather_data:
-        weather_description = weather_data["weather"][0]["description"]
-
         reactions = {
             "clear": [
                 "It's sunny today, sir. A perfect day to get things done!",
@@ -109,38 +107,9 @@ def get_weather_description():
             ]
         }
 
-        key = condition(weather_description)
-        if key in reactions:
-            return random.choice(reactions[key])
-
-        return f"The weather is {weather_description} today, sir. "
+        return random.choice(reactions[weather_data["condition"]])
     else:
         return "I'm unable to fetch the weather information right now, sir."
-
-
-def get_weather_temperature():
-    """
-    Returns a temperature description with an assistant's reaction.
-
-    Example: "It's 8 degrees onboard, sir. A bit chilly, don't you think?"
-    """
-    weather_data = fetch_weather()
-    if weather_data:
-        temperature = round(weather_data["main"]["temp"])
-        description = num2words(temperature)
-
-        if temperature <= 0:
-            return f"It's {description} degrees onboard, sir. Freezing cold! Stay warm."
-        elif 0 < temperature <= 10:
-            return f"It's {description} degrees onboard, sir. Quite chilly today."
-        elif 10 < temperature <= 20:
-            return f"It's {description} degrees onboard, sir. Mild weather, quite comfortable."
-        elif 20 < temperature <= 30:
-            return f"It's {description} degrees onboard, sir. Warm and pleasant."
-        else:
-            return f"It's {description} degrees onboard, sir. Quite hot today, stay hydrated."
-    else:
-        return "I'm unable to fetch the temperature information right now, sir."
 
 
 def seconds_readable(total_seconds, accusative: bool = False):

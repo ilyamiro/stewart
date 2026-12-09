@@ -27,16 +27,8 @@ lang:
   name: english
   prefix: en
 plugins:
-  calendar:
-    ics-path: ~/.local/share/evolution/calendar/system/calendar.ics
   media:
     music-download: false
-  system:
-    usb-default:
-    - linux foundation
-    - webcam
-    - network
-    - finger
 settings:
   animation: true
   inactivity-threshold: 300

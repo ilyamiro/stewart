@@ -1,4 +1,4 @@
-"""Shutdown, reboot and system updates."""
+"""Shutdown, reboot and suspend."""
 import shutil
 import subprocess as sp
 import threading
@@ -33,13 +33,8 @@ def _power(kind: str, command, context: str):
 
     elif way == "now":
         app.say(_t(f"{kind}.now"))
-
-        def act():
-            if shutil.which("systemctl"):
-                _run("systemctl", systemd_verb)
-            else:
-                _run("shutdown", flag, "now")
-        threading.Timer(2.5, act).start()
+        # Serpantinum's scripts also clean up its daemon before going down; the delay lets the answer finish.
+        threading.Timer(2.5, _run, ("serpantinum", systemd_verb)).start()
 
     else:
         app.say(_t(f"{kind}.cancel"))
@@ -58,36 +53,6 @@ def power_reload(command, context="", **_):
 
 
 @app.action
-def update(**_):
-    custom = app.config.get("plugins", {}).get("system", {}).get("update-command")
-    if custom:
-        app.say(_t("update.started"))
-        sp.run(custom, shell=isinstance(custom, str))
-        app.say(_t("update.update_after"))
-        return
-
-    if shutil.which("nixos-rebuild"):
-        app.say(_t("update.nixos"))
-        return
-
-    if shutil.which("dnf"):
-        check = sp.run(["dnf", "check-update"], capture_output=True, text=True)
-        pending = [line for line in check.stdout.splitlines() if line.strip() and not line.startswith("Last metadata")]
-        if not pending:
-            app.say(_t("update.no_update"))
-            return
-        app.say(_t("update.update_before", packages=app.lang_utils.count(len(pending), "package")))
-        sp.run(["sudo", "dnf", "update", "--refresh", "--best", "--allowerasing", "-y"])
-        app.say(_t("update.update_after"))
-        return
-
-    for manager, commands in (("apt", [["sudo", "apt", "update"], ["sudo", "apt", "upgrade", "-y"]]),
-                              ("pacman", [["sudo", "pacman", "-Syu", "--noconfirm"]])):
-        if shutil.which(manager):
-            app.say(_t("update.started"))
-            for cmd in commands:
-                sp.run(cmd)
-            app.say(_t("update.update_after"))
-            return
-
-    app.say(_t("update.no_manager"))
+def suspend(**_):
+    """Serpantinum locks the screen, then suspends."""
+    threading.Timer(2.5, _run, ("serpantinum", "suspend")).start()

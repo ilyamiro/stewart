@@ -1,103 +1,63 @@
+"""Weather from Serpantinum's cached forecast (`serpantinum weather --json`)."""
 import json
-import os
-import shutil
+import logging
 import subprocess
-import time
-from pathlib import Path
+from datetime import date
 
-from utils.constants import MY_CITY_LAT, MY_CITY_LON, OPENWEATHER_API, OPENWEATHER_API_KEY
+log = logging.getLogger("weather")
 
-
-# Checked in order: "thunderstorm with light rain" is a thunderstorm.
-CONDITIONS = (
-    ("thunderstorm", ("thunder", "storm", "гроз")),
-    ("snow", ("snow", "sleet", "снег")),
-    ("rain", ("rain", "drizzle", "shower", "дожд", "ливен", "морос")),
-    ("fog", ("fog", "mist", "туман")),
-    ("haze", ("haze", "smoke", "dust", "sand", "дымк", "мгл")),
-    ("clouds", ("cloud", "overcast", "облач", "пасмур")),
-    ("clear", ("clear", "sun", "ясн", "солн")),
-)
+# WMO weather codes (Open-Meteo, which Serpantinum uses) grouped into the conditions Stewart talks about.
+_CODES = {
+    "clear": (0, 1),
+    "clouds": (2, 3),
+    "fog": (45, 48),
+    "rain": (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82),
+    "snow": (71, 73, 75, 77, 85, 86),
+    "thunderstorm": (95, 96, 99),
+}
+CONDITIONS = {code: name for name, codes in _CODES.items() for code in codes}
 
 
-def condition(description: str):
-    """Maps a free-text weather description (English or Russian) to one of the CONDITIONS keys, or None."""
-    lowered = (description or "").lower()
-    return next((name for name, words in CONDITIONS if any(w in lowered for w in words)), None)
+def _number(value, default=0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _day(entry: dict) -> dict:
+    return {
+        "max": _number(entry.get("max")),
+        "min": _number(entry.get("min")),
+        "feels_like": _number(entry.get("feels_like")),
+        "wind": _number(entry.get("wind")) / 3.6,  # km/h -> m/s
+        "pop": _number(entry.get("pop")),
+        "condition": CONDITIONS.get(entry.get("code"), "clouds"),
+    }
 
 
 def fetch_weather():
-    serpantinum_cache = Path.home() / ".cache/serpantinum/weather/weather.json"
-    data = None
-    if serpantinum_cache.exists():
-        try:
-            mtime = os.path.getmtime(serpantinum_cache)
-            if time.time() - mtime < 7200:
-                with open(serpantinum_cache, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-        except Exception:
-            data = None
-
-    if not data and shutil.which("serpantinum"):
-        try:
-            res = subprocess.run(
-                ["serpantinum", "weather", "--json"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                text=True,
-                timeout=5
-            )
-            if res.returncode == 0 and res.stdout.strip():
-                data = json.loads(res.stdout)
-        except Exception:
-            data = None
-
-    if data and "current_temp" in data:
-        try:
-            temp = float(data.get("current_temp", 0.0))
-            forecast0 = (data.get("forecast") or [{}])[0]
-            feels_like = float(forecast0.get("feels_like", temp))
-            wind = float(forecast0.get("wind", 0.0))
-            humidity = float(forecast0.get("humidity", 50.0))
-            temp_min = float(forecast0.get("min", temp))
-            temp_max = float(forecast0.get("max", temp))
-            raw_desc = str(forecast0.get("desc", "Clear")).strip()
-
-            weather_desc = condition(raw_desc) or raw_desc.lower()
-
-            return {
-                "main": {
-                    "temp": temp,
-                    "feels_like": feels_like,
-                    "temp_min": temp_min,
-                    "temp_max": temp_max,
-                    "humidity": humidity,
-                },
-                "weather": [
-                    {
-                        "description": weather_desc,
-                        "main": raw_desc,
-                    }
-                ],
-                "wind": {
-                    "speed": wind,
-                }
-            }
-        except Exception:
-            pass
-
-    import requests
-    params = {
-        "lat": MY_CITY_LAT,
-        "lon": MY_CITY_LON,
-        "appid": OPENWEATHER_API_KEY,
-        "units": "metric",
-        "lang": "en"
-    }
-
+    """
+    Returns {"temperature", "condition", "days"} where days[0] is today, or None when Serpantinum
+    has no forecast. Serpantinum serves its cache and refreshes it in the background when stale.
+    """
     try:
-        response = requests.get(OPENWEATHER_API, params=params, timeout=5)
-        response.raise_for_status()
-        return response.json()
-    except Exception:
+        result = subprocess.run(["serpantinum", "weather", "--json"], capture_output=True, text=True,
+                                timeout=40, check=True)
+        data = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        log.warning(f"serpantinum weather failed: {e}")
         return None
+
+    if data.get("offline") or data.get("current_temp") in (None, ""):
+        return None
+    # The cache may come from an earlier day: skip the days that have passed since it was fetched.
+    passed = (date.today() - date.fromtimestamp(_number(data.get("fetched_at"), 0))).days
+    days = [_day(entry) for entry in (data.get("forecast") or [])[max(0, passed):]]
+    if not days:
+        return None
+    return {
+        "temperature": _number(data["current_temp"]),
+        "condition": CONDITIONS.get(data.get("current_code"), days[0]["condition"]),
+        "days": days,
+    }

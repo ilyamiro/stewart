@@ -8,7 +8,7 @@ import time
 import traceback
 
 from utils.log import logging_setup, set_logging
-from utils.system import admin, set_lang, system_setup
+from utils.system import admin, set_lang
 
 logging_setup()
 log = logging.getLogger("main")
@@ -131,7 +131,6 @@ def trigger_startup_feedback(api, config):
 
 def main():
     try:
-        system_setup()
         set_logging(True)
 
         app = App(iapp)

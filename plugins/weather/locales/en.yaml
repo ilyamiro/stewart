@@ -11,7 +11,7 @@ strings:
       cool: Overcast today with {temperature}, but it feels like {feels_like}. The clouds are keeping the sun at bay, and the wind is blowing at {wind} – nothing too strong.
       cold: Cloudy skies with a chilly {temperature}. Feels like {feels_like}. The wind's picking up at {wind}, so maybe stay inside with a hot drink!
     rain:
-      warm: Don't forget your umbrella! It's {description} with {temperature}, but it feels like {feels_like}. The wind's picking up a bit at {wind}, so hold on tight!
+      warm: Don't forget your umbrella! It's raining at {temperature}, but it feels like {feels_like}. The wind's picking up a bit at {wind}, so hold on tight!
       cool: Rainy and mild at {temperature}. Feels like {feels_like}, so maybe skip the shorts today. The wind's blowing at {wind} – just enough to make things interesting.
       cold: Rain, rain, go away... It's {temperature} and feels like {feels_like}. Definitely a good day for a hot cup of tea, with winds of {wind} making things a bit gloomy.
     snow:
@@ -23,14 +23,19 @@ strings:
       warm: Thunderstorms rolling in at {temperature}. Feels like {feels_like}, and the wind's blowing at {wind} – it's going to get loud!
       cool: A storm is coming with {temperature} and {feels_like}. The wind's blowing at {wind}, so stay indoors if you can. The thunder's really giving us a show!
     fog:
-      warm: Everything's a little mysterious today with {description}. The temperature's {temperature}, but it feels like {feels_like}. Winds are at a mild {wind} – keeping things spooky.
+      warm: Everything's a little mysterious today with fog. The temperature's {temperature}, but it feels like {feels_like}. Winds are at a mild {wind} – keeping things spooky.
       cool: The fog's rolling in, making everything look eerie. It's {temperature}, but it feels like {feels_like}. Winds are whispering at {wind}.
       cold: Foggy and cold out there at {temperature}, and it feels like {feels_like}. Wind speed's {wind} – the perfect day to curl up with a book.
-    haze:
-      hot: Hot and hazy today with {temperature}, feeling like {feels_like}. Winds are calm at {wind}, so it's a bit of a lazy day!
-      warm: The haze is giving everything a soft glow today. It's {temperature}, and it feels like {feels_like}. Wind's barely noticeable at {wind}.
-      cool: It's a hazy, cool day with {temperature}. Feels like {feels_like}, with the wind lazily blowing at {wind}.
-    other: Today's weather is {description}. It's {temperature}, but feels like {feels_like}. Winds are moving at {wind} – not too strong, but enough to make things feel a bit fresh.
+  forecast:
+    tomorrow: Tomorrow will be {condition}, with a high of {max} and a low of {min}. Wind up to {wind}.
+    precipitation: Chance of precipitation is {percent}.
+    condition:
+      clear: clear
+      clouds: cloudy
+      fog: foggy
+      rain: rainy
+      snow: snowy
+      thunderstorm: stormy
   temperature:
     freezing:
     - Brrr! It's {temperature}. Colder than a snowman's toes!
@@ -69,4 +74,14 @@ commands:
   - action: say_weather
     command:
     - weather
+    tts: true
+  - action: forecast
+    command:
+    - weather
+    - tomorrow
+    equivalents:
+    - - forecast
+    synonyms:
+      weather:
+      - forecast
     tts: true

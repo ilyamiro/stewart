@@ -1,6 +1,5 @@
-"""USB devices, screen brightness and keyboard backlight."""
+"""Screen brightness and keyboard backlight."""
 import logging
-import re
 import shutil
 import subprocess as sp
 from pathlib import Path
@@ -11,23 +10,8 @@ log = logging.getLogger("plugin: system")
 
 
 def _set_brightness(percent: int):
-    sp.run(["brightnessctl", "set", f"{max(0, min(100, percent))}%"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-
-
-@app.action
-def list_usb(**_):
-    ignored = app.config.get("plugins", {}).get("system", {}).get("usb-default", [])
-    lsusb = sp.run(["lsusb"], capture_output=True, text=True).stdout
-    names = [re.sub(r"^.*ID [0-9a-fA-F:]+ +", "", line) for line in lsusb.strip().splitlines()]
-    names = app.lang_utils.numbers_to_strings("\n".join(names).lower()).split("\n")
-    devices = [n.replace(".", " ").replace(",", " ") for n in names if n and not any(i in n for i in ignored)]
-
-    if devices:
-        app.say(app.locales.translate("system", "list_usb.total_connected",
-                                      count=app.lang_utils.count(len(devices), "device"),
-                                      device_list=app.locales.translate("system", "list_usb.separator").join(devices)))
-    else:
-        app.say(app.locales.translate("system", "list_usb.no_connected"))
+    # Serpantinum drives the laptop backlight, or external monitors over DDC.
+    app.desktop.run_serp("brightness", "set", str(max(0, min(100, percent))))
 
 
 @app.action
@@ -51,11 +35,11 @@ def brightness(command, context="", **_):
             _set_brightness(num)
         return
 
-    match = re.search(r"\((\d+)%\)", sp.run(["brightnessctl"], capture_output=True, text=True).stdout)
-    if not match:
-        log.error("Could not parse brightness percentage from brightnessctl output.")
+    current = app.desktop.serp_output("brightness", "get")
+    if not current.isdigit():  # -1 when there is nothing to read
+        log.error(f"Could not read the brightness from Serpantinum: {current!r}")
         return
-    current = int(match.group(1))
+    current = int(current)
     step = num if num is not None else 25
     _set_brightness(current + step if mode == "up" else current - step)
 

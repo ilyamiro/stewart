@@ -21,13 +21,6 @@ def _run(*args):
 
 
 @app.action
-def play_audio(command, **_):
-    path = os.path.expanduser(command.parameters["path"])
-    if os.path.exists(path):
-        app.audio.play(path)
-
-
-@app.action
 def kill_audio(**_):
     app.audio.stop()
 
@@ -74,7 +67,7 @@ def volume(command, context="", **_):
     if shutil.which("wpctl"):
         target = {"up": f"{step}%+", "down": f"{step}%-"}.get(cmd, f"{num}%" if num is not None else None)
         if target:
-            _run("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", target)
+            _run("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", target)  # capped at 100%, like Serpantinum
     elif shutil.which("pactl"):
         target = {"up": f"+{step}%", "down": f"-{step}%"}.get(cmd, f"{num}%" if num is not None else None)
         if target:

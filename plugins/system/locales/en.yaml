@@ -1,8 +1,7 @@
 strings:
-  list_usb:
-    total_connected: There are {count} connected in total. That is {device_list}.
-    no_connected: There aren't any devices connected, sir.
-    separator: ', and '
+  status:
+    report: The processor is at {cpu}, memory at {ram}, the temperature is {temperature}, and the disk is {disk} full.
+    unavailable: I couldn't read the system status, sir.
   power_reload:
     x_minutes: The computer will be restarted in {minutes}, sir.
     one_minute: The system will be restarted in a minute, sir.
@@ -13,13 +12,6 @@ strings:
     one_minute: The system will shut down in a minute, sir.
     now: Shutting down immediately, sir.
     cancel: Shutdown was cancelled.
-  update:
-    no_update: All packages are up to date, sir.
-    update_before: Updating {packages}, sir.
-    update_after: The system was successfully updated.
-    started: Starting the system update.
-    nixos: NixOS detected. Please run nixos-rebuild switch to update your system.
-    no_manager: No supported package manager found to update the system.
   battery:
     not_found: No battery detected or unable to read battery information.
     charging:
@@ -153,17 +145,6 @@ commands:
     synonyms:
       battery:
       - power
-    tts: true
-  - action: list_usb
-    command:
-    - list
-    - usb
-    equivalents: null
-    parameters: null
-    responses: null
-    synonyms:
-      list:
-      - specify
     tts: true
   - action: power_off
     command:
@@ -302,18 +283,6 @@ commands:
     - Stopped the shutdown, sir
     - Yes, the shutdown was cancelled
     synonyms: null
-  - action: update
-    command:
-    - update
-    - the
-    - system
-    equivalents:
-    - - update
-      - system
-    - - download
-      - updates
-    responses: []
-    synonyms: null
   - action: battery_health
     command:
     - check
@@ -324,3 +293,30 @@ commands:
       - monitor
       - test
     tts: true
+  - action: system_status
+    command:
+    - system
+    - status
+    equivalents:
+    - - system
+      - load
+    - - how
+      - is
+      - the
+      - system
+    tts: true
+  - action: suspend
+    command:
+    - suspend
+    - computer
+    equivalents:
+    - - put
+      - computer
+      - to
+      - sleep
+    synonyms:
+      computer:
+      - system
+    responses:
+    - Suspending the computer, sir.
+    - Going to sleep, sir.

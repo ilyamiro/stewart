@@ -78,12 +78,3 @@ LOG_FILENAME = os.path.join(LOG_DIR, f"log_{datetime.now().strftime('%Y-%m-%d_%H
 # Assets
 SOUNDS_DIR = DEFAULT_DATA_DIR / "sounds"
 BEEP_SOUND = SOUNDS_DIR / "beep.wav"
-
-# Device & Network Settings
-ADB_DEVICE_IP = os.getenv("ADB_DEVICE_IP", "192.168.1.160")
-
-# Weather
-OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY")
-OPENWEATHER_API = "https://api.openweathermap.org/data/2.5/weather"
-MY_CITY_LAT = os.getenv("MY_CITY_LAT")
-MY_CITY_LON = os.getenv("MY_CITY_LON")

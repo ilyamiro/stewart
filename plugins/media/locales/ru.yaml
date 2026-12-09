@@ -189,7 +189,7 @@ commands:
     - звук
     equivalents: null
     parameters:
-      command: 'off'
+      command: mute
     responses: null
     synonyms:
       отключи:
@@ -201,7 +201,7 @@ commands:
     - звук
     equivalents: null
     parameters:
-      command: 'on'
+      command: unmute
     responses: null
     synonyms:
       звук:

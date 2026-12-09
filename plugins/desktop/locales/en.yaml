@@ -1,29 +1,5 @@
 commands:
   default:
-  - action: launch_app
-    command:
-    - unlock
-    - session
-    equivalents:
-    - - log
-      - in
-      - session
-    parameters:
-      command:
-      - loginctl
-      - unlock-session
-    responses:
-    - Yes, sir, welcome to your system
-    - Welcome, sir
-    - Welcome back, sir
-    - The system was unlocked, sir
-    synonyms:
-      session:
-      - screen
-      - laptop
-      - computer
-      - system
-      - machine
   - action: lock_session
     command:
     - lock
@@ -59,8 +35,8 @@ commands:
       - files
     parameters:
       command:
-      - xdg-open
-      - ~
+      - ski
+      - '~'
     responses:
     - Opened files, sir
     - Opened the file system for you, sir
@@ -112,27 +88,6 @@ commands:
     command:
     - connect
     - to
-    - headphones
-    equivalents:
-    - - connect
-      - headphones
-    - - connect
-      - to
-      - the
-      - headphones
-    parameters:
-      command:
-      - bluetoothctl
-      - connect
-      - 84:D3:52:F5:24:1E
-    responses:
-    - Connected to headphones, sir
-    - Activated, sir
-    synonyms: {}
-  - action: launch_app
-    command:
-    - connect
-    - to
     - speaker
     equivalents:
     - - connect
@@ -149,23 +104,6 @@ commands:
     responses:
     - Connected, sir
     - Activated it, sir
-    synonyms: {}
-  - action: launch_app
-    command:
-    - disconnect
-    - from
-    - headphones
-    equivalents:
-    - - disconnect
-      - headphones
-    parameters:
-      command:
-      - bluetoothctl
-      - disconnect
-      - 84:D3:52:F5:24:1E
-    responses:
-    - Disconnected, sir
-    - Broke the connection, sir
     synonyms: {}
   - action: launch_app
     command:
@@ -420,7 +358,7 @@ commands:
     - - shortcuts
       - guide
     parameters:
-      widget: guide
+      widget: settings
     responses:
     - Opening shortcuts guide, sir
     - Done, sir
@@ -465,6 +403,128 @@ commands:
     responses:
     - Captured full screen, sir
     - Full screenshot taken, sir
+  - action: night_light
+    command:
+    - turn
+    - 'on'
+    - night
+    - light
+    equivalents:
+    - - enable
+      - night
+      - light
+    - - set
+      - night
+      - light
+    - - make
+      - screen
+      - warmer
+    parameters:
+      way: 'on'
+    responses:
+    - Night light is on, sir.
+    - Done, sir.
+  - action: night_light
+    command:
+    - turn
+    - 'off'
+    - night
+    - light
+    equivalents:
+    - - disable
+      - night
+      - light
+    parameters:
+      way: 'off'
+    responses:
+    - Night light is off, sir.
+    - Done, sir.
+  - action: do_not_disturb
+    command:
+    - turn
+    - 'on'
+    - do
+    - not
+    - disturb
+    equivalents:
+    - - enable
+      - do
+      - not
+      - disturb
+    parameters:
+      way: 'on'
+    responses:
+    - I'll keep notifications quiet, sir.
+    - Do not disturb is on, sir.
+  - action: do_not_disturb
+    command:
+    - turn
+    - 'off'
+    - do
+    - not
+    - disturb
+    equivalents:
+    - - disable
+      - do
+      - not
+      - disturb
+    parameters:
+      way: 'off'
+    responses:
+    - Notifications are back on, sir.
+    - Do not disturb is off, sir.
+  - action: caffeine
+    command:
+    - keep
+    - screen
+    - awake
+    equivalents:
+    - - turn
+      - 'on'
+      - caffeine
+    - - enable
+      - caffeine
+    parameters:
+      way: 'on'
+    responses:
+    - The screen will stay awake, sir.
+    - Caffeine is on, sir.
+  - action: caffeine
+    command:
+    - turn
+    - 'off'
+    - caffeine
+    equivalents:
+    - - disable
+      - caffeine
+    - - let
+      - screen
+      - sleep
+    parameters:
+      way: 'off'
+    responses:
+    - The screen can sleep again, sir.
+    - Caffeine is off, sir.
+  - action: clear_notifications
+    command:
+    - clear
+    - notifications
+    synonyms:
+      clear:
+      - dismiss
+    responses:
+    - Notifications cleared, sir.
+    - Done, sir.
+  - action: next_wallpaper
+    command:
+    - next
+    - wallpaper
+    equivalents:
+    - - new
+      - wallpaper
+    responses:
+    - Here's a new wallpaper, sir.
+    - Done, sir.
   repeat:
   - action: launch_app
     command:
@@ -495,10 +555,10 @@ commands:
       - com.discordapp.Discord
       documents:
       - xdg-open
-      - ~/Документы
+      - ~/Documents
       downloads:
       - xdg-open
-      - ~/Загрузки
+      - ~/Downloads
       launcher:
       - serpantinum
       - msg
@@ -518,7 +578,7 @@ commands:
       - obsidian
       pictures:
       - xdg-open
-      - ~/Изображения
+      - ~/Pictures
       screen recorder:
       - obs
       settings:
@@ -539,7 +599,7 @@ commands:
       - kitty
       video:
       - xdg-open
-      - ~/Видео
+      - ~/Videos
     parameter: command
     synonyms:
       download:
@@ -564,16 +624,13 @@ commands:
       - Discord
       files:
       - killall
-      - nautilus
+      - ski
       notes:
       - killall
       - obsidian
       obsidian:
       - killall
       - obsidian
-      proxy:
-      - killall
-      - openvpn
       screen recorder:
       - killall
       - obs

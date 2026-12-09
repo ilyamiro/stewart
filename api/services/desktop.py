@@ -18,35 +18,9 @@ SERP_DISPATCH_PATHS = [
 class DesktopService:
     """
     Hardware and Desktop Compatibility Layer for Stewart.
-    Decouples user intent from specific Wayland compositors (Hyprland, Niri, Sway),
-    X11 utilities (xdotool), shell frameworks (Serpantinum), and input backends (pynput).
+    Decouples user intent from specific Wayland compositors (Hyprland, Niri)
+    and the Serpantinum shell.
     """
-
-    def __init__(self):
-        self._keyboard = None
-        self._mouse = None
-
-    @property
-    def keyboard(self):
-        """Lazily created pynput keyboard controller (None when unavailable)."""
-        if self._keyboard is None:
-            try:
-                from pynput.keyboard import Controller
-                self._keyboard = Controller()
-            except Exception as e:
-                log.warning(f"Could not initialize keyboard controller: {e}")
-        return self._keyboard
-
-    @property
-    def mouse(self):
-        """Lazily created pynput mouse controller (None when unavailable)."""
-        if self._mouse is None:
-            try:
-                from pynput.mouse import Controller
-                self._mouse = Controller()
-            except Exception as e:
-                log.warning(f"Could not initialize mouse controller: {e}")
-        return self._mouse
 
     def get_compositor(self) -> str:
         """Identifies active Wayland compositor or desktop environment."""
@@ -84,6 +58,16 @@ class DesktopService:
             except Exception as e:
                 log.debug(f"Failed to execute serpantinum: {e}")
         return False
+
+    def serp_output(self, *args) -> str:
+        """Runs a Serpantinum command and returns its output, or "" when it fails."""
+        script = next((path for path in SERP_DISPATCH_PATHS if os.access(path, os.X_OK)), "serpantinum")
+        try:
+            res = sp.run([str(script), *args], capture_output=True, text=True, timeout=15)
+        except (OSError, sp.SubprocessError) as e:
+            log.debug(f"Failed to execute serpantinum {args}: {e}")
+            return ""
+        return res.stdout.strip() if res.returncode == 0 else ""
 
     @staticmethod
     def extract_workspace(text: str) -> str:
@@ -124,20 +108,6 @@ class DesktopService:
         if comp == "niri" and shutil.which("niri"):
             sp.run(["niri", "msg", "action", "close-window"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
             return True
-
-        if self.keyboard:
-            try:
-                from pynput.keyboard import Key
-                with self.keyboard.pressed(Key.alt):
-                    self.keyboard.tap(Key.f4)
-                return True
-            except Exception as e:
-                log.warning(f"Fallback close window via pynput failed: {e}")
-
-        if shutil.which("xdotool"):
-            sp.run(["xdotool", "key", "alt+F4"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-
         return False
 
     def toggle_floating(self) -> bool:
@@ -189,19 +159,6 @@ class DesktopService:
             return True
         return False
 
-    def move_to_workspace(self, workspace: str) -> bool:
-        """Moves active window to given workspace."""
-        if self.run_serp("msg", "workspace", str(workspace), "move"):
-            return True
-        comp = self.get_compositor()
-        if comp == "hyprland" and shutil.which("hyprctl"):
-            sp.run(["hyprctl", "dispatch", "movetoworkspace", str(workspace)], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        if comp == "niri" and shutil.which("niri"):
-            sp.run(["niri", "msg", "action", "move-window-to-workspace", str(workspace)], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        return False
-
     def toggle_widget(self, widget: str = "launcher") -> bool:
         """Toggles a shell widget (e.g. launcher, clipboard, music, calendar)."""
         return self.run_serp("msg", "toggle", widget)
@@ -233,122 +190,6 @@ class DesktopService:
         if shutil.which("loginctl"):
             sp.run(["loginctl", "lock-session"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
             return True
-        return False
-
-    def get_system_layout(self) -> str:
-        """Queries localectl for current system X11 keyboard layout."""
-        try:
-            result = sp.run(["localectl", "status"], stdout=sp.PIPE, text=True, check=True)
-            for line in result.stdout.splitlines():
-                if "X11 Layout:" in line:
-                    return line.split(":", 1)[1].strip()
-            return "us"
-        except Exception:
-            return "us"
-
-    def set_xwayland_layout(self, layout: str) -> None:
-        """Syncs XWayland layout to ensure proper character typing."""
-        if shutil.which("setxkbmap") and os.environ.get("DISPLAY"):
-            try:
-                sp.run(["setxkbmap", layout], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            except Exception:
-                pass
-
-    def send_hotkey(self, keys: List[str], use_xdotool_delay: bool = False) -> bool:
-        """Presses and releases a combination of keys."""
-        if keys == ["shift", "n"] and shutil.which("playerctl"):
-            sp.run(["playerctl", "next"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-
-        if use_xdotool_delay and shutil.which("xdotool"):
-            sp.run(["xdotool", "key", "--delay", "0", "+".join(keys)], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-
-        keyboard = self.keyboard
-        if keyboard:
-            try:
-                from pynput.keyboard import Key
-                key_objects = [getattr(Key, k, k) for k in keys]
-                for name in key_objects:
-                    keyboard.press(name)
-                for name in reversed(key_objects):
-                    keyboard.release(name)
-                return True
-            except Exception as e:
-                log.debug(f"pynput hotkey failed: {e}")
-
-        if shutil.which("xdotool"):
-            sp.run(["xdotool", "key", "--delay", "0", "+".join(keys)], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        return False
-
-    def tap_key(self, key_name: str) -> bool:
-        """Taps a single key."""
-        if key_name in ["k", "space"] and shutil.which("playerctl"):
-            sp.run(["playerctl", "play-pause"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-
-        if shutil.which("xdotool"):
-            sp.run(["xdotool", "key", key_name], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-
-        keyboard = self.keyboard
-        if keyboard:
-            try:
-                keyboard.tap(key_name)
-                return True
-            except Exception as e:
-                log.debug(f"pynput key tap failed: {e}")
-        return False
-
-    def type_text(self, text: str) -> bool:
-        """Types raw text into the focused application."""
-        if not text:
-            return False
-        layout = self.get_system_layout()
-        self.set_xwayland_layout(layout)
-
-        keyboard = self.keyboard
-        if keyboard:
-            try:
-                keyboard.type(text)
-                return True
-            except Exception as e:
-                log.debug(f"pynput typing failed: {e}")
-
-        if shutil.which("wtype"):
-            sp.run(["wtype", text], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        if shutil.which("ydotool"):
-            sp.run(["ydotool", "type", text], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        if shutil.which("wl-copy"):
-            sp.run(["wl-copy", text], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        return False
-
-    def mouse_click(self, button: str = "left") -> bool:
-        """Performs a mouse click."""
-        mouse = self.mouse
-        if mouse:
-            try:
-                from pynput.mouse import Button
-                mouse.click(Button.right if button == "right" else Button.left)
-                return True
-            except Exception as e:
-                log.debug(f"pynput click failed: {e}")
-        return False
-
-    def mouse_scroll(self, direction: str = "up", amount: int = 10) -> bool:
-        """Scrolls the mouse wheel."""
-        mouse = self.mouse
-        if mouse:
-            try:
-                dy = amount if direction == "up" else -amount
-                mouse.scroll(dy=dy, dx=0)
-                return True
-            except Exception as e:
-                log.debug(f"pynput scroll failed: {e}")
         return False
 
     def launch_app(self, command: Union[str, List[str]], detached: bool = True) -> bool:

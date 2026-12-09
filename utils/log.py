@@ -32,7 +32,6 @@ NOISY_LOGGERS = [
     "kokoro",
     "transformers",
     "fsspec",
-    "pynput",
 ]
 
 

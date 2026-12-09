@@ -32,8 +32,6 @@ let
     upower
     wireplumber
     pulseaudio
-    usbutils
-    android-tools
     espeak-ng
     whisper-cpp
     playerctl
@@ -73,7 +71,6 @@ pypkgs.buildPythonApplication rec {
     num2words
     yt-dlp
     python-dotenv
-    pynput
     numpy
     mpv
     requests
@@ -81,7 +78,6 @@ pypkgs.buildPythonApplication rec {
     beautifulsoup4
     plyer
     ytmusicapi
-    icalendar
     pyaudio
     soundfile
     kokoro

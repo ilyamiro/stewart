@@ -80,23 +80,6 @@ commands:
     - Previous video, sir
     - Switched it, sir
     - Turned on a previous video, sir
-  - action: play_audio
-    command:
-    - turn
-    - 'on'
-    - back
-    - in
-    - black
-    equivalents:
-    - - play
-      - rock
-      - music
-    parameters:
-      path: ~/Музыка/back_in_black.mp3
-    responses:
-    - Of course, sir
-    - Playing music, sir
-    synonyms: null
   - action: kill_audio
     command:
     - turn
@@ -209,7 +192,7 @@ commands:
     - volume
     equivalents: null
     parameters:
-      command: 'off'
+      command: mute
     responses: null
     synonyms:
       mute:
@@ -221,7 +204,7 @@ commands:
     - volume
     equivalents: null
     parameters:
-      command: 'on'
+      command: unmute
     responses: null
     synonyms:
       volume:

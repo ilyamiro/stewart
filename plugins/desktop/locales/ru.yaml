@@ -2,26 +2,6 @@ commands:
   default:
   - action: launch_app
     command:
-    - поработаем
-    - над
-    - документацией
-    parameters:
-      command:
-      - kitty
-      - --start-as=maximized
-      - bash
-      - -c
-      - cd ~/Life/projects/stewart.wiki && tmux new-session -Ad -s stewartwiki -n editor "nvim" \; split-window -h \; resize-pane -R 20 \; select-pane -L \; attach-session -t stewartwiki
-    responses:
-    - Произвел конфигурацию окружения, сэр.
-    - Подготовил ваше рабочее место, сэр
-    synonyms:
-      поработаем:
-      - работа
-      документацией:
-      - документация
-  - action: launch_app
-    command:
     - очисти
     - корзину
     parameters:
@@ -78,30 +58,6 @@ commands:
       - стол
       - моник
       - кран
-  - action: launch_app
-    command:
-    - разблокируй
-    - компьютер
-    equivalents:
-    - - войди
-      - в
-      - систему
-    parameters:
-      command:
-      - loginctl
-      - unlock-session
-    responses:
-    - Да, сэр, добро пожаловать в вашу систему
-    - Добро пожаловать, сэр
-    - Добро пожаловать в систему, сэр
-    - Система была разблокирована, сэр
-    synonyms:
-      компьютер:
-      - экран
-      - ноутбук
-      - система
-      - сессия
-      - машина
   - action: screenshot
     command:
     - скриншот
@@ -162,8 +118,8 @@ commands:
       - проводник
     parameters:
       command:
-      - xdg-open
-      - ~
+      - ski
+      - '~'
     responses:
     - Открыл файлы, сэр
     - Открыл файловую систему для вас, сэр
@@ -203,26 +159,6 @@ commands:
   - action: launch_app
     command:
     - подключи
-    - наушники
-    equivalents:
-    - - соедини
-      - с
-      - наушниками
-    - - подключи
-      - к
-      - наушникам
-    parameters:
-      command:
-      - bluetoothctl
-      - connect
-      - 84:D3:52:F5:24:1E
-    responses:
-    - Подключил наушники, сэр
-    - Активировано, сэр
-    synonyms: {}
-  - action: launch_app
-    command:
-    - подключи
     - колонку
     equivalents:
     - - подключись
@@ -239,22 +175,6 @@ commands:
     responses:
     - Подключено, сэр
     - Активировал, сэр
-    synonyms: {}
-  - action: launch_app
-    command:
-    - отключи
-    - наушники
-    equivalents:
-    - - отсоедини
-      - наушники
-    parameters:
-      command:
-      - bluetoothctl
-      - disconnect
-      - 84:D3:52:F5:24:1E
-    responses:
-    - Отключено, сэр
-    - Разорвал соединение, сэр
     synonyms: {}
   - action: launch_app
     command:
@@ -293,24 +213,6 @@ commands:
     synonyms:
       почини:
       - исправь
-  - action: switch_workspace
-    command:
-    - закрой
-    - все
-    equivalents:
-    - - чистый
-      - стол
-    parameters:
-      workspace: '10'
-    responses:
-    - Переключился на пустой рабочий стол, сэр
-    - Свернул, сэр
-    synonyms:
-      закрой:
-      - скрой
-      - сверни
-      все:
-      - всё
   - action: close_window
     command:
     - закрой
@@ -505,7 +407,7 @@ commands:
     - - открой
       - гайд
     parameters:
-      widget: guide
+      widget: settings
     responses:
     - Подсказки по клавишам открыты, сэр
     - Готово, сэр
@@ -522,6 +424,129 @@ commands:
     responses:
     - Перезагружаю шелл, сэр
     - Готово, сэр
+  - action: night_light
+    command:
+    - включи
+    - ночной
+    - режим
+    equivalents:
+    - - включи
+      - ночник
+    - - сделай
+      - экран
+      - теплее
+    parameters:
+      way: 'on'
+    synonyms:
+      включи:
+      - поставь
+      - установи
+      - активируй
+      режим:
+      - свет
+    responses:
+    - Ночной режим включён, сэр.
+    - Готово, сэр.
+  - action: night_light
+    command:
+    - выключи
+    - ночной
+    - режим
+    equivalents:
+    - - выключи
+      - ночник
+    parameters:
+      way: 'off'
+    synonyms:
+      выключи:
+      - отключи
+      - убери
+      режим:
+      - свет
+    responses:
+    - Ночной режим выключен, сэр.
+    - Готово, сэр.
+  - action: do_not_disturb
+    command:
+    - включи
+    - не
+    - беспокоить
+    parameters:
+      way: 'on'
+    synonyms:
+      включи:
+      - активируй
+    responses:
+    - Уведомления не будут вас беспокоить, сэр.
+    - Режим «не беспокоить» включён, сэр.
+  - action: do_not_disturb
+    command:
+    - выключи
+    - не
+    - беспокоить
+    parameters:
+      way: 'off'
+    synonyms:
+      выключи:
+      - отключи
+    responses:
+    - Уведомления снова включены, сэр.
+    - Режим «не беспокоить» выключен, сэр.
+  - action: caffeine
+    command:
+    - не
+    - выключай
+    - экран
+    equivalents:
+    - - включи
+      - кофеин
+    synonyms:
+      выключай:
+      - гаси
+      - блокируй
+    parameters:
+      way: 'on'
+    responses:
+    - Экран не будет гаснуть, сэр.
+    - Кофеин включён, сэр.
+  - action: caffeine
+    command:
+    - выключи
+    - кофеин
+    equivalents:
+    - - можно
+      - выключать
+      - экран
+    parameters:
+      way: 'off'
+    responses:
+    - Экран снова может гаснуть, сэр.
+    - Кофеин выключен, сэр.
+  - action: clear_notifications
+    command:
+    - очисти
+    - уведомления
+    synonyms:
+      очисти:
+      - убери
+      - удали
+      уведомления:
+      - уведомлений
+    responses:
+    - Уведомления очищены, сэр.
+    - Готово, сэр.
+  - action: next_wallpaper
+    command:
+    - следующие
+    - обои
+    equivalents:
+    - - другие
+      - обои
+    - - новые
+      - обои
+    responses:
+    - Поменял обои, сэр.
+    - Готово, сэр.
   repeat:
   - action: launch_app
     command:
@@ -561,10 +586,10 @@ commands:
       - com.discordapp.Discord
       документы:
       - xdg-open
-      - ~/Документы
+      - ~/Documents
       загрузки:
       - xdg-open
-      - ~/Загрузки
+      - ~/Downloads
       редактор документов:
       - libreoffice
       - --writer
@@ -577,7 +602,7 @@ commands:
       - obsidian
       изображения:
       - xdg-open
-      - ~/Изображения
+      - ~/Pictures
       запись экрана:
       - obs
       настройки:
@@ -592,7 +617,7 @@ commands:
       - launcher
       логи:
       - xdg-open
-      - ~/.cache/stewart/logs
+      - ~/.local/state/stewart/logs
       игры:
       - steam
       телеграм:
@@ -601,7 +626,7 @@ commands:
       - kitty
       видео:
       - xdg-open
-      - ~/Видео
+      - ~/Videos
       блокнот:
       - obsidian
     parameter: command
@@ -641,7 +666,7 @@ commands:
       - Discord
       файлы:
       - killall
-      - nautilus
+      - ski
       обсидиан:
       - killall
       - obsidian

@@ -26,11 +26,16 @@ strings:
       warm: 'Сегодня всё немного таинственно из-за тумана. Температура {temperature}, ощущается как {feels_like}. Ветер мягкий, {wind}, — атмосфера загадочности сохраняется.'
       cool: 'Опускается туман, и всё выглядит жутковато. На улице {temperature}, ощущается как {feels_like}. Ветер шепчет — {wind}.'
       cold: 'Туманно и холодно: {temperature}, ощущается как {feels_like}. Ветер {wind} — идеальный день, чтобы устроиться с книгой.'
-    haze:
-      hot: 'Жарко и дымка: {temperature}, ощущается как {feels_like}. Ветер спокойный, {wind}, так что день немного ленивый!'
-      warm: 'Дымка придаёт всему мягкое сияние. На улице {temperature}, ощущается как {feels_like}. Ветер едва заметен — {wind}.'
-      cool: 'Сегодня дымка и прохладно: {temperature}, ощущается как {feels_like}, ветер лениво дует — {wind}.'
-    other: 'Сейчас на улице {temperature}, ощущается как {feels_like}. Ветер {wind} — не слишком сильный, но достаточный, чтобы чувствовалась свежесть.'
+  forecast:
+    tomorrow: 'Завтра {condition}. Днём {max}, ночью {min}, ветер {wind}.'
+    precipitation: 'Вероятность осадков — {percent}.'
+    condition:
+      clear: ясно
+      clouds: облачно
+      fog: туманно
+      rain: дождь
+      snow: снег
+      thunderstorm: гроза
   temperature:
     freezing:
     - 'Брр! На улице {temperature}. Холоднее, чем пальцы снеговика!'
@@ -76,4 +81,16 @@ commands:
   - action: say_weather
     command:
     - погода
+    tts: true
+  - action: forecast
+    command:
+    - погода
+    - завтра
+    equivalents:
+    - - прогноз
+      - погоды
+    synonyms:
+      погода:
+      - погоду
+      - прогноз
     tts: true

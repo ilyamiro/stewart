@@ -1,4 +1,6 @@
 """Applications, windows, workspaces and the desktop shell."""
+import json
+
 from api import app
 
 
@@ -40,11 +42,6 @@ def switch_workspace(command, context="", **_):
 
 
 @app.action
-def move_to_workspace(command, context="", **_):
-    app.desktop.move_to_workspace(_workspace(command, context))
-
-
-@app.action
 def serp_widget(command, **_):
     app.desktop.toggle_widget(command.parameters.get("widget", "launcher"))
 
@@ -62,3 +59,49 @@ def screenshot(command, **_):
 @app.action
 def lock_session(**_):
     app.desktop.lock_session()
+
+
+def _switch(command) -> str:
+    return "on" if command.parameters.get("way", "on") == "on" else "off"
+
+
+@app.action
+def night_light(command, context="", **_):
+    """
+    Switches Serpantinum's night light the way its own toggle does: through the shell's settings,
+    which it watches and applies. A number in the context sets the strength (0-100) and turns it on.
+    """
+    numbers = app.lang_utils.find_num(context)
+    strength = max(0, min(100, numbers[0])) if numbers else None
+    enabled = strength is not None or _switch(command) == "on"
+
+    display = json.loads(app.desktop.serp_output("config", "get", "display", "{}") or "{}")
+    monitors = display.setdefault("monitors", {})
+    for name in set(monitors) | set(app.desktop.serp_output("info", "monitors").split()):
+        monitors.setdefault(name, {})["enabled"] = enabled
+        if strength is not None:
+            monitors[name]["temperature"] = strength
+    if "enabled" in display:
+        display["enabled"] = enabled
+    app.desktop.run_serp("config", "set", "display", json.dumps(display))
+
+
+@app.action
+def do_not_disturb(command, **_):
+    app.desktop.run_serp("set", "notifications", "dnd", _switch(command))
+
+
+@app.action
+def caffeine(command, **_):
+    """Keeps the screen from dimming, locking and sleeping."""
+    app.desktop.run_serp("set", "idle", "caffeine", _switch(command))
+
+
+@app.action
+def clear_notifications(**_):
+    app.desktop.run_serp("trigger", "notifications", "clear")
+
+
+@app.action
+def next_wallpaper(**_):
+    app.desktop.run_serp("set", "wallpaper", "random")
