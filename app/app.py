@@ -298,15 +298,7 @@ class App:
             log.error("Action failed", exc_info=future.exception())
 
     def get_or_create_grammar_file(self) -> Path:
-        lang = self.lang
-        grammar_dirs = [
-            USER_DATA_DIR / "grammar",
-            Path(PROJECT_DIR) / "data/grammar",
-        ]
-        for gdir in grammar_dirs:
-            candidate = gdir / f"grammar-{lang}.txt"
-            if candidate.exists() and candidate.stat().st_size > 0:
-                return candidate
+        # Rebuilt on every start: a file kept from an older command set lacks the newer commands' words.
         return self.grammar_recognition_restricted_create()
 
     def grammar_recognition_restricted_create(self) -> Path:
