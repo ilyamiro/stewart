@@ -56,7 +56,8 @@ class Speech:
 
     def _cache_key(self, text: str, prosody, speaker) -> str:
         engine = getattr(self.tts, "engine", "supertonic")
-        return f"engine={engine}|{text.strip().lower()}|prosody={prosody}|speaker={speaker or ''}"
+        speaker = speaker or getattr(self.tts, "default_voice", "")
+        return f"engine={engine}|{text.strip().lower()}|prosody={prosody}|speaker={speaker}"
 
     def _cached_file(self, key: str) -> Optional[str]:
         cached_hash = self.runtime.read(f"tts:{key}")
