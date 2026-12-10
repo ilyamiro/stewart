@@ -115,7 +115,17 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 - System defaults: `config/config.yaml` (plugin settings live under `plugins.<plugin name>`)
 - User overrides: `~/.config/stewart/config.yaml` (or `$STEWART_CONFIG_DIR`), `~/.stewart/config.yaml`
 - Language files: `config/langs/<lang>.yaml` — `specifications` (triggers, STT), `answers`, and the
-  commands of the built-in actions (`protocol`, `repeat`, `stop`, `sleep`, `grammar_restrict`)
+  phrases of the built-in commands (`repeat`, `stop`, `sleep`, `grammar_restrict`; their data is in
+  `config/commands.yaml`, see section 6)
+- User command phrases: `~/.config/stewart/commands/<lang>.yaml` — per plugin (`core` for the built-in
+  commands), entries shaped like a locale file's `commands`, merged into them: lists are extended (more
+  phrases, synonyms, responses, links), other values replaced. An entry with its own `action` adds a command.
+  ```yaml
+  desktop:
+    open_app:
+      phrases: [launch]               # "launch terminal", "launch browser", ...
+      links: {browser: [web browser]}
+  ```
 
 ---
 
@@ -153,7 +163,8 @@ docs/                built documentation website
 plugins/weather/
   manifest.yaml        name: weather
   actions.py           any number of .py modules
-  locales/en.yaml      strings + commands (one file per language; optional)
+  commands.yaml        voice commands: what each one does (optional)
+  locales/en.yaml      strings + how each command is said (one file per language; optional)
 ```
 
 Actions are plain functions registered with `@app.action`; they receive keyword arguments
@@ -174,25 +185,34 @@ declines the unit for the active language ("twenty-one degrees" / "двадца�
 `accusative=True` gives the form after "через"/"на": "одну минуту"). Units are listed in
 `UNITS` of `utils/lang/<lang>.py`.
 
+A voice command has an id. `commands.yaml` says what each command does, once for all languages:
+
+```yaml
+weather:
+  action: say_weather
+  parameters: {}       # optional, passed as command.parameters
+  tts: true            # the action speaks itself; otherwise a `responses` entry is said
+open_site:             # one command per link: parameters[parameter] = the link's value
+  action: browser
+  parameter: url
+  links: {youtube: https://youtube.com}
+```
+
 A locale file holds the plugin's strings (`app.locales.translate("<plugin>", "<dotted.key>")`;
-a list value picks a random variant) and its voice commands:
+a list value picks a random variant) and how each command is said in that language. Every language
+lists every command id (and link id); a missing one is logged as a warning.
 
 ```yaml
 strings:
   report: "It's {temp} outside, sir."
 commands:
-  default:
-  - action: say_weather
-    command: [weather]
-    equivalents: [[how, is, the, weather]]
-    synonyms: {weather: [forecast]}
-    parameters: {}
-    tts: true          # the action speaks itself; otherwise a `responses` entry is said
-  repeat:              # one command per link: command + link words, parameters[parameter] = value
-  - action: browser
-    command: [open]
-    parameter: url
-    links: {youtube: https://youtube.com}
+  weather:
+    phrases: [weather, how is the weather]   # the command, then its equivalents
+    synonyms: {weather: [forecast]}          # single-word alternatives for a keyword
+    responses: []
+  open_site:
+    phrases: [open]                          # each phrase + each link phrase: "open youtube"
+    links: {youtube: [youtube, you tube]}
 ```
 
 User plugins in `~/.local/share/stewart/plugins/` are loaded the same way.

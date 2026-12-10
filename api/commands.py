@@ -1,5 +1,8 @@
+import logging
 import re
 from typing import List, Dict, Optional, Any, Set, Tuple
+
+log = logging.getLogger("API: commands")
 
 CONNECTORS = {
     "and", "then", "also", "after", "that", "please", "now", "so", "to",
@@ -198,34 +201,42 @@ class Manager:
         if changed:
             self._rebuild_index()
 
-    def add_from_config(self, commands: Optional[Dict[str, Any]]):
+    def add_from_config(self, shared: Optional[Dict[str, Any]], local: Optional[Dict[str, Any]], source: str = ""):
         """
-        Adds commands described in a config/locale `commands` section:
-        `default` is a list of commands; each `repeat` entry expands into one command per
-        `links` key, passing the link value as `parameters[<parameter>]`.
+        Adds the commands of a commands.yaml (`shared`: id -> action, parameters, tts, continues and, for a
+        command per link, `parameter` + `links` id -> value) said with the phrases of a language file
+        (`local`: id -> phrases, synonyms, responses, links id -> phrase(s)).
+        `phrases` lists the command and its equivalents; with `links` each phrase is followed by each link
+        phrase, and the link's value becomes parameters[<parameter>]. A `local` entry with its own `action`
+        needs no shared entry.
         """
-        if not commands:
-            return
+        shared, local = shared or {}, local or {}
+        for cid in shared.keys() - local.keys():
+            log.warning(f"{source}: command '{cid}' has no phrases in this language")
+
         built = []
-        for entry in commands.get("default") or []:
-            built.append(Command(
-                keywords=entry["command"],
-                action=entry["action"],
-                parameters=entry.get("parameters") or {},
-                responses=entry.get("responses") or [],
-                synonyms=entry.get("synonyms") or {},
-                equivalents=entry.get("equivalents") or [],
-                tts=entry.get("tts", False),
-                continues=entry.get("continues", False),
-            ))
-        for entry in commands.get("repeat") or []:
-            for link, value in (entry.get("links") or {}).items():
-                built.append(Command(
-                    keywords=[*entry.get("command", []), *link.split()],
-                    action=entry["action"],
-                    parameters={entry["parameter"]: value},
-                    synonyms=entry.get("synonyms") or {},
-                ))
+        for cid, said in local.items():
+            entry = {**shared.get(cid, {}), **said}
+            if "action" not in entry:
+                log.warning(f"{source}: command '{cid}' is not in commands.yaml")
+                continue
+            phrases = [p.split() for p in entry.get("phrases") or []]
+            params = dict(entry.get("parameters") or {})
+            options = dict(responses=entry.get("responses") or [], synonyms=entry.get("synonyms") or {},
+                           tts=entry.get("tts", False), continues=entry.get("continues", False))
+            if "parameter" not in entry:
+                built.append(Command(phrases[0], entry["action"], parameters=params, equivalents=phrases[1:],
+                                     **options))
+                continue
+            values = shared.get(cid, {}).get("links") or {}
+            for link, link_phrases in (said.get("links") or {}).items():
+                if link not in values:
+                    log.warning(f"{source}: link '{link}' of command '{cid}' is not in commands.yaml")
+                    continue
+                for link_phrase in [link_phrases] if isinstance(link_phrases, str) else link_phrases:
+                    for phrase in phrases:
+                        built.append(Command([*phrase, *link_phrase.split()], entry["action"],
+                                             parameters={**params, entry["parameter"]: values[link]}, **options))
         self.add(*built)
 
     def construct_recognizer_string(self):

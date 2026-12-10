@@ -9,9 +9,9 @@ strings:
     - It's exactly {hour_words} {minute_words}.
     - As of now, it's {hour_words} {minute_words}.
   tell_time_on_the_hour:
-    - It's exactly {hour_words} o'clock, sir.
-    - It's {hour_words} o'clock now.
-    - The time is {hour_words} o'clock.
+  - It's exactly {hour_words} o'clock, sir.
+  - It's {hour_words} o'clock now.
+  - The time is {hour_words} o'clock.
   tell_day:
     mapping:
       Monday: Monday
@@ -55,101 +55,34 @@ strings:
     not_started: The stopwatch was not started yet, sir.
     elapsed: '{duration} have passed, sir.'
 commands:
-  default:
-  - action: stopwatch
-    command:
-    - stop
-    - stopwatch
-    equivalents:
-    - - stop
-      - track
-      - time
-    parameters:
-      way: 'off'
+  stopwatch_off:
+    phrases: [stop stopwatch, stop track time]
     synonyms:
-      stopwatch:
-      - countdown
-    tts: true
-  - action: stopwatch
-    command:
-    - start
-    - stopwatch
-    equivalents:
-    - - track
-      - time
-    parameters:
-      way: 'on'
+      stopwatch: [countdown]
+  stopwatch_on:
+    phrases: [start stopwatch, track time]
+    synonyms:
+      stopwatch: [countdown]
     responses:
     - Started the stopwatch, sir
     - The countdown begun, sir
     - Tracking time, sir
     - The time is being tracked, sir
     - The stopwatch started, sir
+  timer:
+    phrases: [set timer, count]
     synonyms:
-      stopwatch:
-      - countdown
-  - action: timer
-    command:
-    - set
-    - timer
-    equivalents:
-    - - count
+      set: [start]
+      timer: [countdown]
+  tell_time:
+    phrases: [tell time, what time, current time, how much time]
     synonyms:
-      set:
-      - start
-      timer:
-      - countdown
-    tts: true
-  - action: tell_time
-    command:
-    - tell
-    - time
-    equivalents:
-    - - what
-      - time
-    - - current
-      - time
-    - - how
-      - much
-      - time
-    parameters: null
-    responses: null
+      tell: [say]
+  tell_day:
+    phrases: [tell day, what day, current day, day of week]
     synonyms:
-      tell:
-      - say
-    tts: true
-  - action: tell_day
-    command:
-    - tell
-    - day
-    equivalents:
-    - - what
-      - day
-    - - current
-      - day
-    - - day
-      - of
-      - week
-    parameters: null
-    responses: null
-    tts: true
+      tell: [say]
+  tell_month:
+    phrases: [tell month, what month, current month, which month]
     synonyms:
-      tell:
-      - say
-  - action: tell_month
-    command:
-    - tell
-    - month
-    equivalents:
-    - - what
-      - month
-    - - current
-      - month
-    - - which
-      - month
-    parameters: null
-    responses: null
-    synonyms:
-      tell:
-      - say
-    tts: true
+      tell: [say]

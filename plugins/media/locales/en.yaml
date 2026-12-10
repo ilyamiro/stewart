@@ -3,252 +3,86 @@ strings:
     playing: Playing a requested song
     not_found: Sorry, I couldn't find a suitable song under twenty megabytes, sir.
 commands:
-  default:
-  - action: media_control
-    command:
-    - pause
-    - video
-    parameters:
-      control: play-pause
-    equivalents:
-    - - pause
-      - music
-    - - pause
-      - playback
-    - - resume
-      - video
-    - - resume
-      - playback
+  chill_stream:
+    phrases: [play relaxing music, play chill music, add some atmosphere, add some vibe]
     synonyms:
-      pause:
-      - resume
-      - unpause
-      video:
-      - playback
-      - music
+      play: [start]
+      relaxing: [chill, calm]
+  play_pause:
+    phrases: [pause video, pause music, pause playback, resume video, resume playback]
+    synonyms:
+      pause: [resume, unpause]
+      video: [playback, music]
     responses:
     - Yes, sir
     - Paused it, sir
     - Stopped the video, sir
     - Paused the video, sir
     - The video was put on hold.
-  - action: media_control
-    command:
-    - next
-    - video
-    parameters:
-      control: next
-    equivalents:
-    - - next
-      - track
-    - - skip
-      - song
-    - - next
-      - song
+  next_track:
+    phrases: [next video, next track, skip song, next song]
     synonyms:
-      next:
-      - following
-      video:
-      - one
-      - track
-      - song
-    responses:
-    - Yes, sir
-    - Next video, sir
-    - Switched it, sir
-    - Next, sir
-  - action: media_control
-    command:
-    - previous
-    - video
-    parameters:
-      control: previous
-    equivalents:
-    - - previous
-      - track
-    - - last
-      - song
+      next: [following]
+      video: [one, track, song]
+    responses: ['Yes, sir', 'Next video, sir', 'Switched it, sir', 'Next, sir']
+  previous_track:
+    phrases: [previous video, previous track, last song]
     synonyms:
-      previous:
-      - last
-      video:
-      - one
-      - track
-      - song
-    responses:
-    - Yes, sir
-    - Previous video, sir
-    - Switched it, sir
-    - Turned on a previous video, sir
-  - action: kill_audio
-    command:
-    - turn
-    - 'off'
-    - music
-    equivalents:
-    - - stop
-      - music
-    - - stop
-      - the
-      - music
-    parameters: null
-    responses:
-    - Of course, sir
-    - Killed the music process, sir
-    synonyms: null
-  - action: pause_audio
-    command:
-    - pause
-    - the
-    - music
-    equivalents: null
-    parameters: null
-    responses: null
+      previous: [last]
+      video: [one, track, song]
+    responses: ['Yes, sir', 'Previous video, sir', 'Switched it, sir', 'Turned on a previous video, sir']
+  music_stop:
+    phrases: [turn off music, stop music, stop the music]
+    responses: ['Of course, sir', 'Killed the music process, sir']
+  music_pause:
+    phrases: [pause the music]
     synonyms:
-      music:
-      - audio
-  - action: resume_audio
-    command:
-    - resume
-    - music
-    equivalents:
-    - - start
-      - music
-      - again
-    parameters: null
-    responses: null
+      music: [audio]
+  music_resume:
+    phrases: [resume music, start music again]
     synonyms:
-      music:
-      - audio
-  - action: volume
-    command:
-    - turn
-    - volume
-    - up
-    equivalents:
-    - - turn
-      - up
-      - volume
-    - - increase
-      - volume
-    - - increased
-      - volume
-    - - make
-      - it
-      - louder
-    - - make
-      - louder
-    - - turn
-      - up
-    - - turn
-      - it
-      - up
-    parameters:
-      command: up
-    responses:
-    - Right away, sir
-    - Volume was increased, sir
-    synonyms: null
-  - action: volume
-    command:
-    - turn
-    - volume
-    - down
-    equivalents:
-    - - turn
-      - down
-      - volume
-    - - decrease
-      - volume
-    - - make
-      - it
-      - quieter
-    - - make
-      - it
-      - quiet
-    parameters:
-      command: down
-    responses:
-    - Right away, sir
-    - Volume was decreased, sir
-    - Turned it down, sir
-    synonyms: null
-  - action: volume
-    command:
-    - set
-    - volume
-    equivalents: null
-    parameters:
-      command: set
-    responses:
-    - Right away, sir
-    - Yes, sir
+      music: [audio]
+  volume_up:
+    phrases:
+    - turn volume up
+    - turn up volume
+    - increase volume
+    - increased volume
+    - make it louder
+    - make louder
+    - turn up
+    - turn it up
+    responses: ['Right away, sir', 'Volume was increased, sir']
+  volume_down:
+    phrases:
+    - turn volume down
+    - turn down volume
+    - decrease volume
+    - make it quieter
+    - make it quiet
+    responses: ['Right away, sir', 'Volume was decreased, sir', 'Turned it down, sir']
+  volume_set:
+    phrases: [set volume]
     synonyms:
-      set:
-      - make
-  - action: mute_volume
-    command:
-    - mute
-    - volume
-    equivalents: null
-    parameters:
-      command: mute
-    responses: null
+      set: [make]
+    responses: ['Right away, sir', 'Yes, sir']
+  mute:
+    phrases: [mute volume]
     synonyms:
-      mute:
-      - disable
-      - silence
-  - action: mute_volume
-    command:
-    - enable
-    - volume
-    equivalents: null
-    parameters:
-      command: unmute
-    responses: null
+      mute: [disable, silence]
+  unmute:
+    phrases: [enable volume]
     synonyms:
-      volume:
-      - sound
-  - action: boost_bass
-    command:
-    - boost
-    - bass
-    equivalents:
-    - - turn
-      - up
-      - the
-      - bass
-    - - add
-      - more
-      - bass
-    - - enhance
-      - the
-      - bass
-    parameters: null
-    responses: null
-    synonyms: null
-  - action: normalize_sound
-    command:
-    - normalize
-    - sound
-    equivalents:
-    - - decrease
-      - bass
-    - - default
-      - sound
-    parameters: null
-    responses: null
-    synonyms: null
-  - action: play_song
-    command:
-    - play
-    continues: true
-    equivalents: null
-    parameters: null
+      volume: [sound]
+  bass_boost:
+    phrases: [boost bass, turn up the bass, add more bass, enhance the bass]
+  sound_normal:
+    phrases: [normalize sound, decrease bass, default sound]
+  play_song:
+    phrases: [play]
     responses:
     - Searching for it, sir
     - One moment, sir
     - I am on it, sir
     - Wait a second, please
     - Downloading it, sir
-    synonyms: null

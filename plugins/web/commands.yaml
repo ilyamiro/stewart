@@ -1,0 +1,22 @@
+find_video:
+  action: find_video
+  continues: true
+find:
+  action: find
+  tts: true
+  continues: true
+find_link:
+  action: find_open
+  continues: true
+open_site:
+  action: browser
+  parameter: url
+  links:
+    facebook: https://www.facebook.com
+    google: https://www.google.com
+    instagram: https://www.instagram.com
+    mail: https://gmail.com
+    twitter: https://twitter.com
+    web_telegram: https://telegram.org
+    youtube: https://www.youtube.com
+    documentation: https://ilyamiro.github.io/stewart/docs/Overview

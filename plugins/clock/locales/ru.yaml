@@ -8,10 +8,7 @@ strings:
     - Прямо сейчас {hour_words} {minute_words}.
     - Ровно {hour_words} {minute_words}.
     - На данный момент {hour_words} {minute_words}.
-  tell_time_on_the_hour:
-    - Сейчас ровно {hours}, сэр.
-    - Ровно {hours}.
-    - На часах ровно {hours}.
+  tell_time_on_the_hour: ['Сейчас ровно {hours}, сэр.', 'Ровно {hours}.', 'На часах ровно {hours}.']
   tell_day:
     mapping:
       Monday: Понедельник
@@ -55,90 +52,30 @@ strings:
     not_started: Секундомер ещё не был запущен, сэр.
     elapsed: 'Секундомер: {duration}, сэр.'
 commands:
-  default:
-  - action: stopwatch
-    command:
-    - останови
-    - секундомер
-    equivalents:
-    - - останови
-      - учет
-      - времени
-    parameters:
-      way: 'off'
-    synonyms: null
-    tts: true
-  - action: stopwatch
-    command:
-    - запусти
-    - секундомер
-    equivalents:
-    - - отслеживай
-      - время
-    parameters:
-      way: 'on'
+  stopwatch_off:
+    phrases: [останови секундомер, останови учет времени]
+  stopwatch_on:
+    phrases: [запусти секундомер, отслеживай время]
     responses:
     - Запустил секундомер, сэр
     - Отсчет начался, сэр
     - Отслеживаю время, сэр
     - Секундомер запущен, сэр
     - Отсчет времени был запущен, сэр
-    synonyms: null
-  - action: timer
-    command:
-    - поставь
-    - таймер
-    equivalents:
-    - - засеки
-      - время
+  timer:
+    phrases: [поставь таймер, засеки время]
     synonyms:
-      поставь:
-      - запусти
-      таймер:
-      - отсчет
-    tts: true
-  - action: tell_time
-    command:
-    - скажи
-    - время
-    equivalents:
-    - - сколько
-      - времени
-    - - сколько
-      - время
-    - - текущее
-      - время
-    parameters: null
-    responses: null
-    tts: true
+      поставь: [запусти]
+      таймер: [отсчет]
+  tell_time:
+    phrases: [скажи время, сколько времени, сколько время, текущее время]
     synonyms:
-      скажи:
-      - подскажи
-  - action: tell_day
-    command:
-    - какой
-    - день
-    equivalents:
-    - - текущий
-      - день
-    - - день
-      - недели
-    parameters: null
-    responses: null
+      скажи: [подскажи]
+  tell_day:
+    phrases: [какой день, текущий день, день недели]
     synonyms:
-      скажи:
-      - подскажи
-    tts: true
-  - action: tell_month
-    tts: true
-    command:
-    - скажи
-    - месяц
-    equivalents:
-    - - какой
-      - месяц
-    parameters: null
-    responses: null
+      скажи: [подскажи]
+  tell_month:
+    phrases: [скажи месяц, какой месяц]
     synonyms:
-      скажи:
-      - подскажи
+      скажи: [подскажи]

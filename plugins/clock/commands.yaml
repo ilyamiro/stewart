@@ -1,0 +1,21 @@
+stopwatch_off:
+  action: stopwatch
+  parameters:
+    way: 'off'
+  tts: true
+stopwatch_on:
+  action: stopwatch
+  parameters:
+    way: 'on'
+timer:
+  action: timer
+  tts: true
+tell_time:
+  action: tell_time
+  tts: true
+tell_day:
+  action: tell_day
+  tts: true
+tell_month:
+  action: tell_month
+  tts: true

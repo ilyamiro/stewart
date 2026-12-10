@@ -1,0 +1,14 @@
+free_mode_on:
+  action: grammar_restrict
+  parameters:
+    way: 'on'
+free_mode_off:
+  action: grammar_restrict
+  parameters:
+    way: 'off'
+repeat:
+  action: repeat
+stop:
+  action: stop
+sleep:
+  action: sleep

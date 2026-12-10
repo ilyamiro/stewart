@@ -1,0 +1,50 @@
+chill_stream:
+  action: stream
+  parameters:
+    link: https://fluxfm.streamabc.net/flx-chillhop-mp3-128-8581707?sABC=6825027p%230%233n1o17opo5312o497o69212842qq72s8%23fgernzf.syhksz.qr&aw_0_1st.playerid=streams.fluxfm.de&amsparams=playerid:streams.fluxfm.de;skey:1747255932
+  tts: true
+play_pause:
+  action: media_control
+  parameters:
+    control: play-pause
+next_track:
+  action: media_control
+  parameters:
+    control: next
+previous_track:
+  action: media_control
+  parameters:
+    control: previous
+music_stop:
+  action: kill_audio
+music_pause:
+  action: pause_audio
+music_resume:
+  action: resume_audio
+volume_up:
+  action: volume
+  parameters:
+    command: up
+volume_down:
+  action: volume
+  parameters:
+    command: down
+volume_set:
+  action: volume
+  parameters:
+    command: set
+mute:
+  action: mute_volume
+  parameters:
+    command: mute
+unmute:
+  action: mute_volume
+  parameters:
+    command: unmute
+bass_boost:
+  action: boost_bass
+sound_normal:
+  action: normalize_sound
+play_song:
+  action: play_song
+  continues: true

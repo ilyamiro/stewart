@@ -2,51 +2,29 @@ strings:
   find: Вот что мне удалось найти по запросу {query}.
   video_not_found: Извините, сэр, я не смог найти подходящее видео, пожалуйста, попробуйте снова.
 commands:
-  default:
-  - action: find_video
-    command:
-    - найди
-    - видео
-    continues: true
-    equivalents: null
-    parameters: null
-    responses:
-    - Ищу это, сэр
-    synonyms: null
-  - action: find
-    command:
-    - найди
-    continues: true
+  find_video:
+    phrases: [найди видео]
+    responses: ['Ищу это, сэр']
+  find:
+    phrases: [найди]
     synonyms:
-      найди:
-      - поиск
-    tts: true
-  - action: find_open
-    command:
-    - найди
-    - сайт
-    continues: true
+      найди: [поиск]
+  find_link:
+    phrases: [найди сайт]
     synonyms:
-      найди:
-      - поиск
-      сайт:
-      - ссылку
-      - страницу
-  repeat:
-  - action: browser
-    command:
-    - открой
+      найди: [поиск]
+      сайт: [ссылку, страницу]
+  open_site:
+    phrases: [открой]
+    synonyms:
+      инстаграм: [инст]
+      ютуб: [ютюб]
     links:
-      фейсбук: https://www.facebook.com
-      гугл: https://www.google.com
-      инстаграм: https://www.instagram.com
-      почту: https://gmail.com
-      твиттер: https://twitter.com
-      ютуб: https://www.youtube.com
-      документацию: https://ilyamiro.github.io/stewart/docs/Overview
-    parameter: url
-    synonyms:
-      инстаграм:
-      - инст
-      ютуб:
-      - ютюб
+      facebook: фейсбук
+      google: гугл
+      instagram: инстаграм
+      mail: почту
+      twitter: твиттер
+      web_telegram: веб телеграм
+      youtube: ютуб
+      documentation: документацию

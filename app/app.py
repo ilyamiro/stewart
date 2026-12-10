@@ -9,7 +9,8 @@ from pathlib import Path
 
 from app.early import EarlyCommands
 from audio.input.corrector import fast_damerau_levenshtein
-from utils.constants import PROJECT_DIR, USER_DATA_DIR
+from utils.constants import DEFAULT_CONFIG_DIR, PROJECT_DIR, USER_DATA_DIR
+from utils.system import load_yaml
 
 log = logging.getLogger("app")
 
@@ -28,7 +29,7 @@ class App:
     def start(self):
         """Loads plugins and the command set; call once before run()."""
         self.api.load_plugins()
-        self.api.manager.add_from_config(self.config.get("commands"))
+        self.api.add_commands("core", load_yaml(str(DEFAULT_CONFIG_DIR / "commands.yaml")), self.config.get("commands"))
         for builtin in (self.protocol, self.stop, self.repeat, self.grammar_restrict, self.sleep):
             self.api.action(builtin)
         self.trigger_timed_needed = self.config["settings"]["trigger"]["trigger-mode"] != "disabled"

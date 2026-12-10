@@ -1,0 +1,162 @@
+lock_session:
+  action: lock_session
+open_files:
+  action: launch_app
+  parameters:
+    command: [ski, '~']
+empty_trash:
+  action: launch_app
+  parameters:
+    command: [gio, trash, --empty]
+bluetooth_on:
+  action: launch_app
+  parameters:
+    command: [bluetoothctl, power, 'on']
+bluetooth_off:
+  action: launch_app
+  parameters:
+    command: [bluetoothctl, power, 'off']
+speaker_connect:
+  action: launch_app
+  parameters:
+    command: [bluetoothctl, connect, '10:28:74:F5:7E:74']
+speaker_disconnect:
+  action: launch_app
+  parameters:
+    command: [bluetoothctl, disconnect, '10:28:74:F5:7E:74']
+bluetooth_fix:
+  action: launch_app
+  parameters:
+    command: [sudo, systemctl, restart, bluetooth]
+close_window:
+  action: close_window
+toggle_floating:
+  action: toggle_floating
+toggle_fullscreen:
+  action: toggle_fullscreen
+monitor_next:
+  action: move_window_to_monitor
+  parameters:
+    direction: next
+monitor_previous:
+  action: move_window_to_monitor
+  parameters:
+    direction: previous
+workspace_next:
+  action: switch_workspace
+  parameters:
+    workspace: '+1'
+workspace_previous:
+  action: switch_workspace
+  parameters:
+    workspace: '-1'
+widget_launcher:
+  action: serp_widget
+  parameters:
+    widget: launcher
+widget_clipboard:
+  action: serp_widget
+  parameters:
+    widget: clipboard
+widget_music:
+  action: serp_widget
+  parameters:
+    widget: music
+widget_calendar:
+  action: serp_widget
+  parameters:
+    widget: calendar
+widget_volume:
+  action: serp_widget
+  parameters:
+    widget: volume
+widget_network:
+  action: serp_widget
+  parameters:
+    widget: network
+widget_system:
+  action: serp_widget
+  parameters:
+    widget: system
+widget_wallpaper:
+  action: serp_widget
+  parameters:
+    widget: wallpaper
+widget_guide:
+  action: serp_widget
+  parameters:
+    widget: settings
+shell_reload:
+  action: serp_reload
+screenshot:
+  action: screenshot
+  parameters:
+    mode: area
+screenshot_full:
+  action: screenshot
+  parameters:
+    mode: full
+night_light_on:
+  action: night_light
+  parameters:
+    way: 'on'
+night_light_off:
+  action: night_light
+  parameters:
+    way: 'off'
+dnd_on:
+  action: do_not_disturb
+  parameters:
+    way: 'on'
+dnd_off:
+  action: do_not_disturb
+  parameters:
+    way: 'off'
+caffeine_on:
+  action: caffeine
+  parameters:
+    way: 'on'
+caffeine_off:
+  action: caffeine
+  parameters:
+    way: 'off'
+clear_notifications:
+  action: clear_notifications
+next_wallpaper:
+  action: next_wallpaper
+open_app:
+  action: launch_app
+  parameter: command
+  links:
+    browser: [firefox]
+    calendar: [serpantinum, msg, toggle, calendar]
+    chess: [xdg-open, 'https://lichess.org']
+    clipboard: [serpantinum, msg, toggle, clipboard]
+    code_editor: [kitty, -e, nvim]
+    discord: [flatpak, run, com.discordapp.Discord]
+    documents: [xdg-open, ~/Documents]
+    downloads: [xdg-open, ~/Downloads]
+    launcher: [serpantinum, msg, toggle, launcher]
+    libra_office: [libreoffice, --writer]
+    music: [serpantinum, msg, toggle, music]
+    notes: [obsidian]
+    pictures: [xdg-open, ~/Pictures]
+    screen_recorder: [obs]
+    settings: [serpantinum, msg, toggle, system]
+    steam: [steam]
+    telegram: [Telegram]
+    terminal: [kitty]
+    video: [xdg-open, ~/Videos]
+    logs: [xdg-open, ~/.local/state/stewart/logs]
+close_app:
+  action: launch_app
+  parameter: command
+  links:
+    browser: [killall, firefox]
+    discord: [killall, Discord]
+    files: [killall, ski]
+    notes: [killall, obsidian]
+    screen_recorder: [killall, obs]
+    steam: [killall, steam]
+    telegram: [killall, Telegram]
+    terminal: [killall, kitty]

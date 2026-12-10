@@ -1,0 +1,9 @@
+temperature:
+  action: temperature
+  tts: true
+weather:
+  action: say_weather
+  tts: true
+forecast:
+  action: forecast
+  tts: true

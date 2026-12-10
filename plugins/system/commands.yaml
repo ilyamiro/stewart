@@ -1,0 +1,60 @@
+battery:
+  action: battery
+  tts: true
+brightness_up:
+  action: brightness
+  parameters:
+    command: up
+brightness_down:
+  action: brightness
+  parameters:
+    command: down
+brightness_set:
+  action: brightness
+  parameters:
+    command: set
+backlight_on:
+  action: backlight
+  parameters:
+    way: 'on'
+backlight_off:
+  action: backlight
+  parameters:
+    way: 'off'
+power_off:
+  action: power_off
+  parameters:
+    way: 'off'
+  tts: true
+power_off_now:
+  action: power_off
+  parameters:
+    way: now
+  tts: true
+power_off_cancel:
+  action: power_off
+  parameters:
+    way: cancel
+  tts: true
+reboot:
+  action: power_reload
+  parameters:
+    way: 'off'
+reboot_now:
+  action: power_reload
+  parameters:
+    way: now
+  tts: true
+reboot_cancel:
+  action: power_reload
+  parameters:
+    way: cancel
+  tts: true
+battery_health:
+  action: battery_health
+  tts: true
+system_status:
+  action: system_status
+  tts: true
+suspend:
+  action: suspend

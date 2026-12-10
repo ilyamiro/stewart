@@ -2,9 +2,9 @@ import logging
 import random
 from typing import Callable
 
-from utils.constants import DEFAULT_PLUGINS_DIR, USER_PLUGINS_DIR
+from utils.constants import DEFAULT_PLUGINS_DIR, USER_CONFIG_DIR, USER_PLUGINS_DIR
 from utils.lang import lang_helpers
-from utils.system import load_lang
+from utils.system import load_lang, load_yaml
 
 from .commands import Command, Manager
 from .config import load_config
@@ -19,6 +19,19 @@ from .speech import Speech
 log = logging.getLogger("API: app")
 
 
+def _extend(base: dict, extra: dict) -> dict:
+    """`base` with `extra` merged in: dicts merge, lists are extended, other values are replaced."""
+    merged = dict(base)
+    for k, v in extra.items():
+        if isinstance(merged.get(k), dict) and isinstance(v, dict):
+            merged[k] = _extend(merged[k], v)
+        elif isinstance(merged.get(k), list) and isinstance(v, list):
+            merged[k] = merged[k] + [x for x in v if x not in merged[k]]
+        else:
+            merged[k] = v
+    return merged
+
+
 class AppAPI:
     """
     Shared services of the assistant. Plugins reach it as `from api import app`.
@@ -29,6 +42,7 @@ class AppAPI:
       app.lang, app.config, app.lang_utils (number/time helpers for the active language)
       app.locales          per-plugin strings (app.locales.translate(plugin, key, **kwargs))
       app.desktop, app.audio, app.runtime, app.manager, app.Command, app.events
+      app.add_commands     add commands from commands.yaml data + phrases of the active language
     """
 
     def __init__(self):
@@ -47,11 +61,21 @@ class AppAPI:
         self.speech = Speech(self.config, self.lang, self.runtime)
 
         self.actions: dict[str, Callable] = {}
+        user_commands = USER_CONFIG_DIR / "commands" / f"{self.lang}.yaml"
+        self.user_commands = (load_yaml(str(user_commands)) if user_commands.exists() else None) or {}
 
     def action(self, func: Callable) -> Callable:
         """Registers `func` as the action named after it. Actions are called as func(command=, context=, history=)."""
         self.actions[func.__name__] = func
         return func
+
+    def add_commands(self, source: str, shared: dict, local: dict):
+        """
+        Adds the commands of `source` (a plugin name, or `core`): commands.yaml data and the phrases of the
+        active language, extended by `source` in ~/.config/stewart/commands/<lang>.yaml.
+        """
+        local = _extend(local or {}, self.user_commands.get(source) or {})
+        self.manager.add_from_config(shared, local, source)
 
     def load_plugins(self):
         dirs = [DEFAULT_PLUGINS_DIR]

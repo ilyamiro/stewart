@@ -4,8 +4,9 @@ Plugin loading.
 A plugin is a directory containing:
   manifest.yaml          `name: <plugin name>`
   *.py                   modules that register actions with `@app.action`
+  commands.yaml          optional; the voice commands' language-independent data, by command id
   locales/<lang>.yaml    optional; `strings:` for app.locales.translate() and
-                         `commands:` (`default` / `repeat`, same format as config/langs)
+                         `commands:` (each command id's phrases, synonyms and responses)
 """
 import importlib.util
 import logging
@@ -40,7 +41,9 @@ def load_plugin(app, directory: Path):
     for module_path in sorted(directory.glob("*.py")):
         _import_module(name, module_path)
 
-    app.manager.add_from_config(locale.get("commands"))
+    commands_path = directory / "commands.yaml"
+    shared = load_yaml(str(commands_path)) if commands_path.exists() else None
+    app.add_commands(name, shared, locale.get("commands"))
     log.info(f"Loaded plugin '{name}' from {directory}")
 
 

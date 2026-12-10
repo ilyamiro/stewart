@@ -138,185 +138,91 @@ strings:
     - The power system is running at {voltage}.
     - Your battery voltage is currently {voltage}.
 commands:
-  default:
-  - action: battery
-    command:
-    - battery
+  battery:
+    phrases: [battery]
     synonyms:
-      battery:
-      - power
-    tts: true
-  - action: power_off
-    command:
-    - turn
-    - computer
-    - 'off'
-    equivalents:
-    - - shut
-      - computer
-      - down
-    - - shut
-      - down
-    - - shut
-      - down
-      - computer
-    - - turn
-      - 'off'
-      - computer
-    parameters:
-      way: 'off'
-    responses:
-    - Turning computer off, sir
-    - Yes, sir, right away
-    - Computer is going to be shutdown
-    synonyms: null
-  - action: power_off
-    command:
-    - turn
-    - computer
-    - 'off'
-    - now
-    equivalents:
-    - - shut
-      - computer
-      - down
-      - now
-    - - shut
-      - down
-      - now
-    - - shut
-      - down
-      - computer
-      - now
-    - - turn
-      - 'off'
-      - computer
-      - now
-    parameters:
-      way: now
-    responses:
-    - Turning computer off, sir
-    - Yes, sir, right away
-    - Computer is going to be shutdown
-    synonyms: null
-  - action: power_reload
-    command:
-    - reload
-    - computer
-    - now
-    equivalents:
-    - - reload
-      - pc
-      - now
-    - - reload
-      - the
-      - computer
-      - now
-    parameters:
-      way: now
+      battery: [power]
+  brightness_up:
+    phrases: [increase brightness, turn up brightness, make it brighter, brighter screen]
+    synonyms:
+      increase: [raise]
+    responses: ['Right away, sir', 'Brightness increased, sir']
+  brightness_down:
+    phrases: [decrease brightness, turn down brightness, make it dimmer, dim the screen]
+    synonyms:
+      decrease: [lower, reduce]
+    responses: ['Right away, sir', 'Brightness decreased, sir', 'Dimmed it, sir']
+  brightness_set:
+    phrases: [set brightness]
+    synonyms:
+      set: [make, put]
+    responses: ['Right away, sir', 'Yes, sir']
+  backlight_on:
+    phrases: [turn on backlight, enable backlight, turn on keyboard light]
+    synonyms:
+      backlight: [backlighting]
+    responses: ['Turned on the keyboard backlight, sir', 'Backlight is on, sir', 'Done, sir']
+  backlight_off:
+    phrases: [turn off backlight, disable backlight, turn off keyboard light]
+    synonyms:
+      backlight: [backlighting]
+    responses: ['Turned it off, sir', 'Backlight is off, sir', 'Done, sir']
+  power_off:
+    phrases:
+    - turn computer off
+    - shut computer down
+    - shut down
+    - shut down computer
+    - turn off computer
+    responses: ['Turning computer off, sir', 'Yes, sir, right away', Computer is going to be shutdown]
+  power_off_now:
+    phrases:
+    - turn computer off now
+    - shut computer down now
+    - shut down now
+    - shut down computer now
+    - turn off computer now
+    responses: ['Turning computer off, sir', 'Yes, sir, right away', Computer is going to be shutdown]
+  power_off_cancel:
+    phrases:
+    - stop computer shutdown
+    - cancel shutdown
+    - stop shutdown
+    - dont shutdown
+    - no shutdown
+    responses: ['Stopped the shutdown, sir', 'Yes, the shutdown was cancelled']
+  reboot:
+    phrases: [reload computer, reload pc, reload the computer]
+    synonyms:
+      computer: [laptop, system]
     responses:
     - Reloading, sir
     - Yes, sir, right away
     - Computer is going to be shutdown and booted up again
+  reboot_now:
+    phrases: [reload computer now, reload pc now, reload the computer now]
     synonyms:
-      computer:
-      - laptop
-      - system
-  - action: power_reload
-    command:
-    - reload
-    - computer
-    equivalents:
-    - - reload
-      - pc
-    - - reload
-      - the
-      - computer
-    parameters:
-      way: 'off'
+      computer: [laptop, system]
     responses:
     - Reloading, sir
     - Yes, sir, right away
     - Computer is going to be shutdown and booted up again
+  reboot_cancel:
+    phrases: [stop computer reload, stop the reload, stop reload]
     synonyms:
-      computer:
-      - laptop
-      - system
-  - action: power_reload
-    command:
-    - stop
-    - computer
-    - reload
-    equivalents:
-    - - stop
-      - the
-      - reload
-    - - stop
-      - reload
-    parameters:
-      way: 'on'
+      computer: [laptop, system]
     responses:
     - Stopped the reload, sir
     - Yes, the reload was stopped
     - Computer is not going to be shut down
+  battery_health:
+    phrases: [check battery]
     synonyms:
-      computer:
-      - laptop
-      - system
-  - action: power_off
-    command:
-    - stop
-    - computer
-    - shutdown
-    equivalents:
-    - - cancel
-      - shutdown
-    - - stop
-      - shutdown
-    - - dont
-      - shutdown
-    - - 'no'
-      - shutdown
-    parameters:
-      way: cancel
-    responses:
-    - Stopped the shutdown, sir
-    - Yes, the shutdown was cancelled
-    synonyms: null
-  - action: battery_health
-    command:
-    - check
-    - battery
+      check: [analyze, monitor, test]
+  system_status:
+    phrases: [system status, system load, how is the system]
+  suspend:
+    phrases: [suspend computer, put computer to sleep]
     synonyms:
-      check:
-      - analyze
-      - monitor
-      - test
-    tts: true
-  - action: system_status
-    command:
-    - system
-    - status
-    equivalents:
-    - - system
-      - load
-    - - how
-      - is
-      - the
-      - system
-    tts: true
-  - action: suspend
-    command:
-    - suspend
-    - computer
-    equivalents:
-    - - put
-      - computer
-      - to
-      - sleep
-    synonyms:
-      computer:
-      - system
-    responses:
-    - Suspending the computer, sir.
-    - Going to sleep, sir.
+      computer: [system]
+    responses: ['Suspending the computer, sir.', 'Going to sleep, sir.']

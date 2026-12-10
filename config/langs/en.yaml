@@ -2,10 +2,7 @@ specifications:
   audio:
     stt:
       restricted-add-line: ' one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety a hundred an the on around all by for over first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth thirtieth fortieth fiftieth sixtieth seventieth eightieth ninetieth hour minute'
-  triggers:
-  - stewart
-  - stewards
-  - stuart
+  triggers: [stewart, stewards, stuart]
   user:
     call: Sir
     name: Illia
@@ -128,8 +125,7 @@ answers:
   - How can I help, sir?
   - Ready when you are, sir.
   - Just as before, sir. What's next?
-  stt_inactive:
-  - Voice recognition is not active, sir.
+  stt_inactive: ['Voice recognition is not active, sir.']
   under_hour:
   - What can I help you with, sir?
   - Back to it, sir. What's next?
@@ -140,41 +136,20 @@ answers:
   - What would you like to accomplish, sir?
   - Here again, sir. How can I help?
 commands:
-  default:
-  - action: grammar_restrict
-    command:
-    - enable
-    - free
-    - mode
-    equivalents:
-    - - turn
-      - 'on'
-      - free
-      - mode
-    - - enable
-      - free
-      - speech
-    - - turn
-      - 'on'
-      - free
-      - speech
-    - - enable
-      - free
-      - speech
-      - mode
-    - - free
-      - speech
-    - - enable
-      - unrestricted
-      - mode
-    - - turn
-      - 'on'
-      - unrestricted
-      - mode
-    - - unrestricted
-      - mode
-    parameters:
-      way: 'on'
+  free_mode_on:
+    phrases:
+    - enable free mode
+    - turn on free mode
+    - enable free speech
+    - turn on free speech
+    - enable free speech mode
+    - free speech
+    - enable unrestricted mode
+    - turn on unrestricted mode
+    - unrestricted mode
+    synonyms:
+      enable: [activate]
+      mode: [speech]
     responses:
     - You are now free to speak, sir
     - Speak freely, sir
@@ -182,134 +157,33 @@ commands:
     - Word recognition is set to free mode, sir
     - Voice recognition systems were unrestrained
     - Restrains were turned off, sir
+  free_mode_off:
+    phrases:
+    - disable free speech mode
+    - turn off free mode
+    - turn off free speech
+    - disable free speech
+    - disable free mode
+    - enable restricted mode
+    - turn on restricted mode
+    - restricted mode
     synonyms:
-      enable:
-      - activate
-      mode:
-      - speech
-  - action: grammar_restrict
-    command:
-    - disable
-    - free
-    - speech
-    - mode
-    equivalents:
-    - - turn
-      - 'off'
-      - free
-      - mode
-    - - turn
-      - 'off'
-      - free
-      - speech
-    - - disable
-      - free
-      - speech
-    - - disable
-      - free
-      - mode
-    - - enable
-      - restricted
-      - mode
-    - - turn
-      - 'on'
-      - restricted
-      - mode
-    - - restricted
-      - mode
-    parameters:
-      way: 'off'
+      disable: [disabled, deactivate]
     responses:
     - Voice recognition is now restricted, sir
     - Accuracy is boosted, sir
     - Free speech is disabled, sir
     - I have enabled restricted command mode, sir
     - Restricted recognition enabled, sir
+  repeat:
+    phrases: [repeat action, do it again, repeat previous action, repeat an action]
+  stop:
+    phrases: [exit, stop running, kill yourself]
     synonyms:
-      disable:
-      - disabled
-      - deactivate
-  - action: repeat
-    command:
-    - repeat
-    - action
-    equivalents:
-    - - do
-      - it
-      - again
-    - - repeat
-      - previous
-      - action
-    - - repeat
-      - an
-      - action
-    parameters: {}
-    responses: []
-    synonyms: {}
-  - action: stop
-    command:
-    - exit
-    equivalents:
-    - - stop
-      - running
-    - - kill
-      - yourself
-    parameters: null
-    responses: null
-    synonyms:
-      exit:
-      - exits
-  - action: sleep
-    command:
-    - go
-    - sleep
-    equivalents:
-    - - monitoring
-      - mode
-    parameters: null
+      exit: [exits]
+  sleep:
+    phrases: [go sleep, monitoring mode]
     responses:
     - Switching to monitoring mode, sir
     - Going to sleep, sir
     - Inactive mode activated, sir
-  - action: protocol
-    command:
-    - study
-    - protocol
-    equivalents:
-    - - let's
-      - study
-    parameters:
-      protocol:
-      - action: launch_app
-        parameters:
-          command:
-          - xdg-open
-          - https://aarhustech.itslearning.com/eportfolio/427803/itinfo/
-      - action: launch_app
-        parameters:
-          command:
-          - xdg-open
-          - https://aarhustech.itslearning.com/main.aspx?TextURL=CourseCards
-      - action: launch_app
-        parameters:
-          command:
-          - xdg-open
-          - https://www.microsoft365.com/?auth=2
-      - action: launch_app
-        parameters:
-          command:
-          - xdg-open
-          - https://selvbetjening.aarhustech.dk/WebTimeTable/default.aspx
-      - action: launch_app
-        parameters:
-          command:
-          - xdg-open
-          - https://aarhustech.itslearning.com/eportfolio/427803/itinfo/
-    responses:
-    - Initiating study protocol, sir
-    - Preparing the work space, sir
-    - Playing relaxing music, sir
-    synonyms:
-      let's:
-      - lets
-  repeat: []

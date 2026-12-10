@@ -1,650 +1,161 @@
 commands:
-  default:
-  - action: lock_session
-    command:
-    - lock
-    - session
-    equivalents:
-    - - log
-      - out
-      - session
-    - - lock
-      - screen
-    - - lock
-      - computer
-    parameters: {}
+  lock_session:
+    phrases: [lock session, log out session, lock screen, lock computer]
+    synonyms:
+      session: [screen, laptop, computer, system, machine]
     responses:
     - The system was locked down, sir
     - The system is locked, sir
     - I locked the system, sir
     - Goodbye, sir
+  open_files:
+    phrases: [open files, open system files]
     synonyms:
-      session:
-      - screen
-      - laptop
-      - computer
-      - system
-      - machine
-  - action: launch_app
-    command:
-    - open
-    - files
-    equivalents:
-    - - open
-      - system
-      - files
-    parameters:
-      command:
-      - ski
-      - '~'
-    responses:
-    - Opened files, sir
-    - Opened the file system for you, sir
-    - Files are opened
+      open: [start]
+    responses: ['Opened files, sir', 'Opened the file system for you, sir', Files are opened]
+  empty_trash:
+    phrases: [empty trash, clear trash, empty the recycle bin]
     synonyms:
-      open:
-      - start
-  - action: launch_app
-    command:
-    - enable
-    - bluetooth
-    equivalents:
-    - - turn
-      - bluetooth
-      - 'on'
-    - - turn
-      - 'on'
-      - bluetooth
-    parameters:
-      command:
-      - bluetoothctl
-      - power
-      - 'on'
-    responses:
-    - Bluetooth was activated, sir
-    - Enabled, sir
-    synonyms: {}
-  - action: launch_app
-    command:
-    - disable
-    - bluetooth
-    equivalents:
-    - - turn
-      - 'off'
-      - bluetooth
-    - - turn
-      - bluetooth
-      - 'off'
-    parameters:
-      command:
-      - bluetoothctl
-      - power
-      - 'off'
-    responses:
-    - Bluetooth was diactivated, sir
-    - Disabled, sir
-    synonyms: {}
-  - action: launch_app
-    command:
-    - connect
-    - to
-    - speaker
-    equivalents:
-    - - connect
-      - to
-      - the
-      - speaker
-    - - connect
-      - speaker
-    parameters:
-      command:
-      - bluetoothctl
-      - connect
-      - 10:28:74:F5:7E:74
-    responses:
-    - Connected, sir
-    - Activated it, sir
-    synonyms: {}
-  - action: launch_app
-    command:
-    - disconnect
-    - from
-    - the
-    - speaker
-    equivalents:
-    - - disconnect
-      - the
-      - speaker
-    - - disconnect
-      - speaker
-    parameters:
-      command:
-      - bluetoothctl
-      - disconnect
-      - 10:28:74:F5:7E:74
-    responses:
-    - Disconnected, sir
-    - Disconnected from the device, sir
-    synonyms: {}
-  - action: launch_app
-    command:
-    - fix
-    - bluetooth
-    equivalents: []
-    parameters:
-      command:
-      - sudo
-      - systemctl
-      - restart
-      - bluetooth
-    responses:
-    - Trying different methods, sir
-    - One moment, please
+      trash: [bin]
+    responses: ['Emptied the trash, sir', 'The trash is empty, sir', 'Deleted, sir']
+  bluetooth_on:
+    phrases: [enable bluetooth, turn bluetooth on, turn on bluetooth]
+    responses: ['Bluetooth was activated, sir', 'Enabled, sir']
+  bluetooth_off:
+    phrases: [disable bluetooth, turn off bluetooth, turn bluetooth off]
+    responses: ['Bluetooth was diactivated, sir', 'Disabled, sir']
+  speaker_connect:
+    phrases: [connect to speaker, connect to the speaker, connect speaker]
+    responses: ['Connected, sir', 'Activated it, sir']
+  speaker_disconnect:
+    phrases: [disconnect from the speaker, disconnect the speaker, disconnect speaker]
+    responses: ['Disconnected, sir', 'Disconnected from the device, sir']
+  bluetooth_fix:
+    phrases: [fix bluetooth]
     synonyms:
-      fix:
-      - repair
-  - action: close_window
-    command:
-    - close
-    - window
-    equivalents:
-    - - kill
-      - window
-    - - close
-      - active
-      - window
-    - - close
-      - app
-    responses:
-    - Closed the window, sir
-    - Window closed, sir
-    - Done, sir
-  - action: toggle_floating
-    command:
-    - toggle
-    - floating
-    equivalents:
-    - - float
-      - window
-    - - unfloat
-      - window
-    responses:
-    - Toggled floating mode, sir
-    - Done, sir
-  - action: toggle_fullscreen
-    command:
-    - toggle
-    - fullscreen
-    equivalents:
-    - - full
-      - screen
-    - - fullscreen
-      - window
-    responses:
-    - Fullscreen toggled, sir
-    - Done, sir
-  - action: move_window_to_monitor
-    command:
-    - next
-    - monitor
-    equivalents:
-    - - next
-      - screen
-    - - other
-      - monitor
-    - - second
-      - monitor
-    responses:
-    - Moved window to next monitor, sir
-    - Moved, sir
-    - Done, sir
-  - action: switch_workspace
-    command:
-    - next
-    - workspace
-    equivalents:
-    - - next
-      - desktop
-    parameters:
-      workspace: '+1'
-    responses:
-    - Switched workspace, sir
-    - Done, sir
-  - action: switch_workspace
-    command:
-    - previous
-    - workspace
-    equivalents:
-    - - previous
-      - desktop
-    - - last
-      - workspace
-    parameters:
-      workspace: '-1'
-    responses:
-    - Switched to previous workspace, sir
-    - Done, sir
-  - action: serp_widget
-    command:
-    - open
-    - launcher
-    equivalents:
-    - - toggle
-      - launcher
-    - - app
-      - launcher
-    - - show
-      - apps
-    parameters:
-      widget: launcher
-    responses:
-    - Opening launcher, sir
-    - Done, sir
-  - action: serp_widget
-    command:
-    - open
-    - clipboard
-    equivalents:
-    - - show
-      - clipboard
-    - - toggle
-      - clipboard
-    - - clipboard
-      - history
-    parameters:
-      widget: clipboard
-    responses:
-    - Opening clipboard history, sir
-    - Done, sir
-  - action: serp_widget
-    command:
-    - open
-    - music
-    - widget
-    equivalents:
-    - - music
-      - panel
-    - - toggle
-      - music
-      - widget
-    parameters:
-      widget: music
-    responses:
-    - Music widget toggled, sir
-    - Done, sir
-  - action: serp_widget
-    command:
-    - open
-    - calendar
-    - widget
-    equivalents:
-    - - calendar
-      - panel
-    - - toggle
-      - calendar
-      - widget
-    parameters:
-      widget: calendar
-    responses:
-    - Calendar widget toggled, sir
-    - Done, sir
-  - action: serp_widget
-    command:
-    - open
-    - volume
-    - mixer
-    equivalents:
-    - - volume
-      - panel
-    - - toggle
-      - volume
-      - widget
-    parameters:
-      widget: volume
-    responses:
-    - Volume panel toggled, sir
-    - Done, sir
-  - action: serp_widget
-    command:
-    - open
-    - network
-    - widget
-    equivalents:
-    - - network
-      - panel
-    - - wifi
-      - panel
-    parameters:
-      widget: network
-    responses:
-    - Network panel opened, sir
-    - Done, sir
-  - action: serp_widget
-    command:
-    - open
-    - system
-    - stats
-    equivalents:
-    - - system
-      - widget
-    - - system
-      - monitor
-    parameters:
-      widget: system
-    responses:
-    - System status opened, sir
-    - Done, sir
-  - action: serp_widget
-    command:
-    - change
-    - wallpaper
-    equivalents:
-    - - wallpaper
-      - selector
-    - - toggle
-      - wallpaper
-    parameters:
-      widget: wallpaper
-    responses:
-    - Wallpaper selector opened, sir
-    - Done, sir
-  - action: serp_widget
-    command:
-    - open
-    - guide
-    equivalents:
-    - - keybind
-      - guide
-    - - shortcuts
-      - guide
-    parameters:
-      widget: settings
-    responses:
-    - Opening shortcuts guide, sir
-    - Done, sir
-  - action: serp_reload
-    command:
-    - reload
-    - shell
-    equivalents:
-    - - reload
-      - desktop
-    - - restart
-      - shell
-    responses:
-    - Reloading desktop shell, sir
-    - Done, sir
-  - action: screenshot
-    command:
-    - take
-    - screenshot
-    equivalents:
-    - - capture
-      - screen
-    - - make
-      - screenshot
-    parameters:
-      mode: area
-    responses:
-    - Taking screenshot, sir
-    - Screenshot captured, sir
-  - action: screenshot
-    command:
-    - full
-    - screenshot
-    equivalents:
-    - - fullscreen
-      - screenshot
-    - - screenshot
-      - whole
-      - screen
-    parameters:
-      mode: full
-    responses:
-    - Captured full screen, sir
-    - Full screenshot taken, sir
-  - action: night_light
-    command:
-    - turn
-    - 'on'
-    - night
-    - light
-    equivalents:
-    - - enable
-      - night
-      - light
-    - - set
-      - night
-      - light
-    - - make
-      - screen
-      - warmer
-    parameters:
-      way: 'on'
-    responses:
-    - Night light is on, sir.
-    - Done, sir.
-  - action: night_light
-    command:
-    - turn
-    - 'off'
-    - night
-    - light
-    equivalents:
-    - - disable
-      - night
-      - light
-    parameters:
-      way: 'off'
-    responses:
-    - Night light is off, sir.
-    - Done, sir.
-  - action: do_not_disturb
-    command:
-    - turn
-    - 'on'
-    - do
-    - not
-    - disturb
-    equivalents:
-    - - enable
-      - do
-      - not
-      - disturb
-    parameters:
-      way: 'on'
-    responses:
-    - I'll keep notifications quiet, sir.
-    - Do not disturb is on, sir.
-  - action: do_not_disturb
-    command:
-    - turn
-    - 'off'
-    - do
-    - not
-    - disturb
-    equivalents:
-    - - disable
-      - do
-      - not
-      - disturb
-    parameters:
-      way: 'off'
-    responses:
-    - Notifications are back on, sir.
-    - Do not disturb is off, sir.
-  - action: caffeine
-    command:
-    - keep
-    - screen
-    - awake
-    equivalents:
-    - - turn
-      - 'on'
-      - caffeine
-    - - enable
-      - caffeine
-    parameters:
-      way: 'on'
-    responses:
-    - The screen will stay awake, sir.
-    - Caffeine is on, sir.
-  - action: caffeine
-    command:
-    - turn
-    - 'off'
-    - caffeine
-    equivalents:
-    - - disable
-      - caffeine
-    - - let
-      - screen
-      - sleep
-    parameters:
-      way: 'off'
-    responses:
-    - The screen can sleep again, sir.
-    - Caffeine is off, sir.
-  - action: clear_notifications
-    command:
-    - clear
-    - notifications
+      fix: [repair]
+    responses: ['Trying different methods, sir', 'One moment, please']
+  close_window:
+    phrases: [close window, kill window, close active window, close app]
+    responses: ['Closed the window, sir', 'Window closed, sir', 'Done, sir']
+  toggle_floating:
+    phrases: [toggle floating, float window, unfloat window]
+    responses: ['Toggled floating mode, sir', 'Done, sir']
+  toggle_fullscreen:
+    phrases: [toggle fullscreen, full screen, fullscreen window]
+    responses: ['Fullscreen toggled, sir', 'Done, sir']
+  monitor_next:
+    phrases: [next monitor, next screen, other monitor, second monitor]
+    responses: ['Moved window to next monitor, sir', 'Moved, sir', 'Done, sir']
+  monitor_previous:
+    phrases: [previous monitor, previous screen, first monitor]
+    responses: ['Moved window to previous monitor, sir', 'Moved, sir', 'Done, sir']
+  workspace_next:
+    phrases: [next workspace, next desktop]
+    responses: ['Switched workspace, sir', 'Done, sir']
+  workspace_previous:
+    phrases: [previous workspace, previous desktop, last workspace]
+    responses: ['Switched to previous workspace, sir', 'Done, sir']
+  widget_launcher:
+    phrases: [open launcher, toggle launcher, app launcher, show apps]
+    responses: ['Opening launcher, sir', 'Done, sir']
+  widget_clipboard:
+    phrases: [open clipboard, show clipboard, toggle clipboard, clipboard history]
+    responses: ['Opening clipboard history, sir', 'Done, sir']
+  widget_music:
+    phrases: [open music widget, music panel, toggle music widget]
+    responses: ['Music widget toggled, sir', 'Done, sir']
+  widget_calendar:
+    phrases: [open calendar widget, calendar panel, toggle calendar widget]
+    responses: ['Calendar widget toggled, sir', 'Done, sir']
+  widget_volume:
+    phrases: [open volume mixer, volume panel, toggle volume widget]
+    responses: ['Volume panel toggled, sir', 'Done, sir']
+  widget_network:
+    phrases: [open network widget, network panel, wifi panel]
+    responses: ['Network panel opened, sir', 'Done, sir']
+  widget_system:
+    phrases: [open system stats, system widget, system monitor]
+    responses: ['System status opened, sir', 'Done, sir']
+  widget_wallpaper:
+    phrases: [change wallpaper, wallpaper selector, toggle wallpaper]
+    responses: ['Wallpaper selector opened, sir', 'Done, sir']
+  widget_guide:
+    phrases: [open guide, keybind guide, shortcuts guide]
+    responses: ['Opening shortcuts guide, sir', 'Done, sir']
+  shell_reload:
+    phrases: [reload shell, reload desktop, restart shell]
+    responses: ['Reloading desktop shell, sir', 'Done, sir']
+  screenshot:
+    phrases: [take screenshot, capture screen, make screenshot]
+    responses: ['Taking screenshot, sir', 'Screenshot captured, sir']
+  screenshot_full:
+    phrases: [full screenshot, fullscreen screenshot, screenshot whole screen]
+    responses: ['Captured full screen, sir', 'Full screenshot taken, sir']
+  night_light_on:
+    phrases: [turn on night light, enable night light, set night light, make screen warmer]
+    responses: ['Night light is on, sir.', 'Done, sir.']
+  night_light_off:
+    phrases: [turn off night light, disable night light]
+    responses: ['Night light is off, sir.', 'Done, sir.']
+  dnd_on:
+    phrases: [turn on do not disturb, enable do not disturb]
+    responses: ['I''ll keep notifications quiet, sir.', 'Do not disturb is on, sir.']
+  dnd_off:
+    phrases: [turn off do not disturb, disable do not disturb]
+    responses: ['Notifications are back on, sir.', 'Do not disturb is off, sir.']
+  caffeine_on:
+    phrases: [keep screen awake, turn on caffeine, enable caffeine]
+    responses: ['The screen will stay awake, sir.', 'Caffeine is on, sir.']
+  caffeine_off:
+    phrases: [turn off caffeine, disable caffeine, let screen sleep]
+    responses: ['The screen can sleep again, sir.', 'Caffeine is off, sir.']
+  clear_notifications:
+    phrases: [clear notifications]
     synonyms:
-      clear:
-      - dismiss
-    responses:
-    - Notifications cleared, sir.
-    - Done, sir.
-  - action: next_wallpaper
-    command:
-    - next
-    - wallpaper
-    equivalents:
-    - - new
-      - wallpaper
-    responses:
-    - Here's a new wallpaper, sir.
-    - Done, sir.
-  repeat:
-  - action: launch_app
-    command:
-    - open
+      clear: [dismiss]
+    responses: ['Notifications cleared, sir.', 'Done, sir.']
+  next_wallpaper:
+    phrases: [next wallpaper, new wallpaper]
+    responses: ['Here''s a new wallpaper, sir.', 'Done, sir.']
+  open_app:
+    phrases: [open]
+    synonyms:
+      download: [downloads]
+      pictures: [image, images, picture]
+      terminal: [console]
+      video: [videos]
     links:
-      browser:
-      - firefox
-      calendar:
-      - serpantinum
-      - msg
-      - toggle
-      - calendar
-      chess:
-      - xdg-open
-      - https://lichess.org
-      clipboard:
-      - serpantinum
-      - msg
-      - toggle
-      - clipboard
-      code editor:
-      - kitty
-      - -e
-      - nvim
-      discord:
-      - flatpak
-      - run
-      - com.discordapp.Discord
-      documents:
-      - xdg-open
-      - ~/Documents
-      downloads:
-      - xdg-open
-      - ~/Downloads
-      launcher:
-      - serpantinum
-      - msg
-      - toggle
-      - launcher
-      libra office:
-      - libreoffice
-      - --writer
-      music:
-      - serpantinum
-      - msg
-      - toggle
-      - music
-      notes:
-      - obsidian
-      obsidian:
-      - obsidian
-      pictures:
-      - xdg-open
-      - ~/Pictures
-      screen recorder:
-      - obs
-      settings:
-      - serpantinum
-      - msg
-      - toggle
-      - system
-      software center:
-      - serpantinum
-      - msg
-      - toggle
-      - launcher
-      steam:
-      - steam
-      telegram:
-      - Telegram
-      terminal:
-      - kitty
-      video:
-      - xdg-open
-      - ~/Videos
-    parameter: command
+      browser: browser
+      calendar: calendar
+      chess: chess
+      clipboard: clipboard
+      code_editor: code editor
+      discord: discord
+      documents: documents
+      downloads: downloads
+      launcher: [launcher, software center]
+      libra_office: libra office
+      music: music
+      notes: [notes, obsidian]
+      pictures: pictures
+      screen_recorder: screen recorder
+      settings: settings
+      steam: steam
+      telegram: telegram
+      terminal: terminal
+      video: video
+      logs: logs
+  close_app:
+    phrases: [close]
     synonyms:
-      download:
-      - downloads
-      pictures:
-      - image
-      - images
-      - picture
-      terminal:
-      - console
-      video:
-      - videos
-  - action: launch_app
-    command:
-    - close
+      close: [quit, exit]
     links:
-      browser:
-      - killall
-      - firefox
-      discord:
-      - killall
-      - Discord
-      files:
-      - killall
-      - ski
-      notes:
-      - killall
-      - obsidian
-      obsidian:
-      - killall
-      - obsidian
-      screen recorder:
-      - killall
-      - obs
-      steam:
-      - killall
-      - steam
-      telegram:
-      - killall
-      - Telegram
-      terminal:
-      - killall
-      - kitty
-    parameter: command
-    synonyms:
-      close:
-      - quit
-      - exit
+      browser: browser
+      discord: discord
+      files: files
+      notes: [notes, obsidian]
+      screen_recorder: screen recorder
+      steam: steam
+      telegram: telegram
+      terminal: terminal
