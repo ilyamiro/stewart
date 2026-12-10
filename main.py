@@ -76,14 +76,7 @@ def check_text_mode_early() -> bool:
 
 IS_TEXT_MODE = check_text_mode_early()
 
-if not IS_TEXT_MODE:
-    try:
-        import torch as _torch
-        _torch.mm(_torch.ones(8, 8), _torch.ones(8, 8))
-    except Exception:
-        pass
-
-from app import App  # noqa: E402  (imported after the early CLI handling and torch warm-up)
+from app import App  # noqa: E402  (imported after the early CLI handling)
 from api import app as iapp  # noqa: E402
 
 STARTUP_AUDIO_DONE = threading.Event()
@@ -142,8 +135,6 @@ def main():
             config["settings"]["text-mode"] = True
 
         if config["settings"]["text-mode"]:
-            from audio.tts.synthesis import TORCH_READY
-            TORCH_READY.set()
             app.start()
             audio_thread = threading.Thread(
                 target=trigger_startup_feedback,
@@ -183,8 +174,6 @@ def main():
 
             if "error" in stt_result or "stt" not in stt_result:
                 log.warning(f"STT initialization failed, falling back to text mode: {stt_result.get('error')}")
-                from audio.tts.synthesis import TORCH_READY
-                TORCH_READY.set()
                 config["settings"]["text-mode"] = True
                 app.run()
                 return

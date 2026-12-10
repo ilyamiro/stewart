@@ -26,6 +26,40 @@ let
     doCheck = false;
   };
 
+  supertonic = pypkgs.buildPythonPackage rec {
+    pname = "supertonic";
+    version = "1.3.1";
+    format = "wheel";
+    src = pkgs.fetchurl {
+      url = "https://files.pythonhosted.org/packages/8f/9f/d3c0367115b378d09a3866502609841c283fbd48c5b8f58902a03f81b752/supertonic-1.3.1-py3-none-any.whl";
+      sha256 = "0079c9d4166008b8a6eeae95f20c092148786b7232192dd3dd9f358960c6c077";
+    };
+    propagatedBuildInputs = with pypkgs; [
+      onnxruntime
+      numpy
+      soundfile
+      huggingface-hub
+    ];
+    doCheck = false;
+  };
+
+  voicesynth = pypkgs.buildPythonPackage rec {
+    pname = "voicesynth";
+    version = "0.7.0";
+    format = "wheel";
+    src = pkgs.fetchurl {
+      url = "https://files.pythonhosted.org/packages/f0/78/cb89926f93d5501d3299815387acf9422ee76a32895ad2a73937dfced369/voicesynth-0.7.0-py3-none-any.whl";
+      sha256 = "bb539f4d88fb6e71befc79259aac99313536c7a99db92b3f11772fe4bc056044";
+    };
+    propagatedBuildInputs = with pypkgs; [
+      numpy
+      scipy
+      onnxruntime
+      num2words
+    ];
+    doCheck = false;
+  };
+
   runtimeDeps = with pkgs; [
     mpv
     brightnessctl
@@ -80,9 +114,9 @@ pypkgs.buildPythonApplication rec {
     ytmusicapi
     pyaudio
     soundfile
-    kokoro
-    spacy-models.en_core_web_sm  # misaki's English G2P loads it; without it, it tries to pip-download at runtime
-    torch
+    supertonic
+    voicesynth
+    onnxruntime
     scipy
     vosk
     faster-whisper

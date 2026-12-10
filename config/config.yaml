@@ -11,18 +11,16 @@ audio:
   tts:
     enable: true
     enable-caching: true
-    engine: kokoro
+    engine: supertonic
     speed: 1.0
     en:
-      f: af_heart
-      m: am_adam
+      f: F1
+      m: M1
       sex: m
-      lang_code: a
     ru:
       f: baya
       m: aidar
       sex: m
-      sample_rate: 24000
 lang:
   name: english
   prefix: en

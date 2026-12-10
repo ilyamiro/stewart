@@ -19,8 +19,6 @@ try:
 except (ImportError, Exception):
     pyaudio = None
 
-torch = None
-
 try:
     from vosk import KaldiRecognizer, Model, SpkModel, SetLogLevel
     if SetLogLevel:
@@ -34,7 +32,6 @@ openai_whisper = None
 from utils.constants import PROJECT_DIR, USER_DATA_DIR
 from audio.input.corrector import WhisperVoiceCorrector
 from audio.input.voice_isolator import isolate_voice
-from utils import torch_threads
 from audio.tts import playback
 
 # Logging setup
@@ -145,9 +142,7 @@ class STT:
             raise RuntimeError("PortAudio could not be initialized")
         self.stream = self._initialize_audio_stream()
 
-        # -------- VAD Model Background Loading --------
-        # NOTE: must load on the main thread. Loading the TorchScript model in a background thread
-        # while other threads import torch/transformers (Kokoro) crashed with SIGFPE on first inference.
+        # -------- VAD Model Loading --------
         self._vad_model = None
         self._vad_thread = None
         self._load_vad_model()
@@ -249,8 +244,8 @@ class STT:
         device = stt_cfg.get("device", "auto")
         if device == "auto":
             try:
-                import torch
-                device = "cuda" if (torch.cuda.is_available() and torch.cuda.device_count() > 0) else "cpu"
+                import ctranslate2
+                device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
             except Exception:
                 device = "cpu"
 
@@ -337,35 +332,18 @@ class STT:
         """
         if self._vad_model is not None:
             return self._vad_model
-        global torch
-        if torch is None:
-            import torch
-        torch_threads.default_count()  # read torch's default before VAD lowers it
-        torch_threads.use(1)
-        vad_path = f"{MODEL_BASE_PATH}/silero_vad.jit"
+        from audio.input.vad import SileroVAD
+        vad_path = f"{MODEL_BASE_PATH}/silero_vad.onnx"
         if not os.path.exists(vad_path):
-            alt = Path(PROJECT_DIR) / "audio/input/models/silero_vad.jit"
+            alt = Path(PROJECT_DIR) / "audio/input/models/silero_vad.onnx"
             if alt.exists():
                 vad_path = str(alt)
             else:
-                cwd_path = Path.cwd() / "audio/input/models/silero_vad.jit"
+                cwd_path = Path.cwd() / "audio/input/models/silero_vad.onnx"
                 if cwd_path.exists():
                     vad_path = str(cwd_path)
-        self._vad_model = torch.jit.load(str(vad_path), map_location="cpu")
-        # Warm-up forward pass: initializes BLAS/JIT state once, on this thread, so concurrent
-        # torch users (Kokoro init thread) don't race with the first real inference.
-        try:
-            with torch.no_grad():
-                self._vad_model(torch.zeros(512), 16000)
-            self._vad_model.reset_states()
-        except Exception:
-            pass
+        self._vad_model = SileroVAD(str(vad_path))
         log.debug("VAD model loaded")
-        try:
-            from audio.tts.synthesis import TORCH_READY
-            TORCH_READY.set()
-        except Exception:
-            pass
         return self._vad_model
 
     @property
@@ -432,7 +410,6 @@ class STT:
 
         # Voice isolation: bandpass filter (80Hz-7.5kHz), Silero VAD speech masking,
         # non-speech gap attenuation, and peak/RMS AGC normalization
-        torch_threads.use(1)
         audio_float32 = isolate_voice(audio_float32, vad_model=self.vad_model, sr=16000)
 
         model_entry = self.whisper_model
@@ -654,7 +631,6 @@ class STT:
         """
         if not data or len(data) < 512:
             return False
-        torch_threads.use(1)
         audio_int16 = np.frombuffer(data, np.int16)
         audio_float32 = int2float(audio_int16)
         if len(audio_float32) < 512:
@@ -667,8 +643,7 @@ class STT:
         threshold = getattr(self, "vad_threshold", 0.5)
         for i in range(0, len(audio_float32) - window_size + 1, window_size):
             chunk = audio_float32[i : i + window_size]
-            with torch.no_grad():
-                confidence = self.vad_model(torch.from_numpy(chunk), 16000).item()
+            confidence = self.vad_model(chunk, 16000)
             if confidence > threshold:
                 return True
         return False

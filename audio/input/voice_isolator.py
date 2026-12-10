@@ -10,11 +10,6 @@ import logging
 
 import numpy as np
 
-try:
-    import torch
-except ImportError:
-    torch = None
-
 log = logging.getLogger("stt:voice_isolator")
 
 
@@ -72,8 +67,8 @@ def isolate_voice(
     # Step 1: Remove DC bias and filter non-vocal frequencies
     filtered = apply_bandpass_filter(audio, sr=sr)
 
-    # If VAD model is unavailable or torch is missing, apply energy-based trimming and AGC
-    if vad_model is None or torch is None:
+    # If VAD model is unavailable, apply energy-based trimming and AGC
+    if vad_model is None:
         peak = np.max(np.abs(filtered))
         if peak > 0.005:
             filtered = (filtered / peak) * 0.92
@@ -90,11 +85,9 @@ def isolate_voice(
     # state, and leave a clean state behind, so neither run skews the other.
     try:
         vad_model.reset_states()
-        with torch.no_grad():
-            for i in range(num_frames):
-                frame = filtered[i * window_size : (i + 1) * window_size]
-                tensor_frame = torch.from_numpy(frame)
-                confidences[i] = vad_model(tensor_frame, sr).item()
+        for i in range(num_frames):
+            frame = filtered[i * window_size : (i + 1) * window_size]
+            confidences[i] = vad_model(frame, sr)
     except Exception as e:
         log.warning(f"Error during VAD frame isolation: {e}")
         peak = np.max(np.abs(filtered))

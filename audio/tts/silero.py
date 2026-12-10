@@ -1,17 +1,16 @@
 import logging
-import os
 import threading
-from pathlib import Path
 from typing import Optional
 
 from audio.tts.russian import clean_for_russian_tts
-from audio.tts.synthesis import TORCH_READY, join_sentences, render, split_sentences
-from utils import torch_threads
-from utils.constants import PROJECT_DIR, USER_CACHE_DIR
+from audio.tts.synthesis import join_sentences, render, split_sentences
 
 log = logging.getLogger("tts.silero")
 
-SILERO_V5_RU_URL = "https://models.silero.ai/models/tts/ru/v5_ru.pt"
+# Downloaded by voicesynth on first use into ~/.cache/voicesynth/onnx/.
+SILERO_MODEL = "v5_6_ru"
+# The ONNX backend synthesizes at 48 kHz only.
+SAMPLE_RATE = 48000
 AVAILABLE_SPEAKERS = ["aidar", "baya", "kseniya", "xenia", "eugene"]
 DEFAULT_SPEAKERS = {
     "m": "aidar",
@@ -25,7 +24,7 @@ SENTENCE_GAP = 0.45
 class SileroTTS:
     """
     Silero Russian Text-to-Speech engine integration for Stewart.
-    High-performance neural speech synthesis on CPU using PyTorch / Torch Package (with ONNX support if present).
+    Neural speech synthesis on CPU through voicesynth's ONNX Runtime backend (no PyTorch).
     """
 
     def __init__(self, config: dict, lang: str = "ru"):
@@ -48,10 +47,9 @@ class SileroTTS:
         else:
             self.default_voice = DEFAULT_SPEAKERS.get(sex, "eugene")
 
-        self.sample_rate = int(ru_cfg.get("sample_rate", lang_cfg.get("sample_rate", 24000)))
+        self.sample_rate = SAMPLE_RATE
         self.speed = float(tts_cfg.get("speed", 1.0))
 
-        self.onnx_model_path = ru_cfg.get("onnx_model_path", lang_cfg.get("onnx_model_path"))
         self._model = None
         self._model_lock = threading.Lock()
         self._init_thread = None
@@ -78,66 +76,31 @@ class SileroTTS:
                 self._init_pipeline()
         return self._model
 
-    def _resolve_model_path(self) -> Path:
-        """Locates or downloads the Silero v5 Russian model."""
-        candidates = [
-            Path(PROJECT_DIR) / "audio/tts/models/v5_ru.pt",
-            USER_CACHE_DIR / "models/v5_ru.pt",
-            Path.home() / ".cache/stewart/models/v5_ru.pt",
-        ]
-        for candidate in candidates:
-            if candidate.exists() and candidate.stat().st_size > 1024 * 1024:
-                return candidate
-
-        target = USER_CACHE_DIR / "models/v5_ru.pt"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        log.info(f"Downloading Silero TTS v5 Russian model from {SILERO_V5_RU_URL}...")
-        try:
-            import torch
-            torch.hub.download_url_to_file(SILERO_V5_RU_URL, str(target))
-            log.info(f"Downloaded Silero v5 model to {target}")
-            return target
-        except Exception as e:
-            log.error(f"Failed to download Silero model: {e}")
-            raise
-
     def _init_pipeline(self) -> None:
-        TORCH_READY.wait(timeout=60)
-        torch_threads.use(torch_threads.default_count())
-
         with self._model_lock:
             if self._model is not None:
                 return
-
-            if self.onnx_model_path and os.path.exists(self.onnx_model_path):
-                try:
-                    import onnxruntime as ort
-                    log.info(f"Initializing Silero TTS via ONNX Runtime: {self.onnx_model_path}")
-                    session = ort.InferenceSession(self.onnx_model_path)
-                    self._model = ("onnx", session)
-                    log.info("Silero ONNX TTS model loaded successfully")
-                    return
-                except Exception as e:
-                    log.warning(f"Could not load Silero ONNX model ({e}), falling back to PyTorch")
-
             try:
-                import torch
-                model_path = self._resolve_model_path()
-                log.info(f"Loading Silero TTS model from {model_path}...")
-                importer = torch.package.PackageImporter(str(model_path))
-                model = importer.load_pickle("tts_models", "model")
-                device = torch.device("cpu")
-                model.to(device)
-                log.info("Silero TTS v5 Russian model loaded successfully")
-                # The first synthesis takes ~0.6 s longer than later ones: pay it now, not on the first answer.
-                try:
-                    model.apply_tts(text="привет", speaker=self.default_voice, sample_rate=self.sample_rate)
-                except Exception as e:
-                    log.debug(f"Silero warm-up failed: {e}")
-                self._model = ("torch", model)
+                import voicesynth
+                from voicesynth import Model, Synthesizer
+            except ImportError:
+                log.error("voicesynth is not installed. To enable Russian TTS, run: pip install 'voicesynth[onnx]'")
+                return
+
+            voicesynth.disable_logging()  # it logs every synthesis to stderr through its own handler
+            try:
+                log.info(f"Loading Silero TTS model {SILERO_MODEL} (ONNX)...")
+                model = Synthesizer(Model(SILERO_MODEL, backend="onnx", show_download=False), sample_rate=SAMPLE_RATE)
+                log.info("Silero TTS model loaded successfully")
             except Exception as e:
                 log.error(f"Could not initialize Silero TTS pipeline: {e}")
-                self._model = None
+                return
+            # The first synthesis is slower than later ones: pay it now, not on the first answer.
+            try:
+                model.generate("привет", speaker=self.default_voice)
+            except Exception as e:
+                log.debug(f"Silero warm-up failed: {e}")
+            self._model = model
 
     def synthesize(
         self,
@@ -156,7 +119,7 @@ class SileroTTS:
         if not loaded:
             raise RuntimeError("Silero TTS model is not initialized.")
 
-        backend, model = loaded
+        model = loaded
         speaker = voice or self.default_voice
         if speaker not in AVAILABLE_SPEAKERS:
             speaker = self.default_voice
@@ -168,15 +131,11 @@ class SileroTTS:
             log.debug(f"Silero: text '{text}' has no synthesizable Russian Cyrillic characters after cleaning, skipping.")
             return path
 
-        if backend == "onnx":
-            raise NotImplementedError("ONNX session inference without pre-processing not configured.")
-
-        torch_threads.use(torch_threads.default_count())
         sentences = [s for s in split_sentences(clean_text) if any(c in CYRILLIC for c in s)] if play else []
 
         def synthesize(part):
             try:
-                return model.apply_tts(text=part, speaker=speaker, sample_rate=self.sample_rate).cpu().numpy()
+                return model.generate(part, speaker=speaker)
             except Exception as e:
                 raise RuntimeError(f"Silero TTS synthesis error: {e}") from e
 

@@ -55,7 +55,7 @@ class Speech:
         return self.config.get("audio", {}).get("tts", {}).get("enable-caching", True)
 
     def _cache_key(self, text: str, prosody, speaker) -> str:
-        engine = getattr(self.tts, "engine", "kokoro")
+        engine = getattr(self.tts, "engine", "supertonic")
         return f"engine={engine}|{text.strip().lower()}|prosody={prosody}|speaker={speaker or ''}"
 
     def _cached_file(self, key: str) -> Optional[str]:

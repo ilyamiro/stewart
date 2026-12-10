@@ -26,7 +26,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 │                            App (app/app.py)                                 │
 │                                                                             │
 │  - Audio Stream: Reads 1024-sample mono PCM chunks (PyAudio @ 16kHz)        │
-│  - Voice Activity Detection: Silero VAD (audio/input/models/silero_vad.jit) │
+│  - Voice Activity Detection: Silero VAD, ONNX (audio/input/models/silero_vad.onnx)
 │  - Pause Buffering: pause_threshold (0.8s) prevents mid-sentence cutoffs   │
 │  - Wake-Word Detection: remove_trigger_word() handles 'стюарт', 'stewart'   │
 │  - Command Matching: Manager.find() parses commands and synonyms            │
@@ -41,8 +41,8 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 │  - Plugins (api/plugins.py): loads plugins/*, their actions and commands    │
 │  - Services: desktop (api/services/desktop.py), mpv audio (.../audio.py)    │
 │  - Speech (api/speech.py) → audio/tts/:                                     │
-│      • English / Multilingual -> Kokoro-82M (audio/tts/synthesis.py)         │
-│      • Russian (ru)           -> Silero TTS v5 (audio/tts/silero.py)        │
+│      • English (en)           -> Supertonic 66M, ONNX (audio/tts/synthesis.py)
+│      • Russian (ru)           -> Silero v5_6_ru via voicesynth ONNX (silero.py)
 │  - Audio Cache: ~/.cache/stewart/tts/<engine>|<hash>.wav                    │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -81,12 +81,12 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   runs before the utterance ends once what follows it can only be another command (the next command is complete, or
   the next two words begin one). The last command and free-text (`continues`) commands wait for the end; a decision
   must be repeated by a newer partial transcript; speech is held (`Speech.hold/release`) until the user stops talking.
-- **Torch Threads** (`utils/torch_threads.py`): torch's thread count is per thread. VAD runs on one, TTS on all.
+- **No PyTorch**: VAD and both TTS engines run on ONNX Runtime. The VAD session (`audio/input/vad.py`) uses one thread.
 
 ### B. Text-to-Speech (TTS) — `audio/tts/`
 - **Dual Engine Architecture**:
-  - `audio/tts/synthesis.py`: Core `TTS` class. Auto-routes Russian speech to `SileroTTS` because Kokoro does not support Russian.
-  - `audio/tts/silero.py`: `SileroTTS` engine using official Silero v5 (`v5_ru.pt` via `torch.package.PackageImporter`). Auto-downloads to `~/.cache/stewart/models/v5_ru.pt`.
+  - `audio/tts/synthesis.py`: Core `TTS` class. English uses Supertonic's original English-only 66M model (`supertonic` package, voices `M1`–`M5`, `F1`–`F5`; downloaded to `~/.cache/supertonic/`). Auto-routes Russian speech to `SileroTTS`.
+  - `audio/tts/silero.py`: `SileroTTS` engine using Silero `v5_6_ru` through `voicesynth`'s ONNX backend (48 kHz). Auto-downloads to `~/.cache/voicesynth/onnx/`.
 - **Russian Speakers**: `aidar`, `baya`, `kseniya`, `xenia`, `eugene`. Default user voice is `eugene`.
 - **Speaker Fallback**: If an invalid or foreign voice name is supplied, `SileroTTS` automatically falls back to a valid Russian speaker, preventing `ValueError` crashes.
 - **TTS Caching**: Audio clips are hashed using `engine={engine}|{text}|prosody={prosody}|speaker={speaker}` and stored in `~/.cache/stewart/tts/` to eliminate engine collision.
@@ -135,7 +135,7 @@ api/                 AppAPI (`from api import app`) and its services
   runtime.py         persistent key/value store + cache directories
   services/          desktop (compositor, windows, apps, Serpantinum CLI) and audio (mpv)
 audio/input/         speech recognition (Vosk / Whisper), VAD, voice isolation, corrector
-audio/tts/           Kokoro / Silero synthesis, Russian text normalization
+audio/tts/           Supertonic / Silero synthesis, Russian text normalization
 plugins/<name>/      one directory per plugin (see below)
 utils/               constants (paths, version), logging, system helpers, weather (Serpantinum),
                      utils/lang/<lang>.py number & phrase helpers (app.lang_utils)

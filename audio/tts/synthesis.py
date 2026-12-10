@@ -7,42 +7,17 @@ from typing import Iterable, Optional
 
 import numpy as np
 
-KPipeline = None
-
-# Set once torch has been imported/warmed on the main thread (by the STT loader) or when voice input
-# is not used. Kokoro's heavy torch/transformers import waits for it: running them concurrently with the
-# first TorchScript/BLAS use crashes the process (SIGFPE/SIGSEGV in libopenblas sgemm).
-TORCH_READY = threading.Event()
-
 from audio.tts import playback
 from audio.tts.playback import play_audio  # also imported from here by main.py and api/speech.py
-from utils import torch_threads
 from utils.constants import TTS_CACHE_DIR
 
 log = logging.getLogger("tts")
 
-# Mapping Stewart language codes to Kokoro language codes
-# Kokoro supports:
-#   'a': American English, 'b': British English,
-#   'e': Spanish, 'f': French, 'h': Hindi,
-#   'i': Italian, 'j': Japanese, 'p': Portuguese, 'z': Chinese
-LANGUAGE_CODES = {
-    "en": "a",
-    "en_us": "a",
-    "en_gb": "b",
-    "es": "e",
-    "fr": "f",
-    "hi": "h",
-    "it": "i",
-    "ja": "j",
-    "pt": "p",
-    "zh": "z",
-}
-
-
-KOKORO_REPO = "hexgrad/Kokoro-82M"
-# Silence Kokoro leaves between the sentences of one text.
-KOKORO_SENTENCE_GAP = 0.32
+# Supertonic's original English-only 66M model.
+SUPERTONIC_MODEL = "supertonic"
+SUPERTONIC_VOICES = {"m": "M1", "f": "F1"}
+# Silence Supertonic leaves between the chunks of one text.
+SUPERTONIC_SENTENCE_GAP = 0.3
 SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
 
 
@@ -54,7 +29,7 @@ def join_sentences(sentence_audio: Iterable[np.ndarray], rate: int, gap: float,
                    threshold: float = 0.01, margin: float = 0.03):
     """
     Joins sentences synthesized one at a time so that they sound like one text: an engine pads a sentence
-    synthesized on its own with more (Kokoro) or less (Silero) silence than it leaves between the sentences
+    synthesized on its own with more or less silence than it leaves between the sentences
     of a text, so the silence at each joint becomes `gap` seconds. Yields each sentence as soon as it is
     ready; the lead-in of the first and the tail of the last are kept as synthesized.
     """
@@ -72,17 +47,6 @@ def join_sentences(sentence_audio: Iterable[np.ndarray], rate: int, gap: float,
         tail = audio[end:]
     if tail is not None and len(tail):
         yield tail
-
-
-def _cached_hf_file(repo_id: str, filename: str) -> Optional[str]:
-    """Path of a file already in the Hugging Face cache, else None. Loading through the hub instead
-    asks the network whether the file changed, which costs time online and up to a timeout offline."""
-    try:
-        from huggingface_hub import try_to_load_from_cache
-        path = try_to_load_from_cache(repo_id, filename)
-    except Exception:
-        return None
-    return path if isinstance(path, str) and os.path.exists(path) else None
 
 
 def write_wav(path: str, audio: np.ndarray, rate: int) -> None:
@@ -134,8 +98,7 @@ def render(chunks: Iterable[np.ndarray], rate: int, path: str, play: bool) -> Op
 
 class TTS:
     """
-    Kokoro-82M Text-to-Speech engine integration for Stewart.
-    Lightweight, fast CPU neural speech synthesis.
+    Text-to-speech for Stewart: Supertonic (ONNX) for English, Silero through voicesynth (ONNX) for Russian.
     """
 
     def __init__(self, config: dict, lang: str):
@@ -143,120 +106,85 @@ class TTS:
         self.config = config
         tts_cfg = config.get("audio", {}).get("tts", {})
         self.enabled = tts_cfg.get("enable", True)
-        self.engine = tts_cfg.get("engine", "kokoro").lower()
+        self.engine = tts_cfg.get("engine", "supertonic").lower()
 
-        # Kokoro does not support Russian; automatically use Silero for Russian
-        if self.lang == "ru" and self.engine in ("kokoro", "auto"):
+        # Supertonic's model is English-only; automatically use Silero for Russian
+        if self.lang == "ru" and self.engine in ("supertonic", "auto"):
             self.engine = "silero"
 
         lang_cfg = tts_cfg.get(lang, {})
         sex = lang_cfg.get("sex", "m")
+        self.speed = float(tts_cfg.get("speed", 1.0))
+        self._init_thread = None
         if self.engine == "silero":
             from audio.tts.silero import SileroTTS
             self.silero = SileroTTS(config, lang)
             self.default_voice = self.silero.default_voice
-            self.lang_code = "ru"
-            self.speed = float(tts_cfg.get("speed", 1.0))
-            self._pipeline = None
-            self._init_thread = None
+            self._model = None
             if self.enabled:
                 playback.prepare()
         else:
             self.silero = None
-            self.default_voice = (
-                lang_cfg.get("voice")
-                or lang_cfg.get(sex)
-                or ("af_heart" if sex == "f" else "am_adam")
-            )
-            self.lang_code = lang_cfg.get("lang_code") or LANGUAGE_CODES.get(lang.lower(), "a")
-            self.speed = float(tts_cfg.get("speed", 1.0))
+            self.default_voice = lang_cfg.get("voice") or lang_cfg.get(sex) or SUPERTONIC_VOICES.get(sex, "M1")
 
-            self._pipeline_lock = threading.Lock()
-            self._pipeline: Optional[object] = None
-            self._init_thread = None
+            self._model_lock = threading.Lock()
+            self._model: Optional[object] = None
+            self._styles = {}
 
             if self.enabled:
                 playback.prepare()
-                # Pre-warm Kokoro pipeline in background thread so application startup is instantaneous
-                self._init_thread = threading.Thread(target=self._init_pipeline, daemon=True, name="Kokoro-Init")
+                # Load Supertonic in a background thread so application startup is instantaneous
+                self._init_thread = threading.Thread(target=self._init_model, daemon=True, name="Supertonic-Init")
                 self._init_thread.start()
 
     @property
     def active(self) -> bool:
         return self.enabled
 
-    @property
-    def pipeline(self):
-        return self.get_pipeline()
-
-    def get_pipeline(self):
+    def get_model(self):
         if self.engine == "silero":
             return self.silero.get_model() if self.silero else None
-        if self._pipeline is None:
+        if self._model is None:
             if self._init_thread and self._init_thread.is_alive():
                 self._init_thread.join()
-            elif self._pipeline is None and self.enabled:
-                self._init_pipeline()
-        return self._pipeline
+            elif self._model is None and self.enabled:
+                self._init_model()
+        return self._model
 
-    def _init_pipeline(self) -> None:
-        TORCH_READY.wait(timeout=60)
-        with self._pipeline_lock:
-            if self._pipeline is not None:
+    def _init_model(self) -> None:
+        with self._model_lock:
+            if self._model is not None:
                 return
             try:
-                from kokoro import KPipeline
-            except (ImportError, Exception):
-                log.warning("Kokoro is not installed. To enable TTS, run: pip install kokoro soundfile")
+                from supertonic import TTS as Supertonic
+            except ImportError:
+                log.warning("Supertonic is not installed. To enable TTS, run: pip install supertonic")
                 return
 
-            torch_threads.use(torch_threads.default_count())
             try:
-                log.info(f"Initializing Kokoro TTS pipeline with lang_code='{self.lang_code}'...")
-                pipeline = KPipeline(lang_code=self.lang_code, repo_id=KOKORO_REPO, model=self._local_kokoro_model())
-                log.info("Kokoro TTS pipeline successfully initialized")
+                log.info(f"Loading Supertonic TTS model '{SUPERTONIC_MODEL}'...")
+                model = Supertonic(model=SUPERTONIC_MODEL, auto_download=True)
+                log.info("Supertonic TTS model loaded")
             except Exception as e:
-                log.warning(f"Could not initialize Kokoro TTS pipeline: {e}")
+                log.warning(f"Could not load Supertonic TTS model: {e}")
                 return
 
-            # The first synthesis loads the voice and initializes the model's kernels (about a second):
-            # do it now, so the first real answer does not wait for it.
+            # The first synthesis initializes the model's kernels: do it now, so the first real answer
+            # does not wait for it.
             try:
-                for _ in pipeline("Hello.", voice=self._local_voice(pipeline, self.default_voice), speed=self.speed):
-                    pass
+                model.synthesize("Hello.", voice_style=self._style(model, self.default_voice), speed=self.speed)
             except Exception as e:
-                log.debug(f"Kokoro warm-up failed: {e}")
-            self._pipeline = pipeline
+                log.debug(f"Supertonic warm-up failed: {e}")
+            self._model = model
 
-    @staticmethod
-    def _local_kokoro_model():
-        """The Kokoro model built from the Hugging Face cache, or True (Kokoro downloads it) when not cached."""
-        from kokoro import KModel
-        config = _cached_hf_file(KOKORO_REPO, "config.json")
-        weights = _cached_hf_file(KOKORO_REPO, KModel.MODEL_NAMES[KOKORO_REPO])
-        if not (config and weights):
-            return True
-        try:
-            import torch
-            if torch.cuda.is_available():
-                device = "cuda"
-            elif os.environ.get("PYTORCH_ENABLE_MPS_FALLBACK") == "1" and torch.backends.mps.is_available():
-                device = "mps"
-            else:
-                device = "cpu"
-            return KModel(repo_id=KOKORO_REPO, config=config, model=weights).to(device).eval()
-        except Exception as e:
-            log.debug(f"Loading the cached Kokoro model failed ({e}); letting Kokoro fetch it")
-            return True
-
-    @staticmethod
-    def _local_voice(pipeline, voice: str) -> str:
-        """`voice` ("am_adam" or a blend "af_heart,af_bella") with cached voices given as file paths."""
-        parts = []
-        for name in voice.split(","):
-            path = None if name.endswith(".pt") else _cached_hf_file(pipeline.repo_id, f"voices/{name}.pt")
-            parts.append(path or name)
-        return ",".join(parts)
+    def _style(self, model, voice: str):
+        """The voice style named `voice` (M1-M5, F1-F5), or the default voice's for an unknown name."""
+        if voice not in model.voice_style_names:
+            log.debug(f"Unknown Supertonic voice '{voice}', using '{self.default_voice}'")
+            voice = self.default_voice if self.default_voice in model.voice_style_names else "M1"
+        if voice not in self._styles:
+            self._styles[voice] = model.get_voice_style(voice)
+        return self._styles[voice]
 
     def synthesize(self, text: str, path: str, voice: Optional[str] = None, speed: float = 1.0,
                    play: bool = False) -> str:
@@ -264,38 +192,35 @@ class TTS:
         if self.engine == "silero" and self.silero:
             return self.silero.synthesize(text, path, voice=voice, speed=speed, play=play)
 
-        pipeline = self.get_pipeline()
-        if not pipeline:
-            raise RuntimeError("Kokoro pipeline is not initialized.")
+        model = self.get_model()
+        if not model:
+            raise RuntimeError("Supertonic TTS model is not loaded.")
 
-        voice = self._local_voice(pipeline, voice or self.default_voice)
-        torch_threads.use(torch_threads.default_count())
+        style = self._style(model, voice or self.default_voice)
+        # Supertonic refuses a text with any character it cannot pronounce: drop those characters.
+        _, unsupported = model.model.text_processor.validate_text(text)
+        if unsupported:
+            text = re.sub(r"\s+", " ", "".join(c for c in text if c not in unsupported)).strip()
+        rate = model.sample_rate
 
-        def chunks(part):
-            for _, _, audio in pipeline(part, voice=voice, speed=speed):
-                if hasattr(audio, "numpy"):
-                    audio = audio.numpy()
-                elif hasattr(audio, "cpu"):
-                    audio = audio.cpu().numpy()
-                if isinstance(audio, np.ndarray):
-                    yield audio
+        def synthesize(part):
+            if not part.strip():
+                return None
+            wav, _ = model.synthesize(part, voice_style=style, speed=speed)
+            return wav[0]
 
-        # Kokoro synthesizes a text of several sentences in one piece; when it is played, it is synthesized
-        # sentence by sentence instead, so playback starts after the first sentence.
+        # When the text is played, it is synthesized sentence by sentence, so playback starts after the
+        # first sentence rather than after all of it.
         sentences = split_sentences(text) if play else []
         if len(sentences) > 1:
-            def sentence_audio():
-                for sentence in sentences:
-                    parts = list(chunks(sentence))
-                    if parts:
-                        yield np.concatenate(parts) if len(parts) > 1 else parts[0]
-            audio_chunks = join_sentences(sentence_audio(), 24000, KOKORO_SENTENCE_GAP)
+            audio_chunks = join_sentences(
+                (a for a in map(synthesize, sentences) if a is not None), rate, SUPERTONIC_SENTENCE_GAP)
         else:
-            audio_chunks = chunks(text)
-        full_audio = render(audio_chunks, 24000, path, play)
+            audio_chunks = (a for a in [synthesize(text)] if a is not None)
+        full_audio = render(audio_chunks, rate, path, play)
         if full_audio is None:
-            raise RuntimeError(f"Kokoro produced no audio output for: '{text}'")
-        log.debug(f"Kokoro synthesized {len(full_audio) / 24000:.2f}s of audio to {path}")
+            raise RuntimeError(f"Supertonic produced no audio output for: '{text}'")
+        log.debug(f"Supertonic synthesized {len(full_audio) / rate:.2f}s of audio to {path}")
         return path
 
     def say(
@@ -307,8 +232,8 @@ class TTS:
         path: Optional[str] = None,
     ) -> None:
         """Synthesize and optionally play back text."""
-        pipeline = self.get_pipeline()
-        if not self.enabled or not pipeline:
+        model = self.get_model()
+        if not self.enabled or not model:
             log.debug(f"TTS inactive, skipping speech: {text}")
             return
 

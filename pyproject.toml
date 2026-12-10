@@ -24,8 +24,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-stt = ["vosk", "pyaudio", "faster-whisper"]
-tts = ["kokoro>=0.9.4", "soundfile", "scipy"]
+stt = ["vosk", "pyaudio", "faster-whisper", "onnxruntime"]
+tts = ["supertonic>=1.3", "voicesynth[onnx]>=0.7", "soundfile", "scipy"]
 all = ["stewart[stt,tts]"]
 
 [project.scripts]
@@ -43,7 +43,7 @@ include = ["api*", "app*", "audio*", "config*", "data*", "gui*", "modules*", "pl
     "*.png",
     "*.gif",
     "*.pt",
-    "*.jit",
+    "*.onnx",
     "*.conf",
     "*.fst",
     "*.ie",

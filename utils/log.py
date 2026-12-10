@@ -10,11 +10,7 @@ except ImportError:
 
 from utils.constants import LOG_DIR, LOG_FILENAME
 
-warnings.filterwarnings("ignore", category=UserWarning, module=r"torch\..*")
-warnings.filterwarnings("ignore", category=FutureWarning, module=r"torch\..*")
 warnings.filterwarnings("ignore", category=UserWarning, module=r"plyer\..*")
-warnings.filterwarnings("ignore", category=UserWarning, module=r".*weight_norm.*")
-warnings.filterwarnings("ignore", message=r".*repo_id.*")
 warnings.filterwarnings("ignore", message=r".*unauthenticated requests.*")
 warnings.filterwarnings("ignore", message=r".*dbus package is not installed.*")
 
@@ -26,11 +22,9 @@ NOISY_LOGGERS = [
     "httpx",
     "huggingface_hub",
     "urllib3",
-    "torch",
     "filelock",
     "asyncio",
-    "kokoro",
-    "transformers",
+    "supertonic",
     "fsspec",
 ]
 
