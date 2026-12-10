@@ -1,12 +1,8 @@
 import logging
 import os
 import glob
+import sys
 import warnings
-
-try:
-    from vosk import SetLogLevel
-except ImportError:
-    SetLogLevel = None
 
 from utils.constants import LOG_DIR, LOG_FILENAME
 
@@ -46,8 +42,11 @@ class HuggingFaceWarningFilter(logging.Filter):
 
 
 def logging_imports_disable():
-    if SetLogLevel is not None:
-        SetLogLevel(-1)
+    for mod_name in ("audio.input.vosk_lib", "vosk"):
+        mod = sys.modules.get(mod_name)
+        set_level = getattr(mod, "SetLogLevel", None) if mod is not None else None
+        if set_level is not None:
+            set_level(-1)
     hf_filter = HuggingFaceWarningFilter()
     for name in NOISY_LOGGERS:
         log_obj = logging.getLogger(name)

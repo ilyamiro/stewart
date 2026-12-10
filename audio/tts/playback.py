@@ -6,16 +6,20 @@ a player process (paplay and the like) costs 50-150 ms per sound. Those players 
 PortAudio cannot be used. The same PortAudio instance serves the microphone, because PortAudio must not be
 initialized from two threads at once.
 """
+from __future__ import annotations
+
 import logging
 import os
 import queue
 import subprocess
 import sys
 import threading
-
-import numpy as np
+from typing import TYPE_CHECKING
 
 from utils.system import silence_c_stderr
+
+if TYPE_CHECKING:
+    import numpy as np
 
 log = logging.getLogger("tts.playback")
 
@@ -88,6 +92,8 @@ class OutputStream:
 
     def write(self, samples: np.ndarray):
         if len(samples):
+            import numpy as np
+
             self._queue.put(np.ascontiguousarray(samples, dtype=np.float32).tobytes())
 
     def close(self):

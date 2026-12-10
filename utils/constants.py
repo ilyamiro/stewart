@@ -2,7 +2,6 @@ import hashlib
 import os
 import tomllib
 from datetime import datetime
-from importlib import metadata
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -19,6 +18,8 @@ def _read_version() -> str:
     if pyproject.exists():
         with open(pyproject, "rb") as f:
             return tomllib.load(f)["project"]["version"]
+    from importlib import metadata
+
     try:
         return metadata.version(APP_NAME)
     except metadata.PackageNotFoundError:

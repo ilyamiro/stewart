@@ -1,15 +1,18 @@
+from __future__ import annotations
+
 import logging
 import os
 import re
 import threading
 from importlib import import_module
-from typing import Iterable, Optional
-
-import numpy as np
+from typing import TYPE_CHECKING, Iterable, Optional
 
 from audio.tts import playback
 from audio.tts.playback import play_audio  # also imported from here by main.py and api/speech.py
 from utils.constants import TTS_CACHE_DIR
+
+if TYPE_CHECKING:
+    import numpy as np
 
 log = logging.getLogger("tts")
 
@@ -33,6 +36,8 @@ def join_sentences(sentence_audio: Iterable[np.ndarray], rate: int, gap: float,
     of a text, so the silence at each joint becomes `gap` seconds. Yields each sentence as soon as it is
     ready; the lead-in of the first and the tail of the last are kept as synthesized.
     """
+    import numpy as np
+
     keep = int(margin * rate)
     tail = None
     for audio in sentence_audio:
@@ -57,6 +62,8 @@ def write_wav(path: str, audio: np.ndarray, rate: int) -> None:
     except ImportError:
         pass
     import wave
+    import numpy as np
+
     int_audio = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
     with wave.open(path, "wb") as wf:
         wf.setnchannels(1)
@@ -85,6 +92,8 @@ def render(chunks: Iterable[np.ndarray], rate: int, path: str, play: bool) -> Op
             collected.append(chunk)
         if not collected:
             return None
+        import numpy as np
+
         audio = np.concatenate(collected, axis=0) if len(collected) > 1 else collected[0]
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         write_wav(path, audio, rate)

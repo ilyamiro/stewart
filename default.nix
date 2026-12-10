@@ -45,11 +45,11 @@ let
 
   voicesynth = pypkgs.buildPythonPackage rec {
     pname = "voicesynth";
-    version = "0.7.0";
+    version = "0.8.0";
     format = "wheel";
     src = pkgs.fetchurl {
-      url = "https://files.pythonhosted.org/packages/f0/78/cb89926f93d5501d3299815387acf9422ee76a32895ad2a73937dfced369/voicesynth-0.7.0-py3-none-any.whl";
-      sha256 = "bb539f4d88fb6e71befc79259aac99313536c7a99db92b3f11772fe4bc056044";
+      url = "https://files.pythonhosted.org/packages/74/fb/f15633776a7b78a9b72ca9568a62c4e80bf5a57ee5c24d90a12792aaeac4/voicesynth-0.8.0-py3-none-any.whl";
+      sha256 = "8b2b810edebeb91e1b30342661e5517b32915e816efeb610ce1a4c41107fffaa";
     };
     propagatedBuildInputs = with pypkgs; [
       numpy

@@ -1,8 +1,5 @@
 """Web browsing and search."""
 import re
-import urllib.parse
-import urllib.request
-import webbrowser
 
 from api import app
 
@@ -16,6 +13,9 @@ def browser(command, context="", **_):
 
 @app.action
 def find(context="", **_):
+    import urllib.parse
+    import webbrowser
+
     app.say(app.locales.translate("web", "find", query=context))
 
     query = urllib.parse.quote(context)
@@ -29,6 +29,7 @@ def find(context="", **_):
 def find_open(context="", **_):
     """Opens the first DuckDuckGo result for the request."""
     import requests
+    import webbrowser
     from bs4 import BeautifulSoup
 
     response = requests.post(
@@ -44,6 +45,10 @@ def find_open(context="", **_):
 
 @app.action
 def find_video(context="", **_):
+    import urllib.parse
+    import urllib.request
+    import webbrowser
+
     html = urllib.request.urlopen(f"https://www.youtube.com/results?search_query={urllib.parse.quote(context)}")
     video_ids = re.findall(r"watch\?v=(\S{11})", html.read().decode())
     if video_ids:

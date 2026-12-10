@@ -43,10 +43,7 @@ class App:
 
             if self.config.get("audio", {}).get("stt", {}).get("speech-mode-restricted", False) and getattr(self.stt, "backend", "vosk") == "vosk":
                 grammar_path = self.get_or_create_grammar_file()
-                self.stt.recognizer = self.stt.set_grammar(
-                    str(grammar_path),
-                    self.stt.create_new_recognizer()
-                )
+                self.stt.switch_to_restricted(str(grammar_path))
                 log.info(f"Initialized Vosk STT in restricted grammar mode from: {grammar_path}")
 
             if self.stt and hasattr(self.stt, "set_command_vocabulary"):
@@ -80,30 +77,38 @@ class App:
         threshold = int(self.config["settings"]["inactivity-threshold"])
         was_speaking = False
         early = self._early_execution_enabled()
+        api = self.api
+        stt = self.stt
+        stream_read = stt.stream.read
+        stt_listen = stt.listen
+        stt_flush = getattr(stt, "flush", None)
+        stt_partial = getattr(stt, "partial", None)
+        early_cmds = self.early
         try:
             while self.running:
                 if time.time() - self.last_time > threshold:
                     self.running = False
-                data = self.stt.stream.read(1024, exception_on_overflow=False)
+                data = stream_read(1024, exception_on_overflow=False)
 
-                if getattr(self.api, "is_speaking", False):
+                if api.is_speaking:
                     was_speaking = True
                     continue
                 elif was_speaking:
                     was_speaking = False
-                    if hasattr(self.stt, "flush"):
-                        self.stt.flush()
+                    if stt_flush is not None:
+                        stt_flush()
                     continue
 
-                transcripts = list(self.stt.listen(data))
-                for word in transcripts:
-                    self.process_trigger(word, early=self.early.take())
-                if transcripts:
-                    self.early.finish()
-                elif early:
-                    self.early.update(self.stt.partial())
+                got_transcript = False
+                for word in stt_listen(data):
+                    got_transcript = True
+                    self.process_trigger(word, early=early_cmds.take())
+                if got_transcript:
+                    early_cmds.finish()
+                elif early and stt_partial is not None:
+                    early_cmds.update(stt_partial())
         finally:
-            self.early.finish()
+            early_cmds.finish()
 
     def _early_execution_enabled(self) -> bool:
         """Running commands before the utterance ends needs Vosk's partial transcripts, and no speaker
@@ -332,16 +337,13 @@ class App:
                 match way:
                     case "on":
                         # Enable free speech / unrestricted mode
-                        self.stt.recognizer = self.stt.create_new_recognizer()
+                        self.stt.switch_to_unrestricted()
                         self.config.setdefault("audio", {}).setdefault("stt", {})["speech-mode-restricted"] = False
                         log.info("Switched Vosk STT to unrestricted free speech mode")
                     case "off":
                         # Disable free speech / enable restricted mode
                         grammar_path = self.get_or_create_grammar_file()
-                        self.stt.recognizer = self.stt.set_grammar(
-                            str(grammar_path),
-                            self.stt.create_new_recognizer()
-                        )
+                        self.stt.switch_to_restricted(str(grammar_path))
                         self.config.setdefault("audio", {}).setdefault("stt", {})["speech-mode-restricted"] = True
                         log.info(f"Switched Vosk STT to restricted mode with grammar: {grammar_path}")
             else:
@@ -361,7 +363,7 @@ class App:
         added = self.stt.add_vocabulary(word)
         if added > 0 and self.config.get("audio", {}).get("stt", {}).get("speech-mode-restricted", False):
             grammar_path = self.grammar_recognition_restricted_create()
-            self.stt.recognizer = self.stt.set_grammar(str(grammar_path), self.stt.create_new_recognizer())
+            self.stt.switch_to_restricted(str(grammar_path))
         return added
 
     def repeat(self, **kwargs):

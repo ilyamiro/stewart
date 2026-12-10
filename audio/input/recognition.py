@@ -1,3 +1,4 @@
+import collections
 import os
 import json
 import threading
@@ -7,6 +8,7 @@ import shutil
 import re
 import functools
 import importlib.util
+from typing import Optional
 from pathlib import Path
 
 import numpy as np
@@ -20,16 +22,21 @@ except (ImportError, Exception):
     pyaudio = None
 
 try:
-    from vosk import KaldiRecognizer, Model, SpkModel, SetLogLevel
+    from audio.input.vosk_lib import KaldiRecognizer, Model, SpkModel, SetLogLevel
     if SetLogLevel:
         SetLogLevel(-1)
 except (ImportError, Exception):
-    KaldiRecognizer = Model = SpkModel = SetLogLevel = None
+    try:
+        from vosk import KaldiRecognizer, Model, SpkModel, SetLogLevel
+        if SetLogLevel:
+            SetLogLevel(-1)
+    except (ImportError, Exception):
+        KaldiRecognizer = Model = SpkModel = SetLogLevel = None
 
 WhisperModel = None
 openai_whisper = None
 
-from utils.constants import PROJECT_DIR, USER_DATA_DIR
+from utils.constants import PROJECT_DIR, USER_CACHE_DIR, USER_DATA_DIR
 from audio.input.corrector import WhisperVoiceCorrector
 from audio.input.voice_isolator import isolate_voice
 from audio.tts import playback
@@ -70,19 +77,6 @@ def _load_speaker_signature(lang: str):
 
 
 # Utility functions
-def int2float(sound):
-    """
-    Convert sound array to float32 format.
-
-    Ensures values are normalized between -1 and 1.
-    """
-    sound = sound.astype('float32')
-    abs_max = np.abs(sound).max()
-    if abs_max > 0:
-        sound *= 1 / 32768
-    return sound.squeeze()
-
-
 def cosine_dist(x, y):
     """
     Calculate cosine similarity distance.
@@ -135,6 +129,20 @@ class STT:
         self.vad_threshold = float(stt_cfg.get("vad_threshold", 0.5))
         self.pause_threshold = float(stt_cfg.get("pause_threshold", 0.8))
         self.min_speech_duration = float(stt_cfg.get("min_speech_duration", 0.25))
+        self._speaker_recognition = bool(stt_cfg.get("speaker-recognition", False))
+
+        # Vosk VAD gate state: in silence only Silero VAD runs; Kaldi receives a 10-chunk (0.64 s)
+        # pre-roll once speech is detected and closes after trailing silence.
+        self._gate_open_threshold = min(self.vad_threshold, 0.25)
+        self._gate_keep_threshold = min(self.vad_threshold * 0.5, 0.15)
+        self._gate_final_quiet = 16
+        self._gate_safety_quiet = 40
+        self._gate_pre = collections.deque(maxlen=10)
+        self._gate_open = False
+        self._gate_quiet = 0
+        self._gate_got_final = False
+        self._last_partial_raw = ""
+        self._last_partial_text = ""
 
         # -------- Audio Stream Initialization --------
         self.pyaudio_instance = playback.portaudio()  # shared with audio output
@@ -150,12 +158,18 @@ class STT:
         # -------- Backend Specific Initialization --------
         if self.backend == "vosk":
             self.model_path = f"{MODEL_BASE_PATH}/vosk-model-{self.size}-{self.lang}"
-            self.model = self._load_model()
+            self._rec_lock = threading.Lock()
+            self._mode_gen = 0
+            self._restricted_model = False
+            restricted = bool(stt_cfg.get("speech-mode-restricted", False))
+            self.model = self._load_model(restricted=restricted)
             if stt_cfg.get("speaker-recognition"):
                 self.spk_model = self._load_speaker_model()
             else:
                 self.spk_model = None
-            self.recognizer = self.create_new_recognizer()
+            # In restricted mode App.run() builds the grammar recognizer directly once the command
+            # set is loaded, avoiding a throwaway unrestricted recognizer (~40 ms + RAM).
+            self.recognizer = None if restricted else self.create_new_recognizer()
             self.speech_buffer = b""
             self.pre_buffer = []
             self.silence_count = 0
@@ -206,10 +220,7 @@ class STT:
         log.debug("PyAudio stream instance successfully opened for input")
         return stream
 
-    def _load_model(self):
-        """
-        Load Vosk model for speech recognition.
-        """
+    def _resolve_model_path(self) -> Path:
         candidate_paths = [
             Path(self.model_path),
             Path(PROJECT_DIR) / f"audio/input/models/vosk-model-{self.size}-{self.lang}",
@@ -219,15 +230,101 @@ class STT:
             USER_DATA_DIR / f"models/vosk-model-{self.size}-{self.lang}",
             USER_DATA_DIR / f"models/vosk-model-small-{self.lang}",
         ]
-        chosen = None
         for p in candidate_paths:
             if p.exists():
-                chosen = p
-                break
-        if chosen is None:
-            raise FileNotFoundError(f"Vosk model not found for size '{self.size}' and lang '{self.lang}'. Checked: {[str(p) for p in candidate_paths]}")
+                return p.resolve()
+        raise FileNotFoundError(
+            f"Vosk model not found for size '{self.size}' and lang '{self.lang}'. "
+            f"Checked: {[str(p) for p in candidate_paths]}"
+        )
+
+    @staticmethod
+    def _restricted_model_view(model_dir: Path) -> Optional[Path]:
+        """
+        Directory view of `model_dir` omitting `graph/Gr.fst` (only needed for free speech).
+        If the model lacks `graph/words.txt` (e.g. vosk-model-small-en), extracts it once from
+        `graph/Gr.fst` so Vosk can still load the word symbol table for grammar mode.
+        """
+        graph_dir = model_dir / "graph"
+        gr_fst = graph_dir / "Gr.fst"
+        if not gr_fst.is_file():
+            return None
+
+        words_txt = graph_dir / "words.txt"
+        sig_parts = [str(model_dir)]
+        for p in (gr_fst, words_txt):
+            if p.exists():
+                st = p.stat()
+                sig_parts.append(f"{p.name}:{st.st_size}:{st.st_mtime_ns}")
+        stamp = "|".join(sig_parts) + "\n"
+
+        view_dir = USER_CACHE_DIR / "vosk-restricted" / model_dir.name
+        meta_path = view_dir / ".source_stamp"
+        try:
+            if meta_path.is_file() and meta_path.read_text(encoding="utf-8") == stamp:
+                if (view_dir / "graph" / "words.txt").exists():
+                    return view_dir
+        except OSError:
+            pass
+
+        tmp_dir = view_dir.parent / f".{model_dir.name}.{os.getpid()}.tmp"
+        try:
+            view_dir.parent.mkdir(parents=True, exist_ok=True)
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            tmp_dir.mkdir(parents=True, exist_ok=True)
+            for entry in os.listdir(model_dir):
+                src_entry = model_dir / entry
+                dst_entry = tmp_dir / entry
+                if entry == "graph" and src_entry.is_dir():
+                    dst_entry.mkdir(parents=True, exist_ok=True)
+                    for g in os.listdir(src_entry):
+                        if g == "Gr.fst" or g.startswith("Gr.fst."):
+                            continue
+                        os.symlink(src_entry / g, dst_entry / g)
+                    if not words_txt.exists():
+                        from audio.input.vosk_compiler import parse_symbol_table
+                        gr_bytes = gr_fst.read_bytes()
+                        pos = gr_bytes.find(b"t\xfb\xb2~")
+                        if pos == -1:
+                            shutil.rmtree(tmp_dir, ignore_errors=True)
+                            return None
+                        _, _, _, symbols, _ = parse_symbol_table(gr_bytes, pos)
+                        with open(dst_entry / "words.txt", "w", encoding="utf-8") as wf:
+                            for sym, key in symbols:
+                                wf.write(f"{sym} {key}\n")
+                else:
+                    os.symlink(src_entry, dst_entry)
+            meta_path_tmp = tmp_dir / ".source_stamp"
+            meta_path_tmp.write_text(stamp, encoding="utf-8")
+            if view_dir.exists():
+                shutil.rmtree(view_dir, ignore_errors=True)
+            os.replace(tmp_dir, view_dir)
+            return view_dir
+        except Exception as e:
+            log.debug(f"Could not build restricted Vosk view for {model_dir}: {e}")
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            return None
+
+    def _load_model(self, restricted: bool = False):
+        """
+        Load Vosk model for speech recognition.
+        When `restricted` is True, loads from a cached view without `graph/Gr.fst`.
+        """
+        chosen = self._resolve_model_path()
         self.model_path = str(chosen)
-        model = Model(self.model_path)
+        load_path = self.model_path
+        used_restricted = False
+        if restricted:
+            view = self._restricted_model_view(chosen)
+            if view is not None:
+                load_path = str(view)
+                used_restricted = True
+        if used_restricted:
+            with silence_c_stderr():
+                model = Model(load_path)
+        else:
+            model = Model(load_path)
+        self._restricted_model = used_restricted
         log.info(f"Vosk model loaded from {self.model_path}")
         return model
 
@@ -494,16 +591,109 @@ class STT:
             log.info(f"Text recognized (Whisper): '{corrected}'")
         return corrected
 
+    def _reset_gate(self):
+        self._gate_pre.clear()
+        self._gate_open = False
+        self._gate_quiet = 0
+        self._gate_got_final = False
+        self._last_partial_raw = ""
+        self._last_partial_text = ""
+
+    def _parse_partial(self, raw: str) -> str:
+        if raw == self._last_partial_raw:
+            return self._last_partial_text
+        self._last_partial_raw = raw
+        text = json.loads(raw).get("partial", "") if raw else ""
+        self._last_partial_text = text
+        return text
+
+    def _extract_vosk_text(self, raw: str):
+        answer = json.loads(raw)
+        text = answer.get("text")
+        if not text:
+            return None
+        if self._speaker_recognition:
+            spk_sig = _load_speaker_signature(self.lang)
+            if "spk" in answer and spk_sig:
+                distance = cosine_dist(spk_sig, answer["spk"])
+                if distance < 0.55:
+                    log.info(f"Text recognized: {text}, speaker distance: {distance}")
+                    return text
+                log.info(f"Speaker distance ({distance}) exceeds threshold. Ignoring result.")
+                return None
+            return text
+        log.info(f"Text recognized: {text}")
+        return text
+
     def listen(self, data):
         """
         Listen for speech input.
-        - For Vosk: feeds chunks into Kaldi recognizer and yields on accepted waveform.
+        - For Vosk: gates Kaldi behind Silero VAD in silence, feeding a pre-roll on speech onset.
         - For Whisper: detects speech activity, accumulates speech buffer, and transcribes upon silence.
         """
         if self.backend == "vosk":
-            result = self.process(data)
-            if result:
-                yield result
+            vad_model = self._vad_model
+            if vad_model is None:
+                result = self.process(data)
+                if result:
+                    yield result
+                return
+
+            score = self._vad_max_prob(data)
+            if not self._gate_open:
+                self._gate_pre.append(data)
+                if score <= self._gate_open_threshold:
+                    return
+                self._gate_open = True
+                self._gate_quiet = 0
+                self._gate_got_final = False
+                feed = list(self._gate_pre)
+                self._gate_pre.clear()
+            else:
+                feed = (data,)
+                if score > self._gate_keep_threshold:
+                    self._gate_quiet = 0
+                    self._gate_got_final = False
+                else:
+                    self._gate_quiet += 1
+
+            results = []
+            with self._rec_lock:
+                rec = self.recognizer
+                if rec is None:
+                    return
+                got_res_now = False
+                for chunk in feed:
+                    if rec.AcceptWaveform(chunk):
+                        text = self._extract_vosk_text(rec.Result())
+                        if text:
+                            results.append(text)
+                        got_res_now = True
+                        self._gate_got_final = True
+                        self._last_partial_raw = ""
+                        self._last_partial_text = ""
+
+                if not got_res_now and not self._gate_got_final and self._gate_quiet >= self._gate_final_quiet:
+                    if self._parse_partial(rec.PartialResult()):
+                        text = self._extract_vosk_text(rec.FinalResult())
+                        if text:
+                            results.append(text)
+                        self._gate_got_final = True
+                        self._last_partial_raw = ""
+                        self._last_partial_text = ""
+
+                if (
+                    (self._gate_got_final and self._gate_quiet >= self._gate_final_quiet)
+                    or self._gate_quiet >= self._gate_safety_quiet
+                ):
+                    self._gate_open = False
+                    self._gate_quiet = 0
+                    self._gate_got_final = False
+                    self._last_partial_raw = ""
+                    self._last_partial_text = ""
+
+            for text in results:
+                yield text
         elif self.backend == "whisper":
             has_voice = self.vad(data)
             chunk_samples = len(data) // 2
@@ -559,13 +749,17 @@ class STT:
             self.pre_buffer.clear()
         self.silence_count = 0
         self.is_speaking = False
+        self._reset_gate()
 
-        if self.backend == "vosk" and getattr(self, "recognizer", None) is not None:
-            try:
-                if hasattr(self.recognizer, "Reset"):
-                    self.recognizer.Reset()
-            except Exception:
-                pass
+        if self.backend == "vosk":
+            with self._rec_lock:
+                rec = getattr(self, "recognizer", None)
+                if rec is not None:
+                    try:
+                        if hasattr(rec, "Reset"):
+                            rec.Reset()
+                    except Exception:
+                        pass
 
         if hasattr(self, "_vad_model") and self._vad_model is not None:
             try:
@@ -580,108 +774,161 @@ class STT:
         Vosk's transcript so far of the utterance in progress ("" between utterances), or None for
         Whisper, which transcribes whole utterances only.
         """
-        if self.backend != "vosk" or self.recognizer is None:
+        if self.backend != "vosk":
             return None
-        return json.loads(self.recognizer.PartialResult()).get("partial", "")
+        if self._vad_model is not None and not self._gate_open:
+            return ""
+        with self._rec_lock:
+            rec = self.recognizer
+            if rec is None:
+                return None
+            return self._parse_partial(rec.PartialResult())
 
     def process(self, data):
         """
         Process audio data.
         """
         if self.backend == "vosk":
-            if self.recognizer and self.recognizer.AcceptWaveform(data):
-                answer = json.loads(self.recognizer.Result())
-                if self.config.get("audio", {}).get("stt", {}).get("speaker-recognition"):
-                    spk_sig = _load_speaker_signature(self.lang)
-                    if "spk" in answer and spk_sig:
-                        distance = cosine_dist(spk_sig, answer["spk"])
-                        if distance < 0.55 and answer.get("text"):
-                            log.info(f"Text recognized: {answer['text']}, speaker distance: {distance}")
-                            return answer["text"]
-                        else:
-                            log.info(f"Speaker distance ({distance}) exceeds threshold. Ignoring result.")
-                    elif answer.get("text"):
-                        return answer["text"]
-                else:
-                    if answer.get("text"):
-                        log.info(f"Text recognized: {answer['text']}")
-                        return answer["text"]
+            with self._rec_lock:
+                rec = self.recognizer
+                if rec and rec.AcceptWaveform(data):
+                    return self._extract_vosk_text(rec.Result())
         elif self.backend == "whisper":
             return self.transcribe_whisper(data)
 
     def check_speaker(self, data):
-        if self.backend == "vosk" and self.config.get("audio", {}).get("stt", {}).get("speaker-recognition"):
+        if self.backend == "vosk" and self._speaker_recognition:
             spk_sig = _load_speaker_signature(self.lang)
-            if self.recognizer and self.recognizer.AcceptWaveform(data):
-                answer = json.loads(self.recognizer.Result())
-                if "spk" in answer and spk_sig:
-                    distance = cosine_dist(spk_sig, answer["spk"])
-                    log.info(f"Speaker recognized with distance: {distance}")
-                    return distance < 0.40
-                return True
-            return False
+            with self._rec_lock:
+                rec = self.recognizer
+                if rec and rec.AcceptWaveform(data):
+                    answer = json.loads(rec.Result())
+                    if "spk" in answer and spk_sig:
+                        distance = cosine_dist(spk_sig, answer["spk"])
+                        log.info(f"Speaker recognized with distance: {distance}")
+                        return distance < 0.40
+                    return True
+                return False
         return True
 
     # -------- Voice Activity Detection --------
+    def _vad_max_prob(self, data) -> float:
+        if not data or len(data) < 1024:
+            return 0.0
+        vad_model = self.vad_model
+        if vad_model is None:
+            return 0.0
+        audio_float32 = np.frombuffer(data, np.int16).astype(np.float32) * (1.0 / 32768.0)
+        n = len(audio_float32)
+        if n < 512:
+            return 0.0
+        max_conf = 0.0
+        for i in range(0, n - 511, 512):
+            conf = vad_model(audio_float32[i : i + 512], 16000)
+            if conf > max_conf:
+                max_conf = conf
+        return max_conf
+
     def vad(self, data):
         """
         Detect voice activity using VAD model.
         Silero VAD requires 512 samples at 16000Hz.
         Handles arbitrary input lengths by checking 512-sample windows.
         """
-        if not data or len(data) < 512:
+        if not data or len(data) < 1024:
             return False
-        audio_int16 = np.frombuffer(data, np.int16)
-        audio_float32 = int2float(audio_int16)
-        if len(audio_float32) < 512:
+        vad_model = self.vad_model
+        if vad_model is None:
+            return False
+        audio_float32 = np.frombuffer(data, np.int16).astype(np.float32) * (1.0 / 32768.0)
+        n = len(audio_float32)
+        if n < 512:
             return False
 
-        if self.vad_model is None:
-            return False
-
-        window_size = 512
-        threshold = getattr(self, "vad_threshold", 0.5)
-        for i in range(0, len(audio_float32) - window_size + 1, window_size):
-            chunk = audio_float32[i : i + window_size]
-            confidence = self.vad_model(chunk, 16000)
+        threshold = self.vad_threshold
+        for i in range(0, n - 511, 512):
+            confidence = vad_model(audio_float32[i : i + 512], 16000)
             if confidence > threshold:
                 return True
         return False
 
-    def create_new_recognizer(self):
+    @staticmethod
+    def _grammar_json(grammar_source) -> Optional[str]:
+        if grammar_source is None:
+            return None
+        if isinstance(grammar_source, (list, set, tuple)):
+            return json.dumps(list(grammar_source), ensure_ascii=False)
+        if isinstance(grammar_source, (str, Path)) and os.path.exists(str(grammar_source)):
+            with open(str(grammar_source), "r", encoding="utf-8") as file:
+                content = file.read().strip()
+                return content or None
+        if isinstance(grammar_source, str) and grammar_source.strip().startswith("["):
+            return grammar_source.strip()
+        log.warning(f"Invalid grammar source provided: {grammar_source}")
+        return None
+
+    def create_new_recognizer(self, grammar=None, model=None):
         """
-        Initialize a new Vosk recognizer without grammar constraints (unrestricted free speech mode).
+        Initialize a new Vosk recognizer, optionally constrained by `grammar`.
         """
-        if self.backend == "vosk" and self.model:
-            recognizer = KaldiRecognizer(self.model, 16000)
+        target_model = model if model is not None else self.model
+        if self.backend == "vosk" and target_model:
+            grm_str = self._grammar_json(grammar) if grammar is not None else None
+            if grm_str is not None:
+                recognizer = KaldiRecognizer(target_model, 16000, grm_str)
+            else:
+                recognizer = KaldiRecognizer(target_model, 16000)
             if self.config.get("audio", {}).get("stt", {}).get("speaker-recognition") and self.spk_model:
                 recognizer.SetSpkModel(self.spk_model)
-            log.info("New unrestricted vosk recognizer instance created")
+            if grm_str is None:
+                log.info("New unrestricted vosk recognizer instance created")
             return recognizer
         return None
 
-    @classmethod
-    def set_grammar(cls, grammar_source, recognizer):
+    def switch_to_restricted(self, grammar_source):
+        """Switch to restricted grammar mode immediately using the loaded model."""
+        if self.backend != "vosk" or not self.model:
+            return None
+        with self._rec_lock:
+            self._mode_gen += 1
+            self.recognizer = self.create_new_recognizer(grammar=grammar_source)
+            self._reset_gate()
+            return self.recognizer
+
+    def switch_to_unrestricted(self):
         """
-        Set grammar for recognizer from file path, JSON string, or list of words/phrases.
+        Switch to unrestricted free-speech mode. If only the restricted no-Gr.fst model is loaded,
+        loads the full model on a background thread while keeping the restricted recognizer active,
+        then swaps atomically once ready.
         """
-        if recognizer is None:
-            return recognizer
-        try:
-            if isinstance(grammar_source, (list, set, tuple)):
-                recognizer.SetGrammar(json.dumps(list(grammar_source), ensure_ascii=False))
-            elif isinstance(grammar_source, (str, Path)) and os.path.exists(str(grammar_source)):
-                with open(str(grammar_source), "r", encoding="utf-8") as file:
-                    content = file.read().strip()
-                    if content:
-                        recognizer.SetGrammar(content)
-            elif isinstance(grammar_source, str) and grammar_source.strip().startswith("["):
-                recognizer.SetGrammar(grammar_source.strip())
-            else:
-                log.warning(f"Invalid grammar source provided: {grammar_source}")
-        except Exception as e:
-            log.error(f"Error setting Vosk grammar: {e}")
-        return recognizer
+        if self.backend != "vosk":
+            return None
+        with self._rec_lock:
+            self._mode_gen += 1
+            gen = self._mode_gen
+            if not self._restricted_model and self.model is not None:
+                self.recognizer = self.create_new_recognizer()
+                self._reset_gate()
+                return None
+
+        def _load_full_and_swap():
+            import time as _time
+            t0 = _time.perf_counter()
+            full_model = Model(self.model_path)
+            new_rec = self.create_new_recognizer(model=full_model)
+            elapsed_ms = (_time.perf_counter() - t0) * 1000.0
+            with self._rec_lock:
+                if self._mode_gen != gen:
+                    return
+                self.model = full_model
+                self._restricted_model = False
+                self.recognizer = new_rec
+                self._reset_gate()
+            log.debug(f"Swapped in full unrestricted Vosk model in {elapsed_ms:.1f} ms")
+
+        thread = threading.Thread(target=_load_full_and_swap, daemon=True, name="Vosk-FullLoad")
+        thread.start()
+        return thread
 
     def add_vocabulary(self, words) -> int:
         """
@@ -698,8 +945,10 @@ class STT:
 
         added, total = add_words_to_model(self.model_path, words)
         if added > 0:
-            self.model = self._load_model()
-            self.recognizer = self.create_new_recognizer()
+            restricted = self._restricted_model
+            self.model = self._load_model(restricted=restricted)
+            if not restricted:
+                self.recognizer = self.create_new_recognizer()
             log.info(f"Recompiled Vosk model '{self.model_path}': added {added} words (total: {total})")
         return added
 
