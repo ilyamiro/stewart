@@ -19,11 +19,11 @@ commands:
     synonyms:
       instagram: [insta]
     links:
-      facebook: facebook
-      google: google
-      instagram: instagram
-      mail: mail
-      twitter: twitter
-      web_telegram: web telegram
-      youtube: youtube
-      documentation: documentation
+      facebook: [facebook]
+      google: [google]
+      instagram: [instagram]
+      mail: [mail]
+      twitter: [twitter]
+      web_telegram: [web telegram]
+      youtube: [youtube]
+      documentation: [documentation]

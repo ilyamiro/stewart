@@ -126,36 +126,36 @@ commands:
       terminal: [console]
       video: [videos]
     links:
-      browser: browser
-      calendar: calendar
-      chess: chess
-      clipboard: clipboard
-      code_editor: code editor
-      discord: discord
-      documents: documents
-      downloads: downloads
+      browser: [browser]
+      calendar: [calendar]
+      chess: [chess]
+      clipboard: [clipboard]
+      code_editor: [code editor]
+      discord: [discord]
+      documents: [documents]
+      downloads: [downloads]
       launcher: [launcher, software center]
-      libra_office: libra office
-      music: music
+      libra_office: [libra office]
+      music: [music]
       notes: [notes, obsidian]
-      pictures: pictures
-      screen_recorder: screen recorder
-      settings: settings
-      steam: steam
-      telegram: telegram
-      terminal: terminal
-      video: video
-      logs: logs
+      pictures: [pictures]
+      screen_recorder: [screen recorder]
+      settings: [settings]
+      steam: [steam]
+      telegram: [telegram]
+      terminal: [terminal]
+      video: [video]
+      logs: [logs]
   close_app:
     phrases: [close]
     synonyms:
       close: [quit, exit]
     links:
-      browser: browser
-      discord: discord
-      files: files
+      browser: [browser]
+      discord: [discord]
+      files: [files]
       notes: [notes, obsidian]
-      screen_recorder: screen recorder
-      steam: steam
-      telegram: telegram
-      terminal: terminal
+      screen_recorder: [screen recorder]
+      steam: [steam]
+      telegram: [telegram]
+      terminal: [terminal]

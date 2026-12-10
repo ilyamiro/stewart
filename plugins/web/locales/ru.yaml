@@ -20,11 +20,11 @@ commands:
       инстаграм: [инст]
       ютуб: [ютюб]
     links:
-      facebook: фейсбук
-      google: гугл
-      instagram: инстаграм
-      mail: почту
-      twitter: твиттер
-      web_telegram: веб телеграм
-      youtube: ютуб
-      documentation: документацию
+      facebook: [фейсбук]
+      google: [гугл]
+      instagram: [инстаграм]
+      mail: [почту]
+      twitter: [твиттер]
+      web_telegram: [веб телеграм]
+      youtube: [ютуб]
+      documentation: [документацию]

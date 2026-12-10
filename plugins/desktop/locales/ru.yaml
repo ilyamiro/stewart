@@ -157,26 +157,26 @@ commands:
       терминал: [консоль]
       видео: [видеозаписи]
     links:
-      browser: браузер
-      calendar: календарь
-      clipboard: буфер
+      browser: [браузер]
+      calendar: [календарь]
+      clipboard: [буфер]
       launcher: [лаунчер, центр приложений]
-      chess: шахматы
+      chess: [шахматы]
       code_editor: [редактор кода, среду разработки]
-      discord: дискорд
-      documents: документы
-      downloads: загрузки
-      libra_office: редактор документов
-      music: музыку
+      discord: [дискорд]
+      documents: [документы]
+      downloads: [загрузки]
+      libra_office: [редактор документов]
+      music: [музыку]
       notes: [обсидиан, блокнот]
-      pictures: изображения
-      screen_recorder: запись экрана
-      settings: настройки
-      logs: логи
-      steam: игры
-      telegram: телеграм
-      terminal: терминал
-      video: видео
+      pictures: [изображения]
+      screen_recorder: [запись экрана]
+      settings: [настройки]
+      logs: [логи]
+      steam: [игры]
+      telegram: [телеграм]
+      terminal: [терминал]
+      video: [видео]
   close_app:
     phrases: [закрой]
     synonyms:
@@ -184,10 +184,10 @@ commands:
       наутилус: [файлы]
     links:
       notes: [блокнот, обсидиан]
-      browser: браузер
-      discord: дискорд
-      files: файлы
-      screen_recorder: запись экрана
-      steam: игры
-      telegram: телеграмм
-      terminal: терминал
+      browser: [браузер]
+      discord: [дискорд]
+      files: [файлы]
+      screen_recorder: [запись экрана]
+      steam: [игры]
+      telegram: [телеграмм]
+      terminal: [терминал]

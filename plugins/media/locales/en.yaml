@@ -11,8 +11,8 @@ commands:
   play_pause:
     phrases: [pause video, pause music, pause playback, resume video, resume playback]
     synonyms:
-      pause: [resume, unpause]
-      video: [playback, music]
+      pause: [unpause]
+      video: [playback]
     responses:
     - Yes, sir
     - Paused it, sir
