@@ -78,6 +78,11 @@ def format_time_passed(seconds):
         return f"{hours} hours and {minutes} minutes"
 
 
+def stem(word: str) -> str:
+    """The word itself: English commands have no endings to look past."""
+    return word
+
+
 def get_part_of_day():
     hour = datetime.now().hour
     if hour <= 3:

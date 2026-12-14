@@ -212,6 +212,12 @@ A locale file holds the plugin's strings (`app.locales.translate("<plugin>", "<d
 a list value picks a random variant) and how each command is said in that language. Every language
 lists every command id (and link id); a missing one is logged as a warning.
 
+Phrases need no variants for word endings: in commands of several words, words with the same
+`app.lang_utils.stem()` stand for each other, so "включи свободной режим" runs "включи свободный режим". The form said
+exactly is preferred when two commands differ only in it. Left out are one-word commands, `exact` commands, words under
+four letters, and verb forms that mean something else than the order ("выключись", "выключен", "выключил" for
+"выключи"). English `stem()` changes nothing.
+
 ```yaml
 strings:
   report: "It's {temp} outside, sir."

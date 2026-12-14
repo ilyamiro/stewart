@@ -56,7 +56,7 @@ class AppAPI:
         self.lang_utils = lang_helpers(self.lang)
 
         self.runtime = Runtime()
-        self.manager = Manager()
+        self.manager = Manager(self.lang_utils.stem)
         self.Command = Command
         self.Event = Event
         self.events = EventLogger()

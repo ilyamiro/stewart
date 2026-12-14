@@ -1,7 +1,9 @@
 import re
 import random
 from datetime import datetime
+from functools import lru_cache
 
+import snowballstemmer
 from num2words import num2words
 
 from utils.weather import fetch_weather
@@ -112,6 +114,29 @@ def is_quantity(word: str) -> bool:
     """Whether `word` is a number or a unit, in any form: "двадцать", "минуту", "процентов"."""
     return bool(find_num(word)) or any(word == form or len(word) > 4 and word[:5] == form[:5]
                                        for *forms, _ in UNITS.values() for form in forms)
+
+
+# The ending of a verb that tells what happened or what is so: "закрыл", "закрыта", "включён", "включено".
+_STATEMENT = re.compile(r"(?:[аеиуыя]л[аои]?|[её]н[аоы]?|ыт[аоы]?)$")
+
+
+@lru_cache(maxsize=4096)
+def stem(word: str) -> str:
+    """
+    The lowercase `word` without its ending: "свободный" and "свободной" both give "свободн".
+    Verb forms that mean something else than the order are marked, so that they differ from it: "выключись"
+    and "выключен" are not "выключи".
+    """
+    if word.endswith("пись"):  # a noun ("запись", "подпись"), whose "сь" the stemmer would take for a reflexive one
+        word = word[:-1]
+    # A stemmer holds the word it works on, so threads must not share one.
+    root = snowballstemmer.stemmer("russian").stemWord(word)
+    if word.endswith(("ся", "сь")):
+        return f"{root}+сь"
+    statement = _STATEMENT.search(word)
+    if statement and len(root) <= statement.start():  # otherwise it is part of the root: "смена", "сила"
+        return f"{root}+"
+    return root
 
 
 def get_part_of_day():

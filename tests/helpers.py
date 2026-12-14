@@ -4,6 +4,7 @@ from api import app as api
 from api.commands import Manager
 from app import App
 from utils.constants import DEFAULT_PLUGINS_DIR
+from utils.lang import lang_helpers
 from utils.system import load_yaml
 
 assistant = App(api)
@@ -17,7 +18,7 @@ def plugin(name):
 
 def manager(lang):
     """The bundled plugins' commands in `lang`."""
-    result = Manager()
+    result = Manager(lang_helpers(lang).stem)
     for directory in DEFAULT_PLUGINS_DIR.iterdir():
         shared = directory / "commands.yaml"
         if shared.exists():

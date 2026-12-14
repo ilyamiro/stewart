@@ -28,6 +28,24 @@ class FindNum(unittest.TestCase):
         })
 
 
+class Stem(unittest.TestCase):
+    def test_russian_endings(self):
+        for forms in ("свободный свободной свободным свободную", "музыка музыку музыкой", "файл файлы файлов",
+                      "запись записи записью", "тёплый теплый", "включи включить", "смена смену", "сила силу"):
+            with self.subTest(forms):
+                self.assertEqual(len({ru.stem(word) for word in forms.split()}), 1)
+
+    def test_russian_other_words(self):
+        for order, *others in (("выключи", "включи", "выключись", "выключен", "выключил"),
+                               ("закрой", "открой", "закрыл", "закрыта", "закрыто")):
+            for other in others:
+                with self.subTest(other):
+                    self.assertNotEqual(ru.stem(order), ru.stem(other))
+
+    def test_english_is_left_alone(self):
+        self.assertEqual(en.stem("windows"), "windows")
+
+
 class PartOfDay(unittest.TestCase):
     def test_every_hour_has_one(self):
         for lang in (en, ru):

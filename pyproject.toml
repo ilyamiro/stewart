@@ -12,6 +12,7 @@ license = { text = "AGPL-3.0-or-later" }
 dependencies = [
     "PyYAML",
     "num2words>=0.5.13",
+    "snowballstemmer>=2.2",
     "yt_dlp",
     "python-dotenv",
     "numpy>=1.26.0",

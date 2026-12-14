@@ -1,6 +1,6 @@
 import logging
 import re
-from typing import List, Dict, Optional, Any, Set, Tuple
+from typing import List, Dict, Optional, Any, Set, Tuple, Callable
 
 log = logging.getLogger("API: commands")
 
@@ -26,6 +26,9 @@ FILLERS = CONNECTORS | COMMON_NOISE | {
 # "don't" is tokenized).
 NEGATIONS = {"not", "dont", "don", "never", "не", "ни"}
 NEGATION_REACH = 3
+
+# Shorter words are only matched as they are: too little of them is left to tell them apart.
+MIN_INEXACT_LENGTH = 4
 
 _PUNCT_TABLE = str.maketrans(
     ",.!?;:()[]{}\"'`~*¿¡",
@@ -130,8 +133,13 @@ class CandidateMatch:
 
 
 class Manager:
-    def __init__(self):
+    """
+    `stem` gives a word without its ending (utils/lang/<lang>.py). Words of one stem stand for each other in
+    commands of several words, unless the command is `exact`.
+    """
+    def __init__(self, stem: Callable[[str], str] = lambda word: word):
         self.Command = Command
+        self._stem = stem
         self.commands: List[Command] = []
         self._first_keywords = {}
         self._commands_by_first_kw = {}
@@ -140,6 +148,7 @@ class Manager:
         self._word_to_cmd_indices: Dict[str, List[int]] = {}
         self._fuzzy_word_cache: Dict[str, Optional[str]] = {}
         self._words_by_len: Dict[int, List[str]] = {}
+        self._words_by_stem: Dict[str, Set[str]] = {}
         self._query_cache: Dict[str, List] = {}
 
     def find(self, request: str):
@@ -153,6 +162,7 @@ class Manager:
         self._word_to_cmd_indices = {}
         self._fuzzy_word_cache = {}
         self._words_by_len = {}
+        self._words_by_stem = {}
         self._query_cache.clear()
 
         for idx, command in enumerate(self.commands):
@@ -172,6 +182,14 @@ class Manager:
 
         for word in self._all_known_words:
             self._words_by_len.setdefault(len(word), []).append(word)
+            if len(word) >= MIN_INEXACT_LENGTH:
+                self._words_by_stem.setdefault(self._stem(word), set()).add(word)
+
+    def _other_forms(self, word: str) -> Set[str]:
+        """The known words that differ from `word` only in the ending ("свободный" for "свободной")."""
+        if len(word) < MIN_INEXACT_LENGTH:
+            return set()
+        return self._words_by_stem.get(self._stem(word), set()) - {word}
 
     def _closest_known_word(self, word: str) -> Optional[str]:
         if word in self._all_known_words:
@@ -179,7 +197,7 @@ class Manager:
         if word in self._fuzzy_word_cache:
             return self._fuzzy_word_cache[word]
         w_len = len(word)
-        if w_len < 4:
+        if w_len < MIN_INEXACT_LENGTH:
             self._fuzzy_word_cache[word] = None
             return None
         max_dist = 1 if w_len <= 5 else 2
@@ -311,7 +329,9 @@ class Manager:
                 if closest:
                     fuzzy_word_map[t.clean] = closest
 
-        all_query_words = query_words.union(fuzzy_word_map.values())
+        other_forms = {w: self._other_forms(w) for w in query_words}
+
+        all_query_words = query_words.union(fuzzy_word_map.values(), *other_forms.values())
         if all_query_words.isdisjoint(self._all_known_words):
             return tokens, []
 
@@ -336,6 +356,9 @@ class Manager:
                     if t.clean in group:
                         positions.append((t.index, 1))
                     elif t.clean in fuzzy_word_map and fuzzy_word_map[t.clean] in group:
+                        positions.append((t.index, 0))
+                    elif k_len > 1 and not group.isdisjoint(other_forms[t.clean]):
+                        # Not for one word, which has no other word to confirm it.
                         positions.append((t.index, 0))
                 if not positions:
                     possible = False

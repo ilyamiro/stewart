@@ -103,6 +103,7 @@ pypkgs.buildPythonApplication rec {
   propagatedBuildInputs = with pypkgs; [
     pyyaml
     num2words
+    snowballstemmer
     yt-dlp
     python-dotenv
     numpy

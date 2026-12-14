@@ -1,7 +1,9 @@
 import unittest
 from unittest import mock
 
+from api.commands import Command, Manager
 from tests.helpers import api, assistant, manager
+from utils.lang import ru
 
 
 class Power(unittest.TestCase):
@@ -34,6 +36,61 @@ class Power(unittest.TestCase):
 
     def test_other_commands_stay_fuzzy(self):
         self.assertEqual([c.action for c, _ in manager("ru").find("увеличь яркост")], ["brightness"])
+
+
+class Endings(unittest.TestCase):
+    """Russian words said or heard with another ending than the command has."""
+
+    def found(self, request, *commands):
+        """The actions found in `request` among `commands`, given as (phrase, action)."""
+        commands = [Command(phrase.split(), action) for phrase, action in commands]
+        result = Manager(ru.stem)
+        result.add(*commands)
+        return [c.action for c, _ in result.find(request)]
+
+    def test_form_known_from_another_phrase(self):
+        # "свободной" is a word of "включи режим свободной речи"
+        for request, way in (("включи свободной режим", "on"), ("включи свободная режим", "on"),
+                             ("выключи свободной режим", "off")):
+            with self.subTest(request):
+                tokens, matches = api.manager.match(request)
+                self.assertEqual([(m.command.action, m.command.parameters.get("way")) for m, _ in matches],
+                                 [("grammar_restrict", way)])
+                self.assertTrue(api.manager.understood(tokens, matches, api.lang_utils.is_quantity))
+
+    def test_exact_form_is_preferred(self):
+        commands = ("открой файл", "one"), ("открой файлы", "all")
+        for order in (commands, commands[::-1]):
+            self.assertEqual(self.found("открой файл", *order), ["one"])
+            self.assertEqual(self.found("открой файлы", *order), ["all"])
+
+    def test_one_word_is_not_enough(self):
+        self.assertEqual(self.found("новая музыка", ("музыку", "play"), ("музыка громче", "up")), [])
+
+    def test_reflexive_verb_is_another_word(self):
+        commands = ("выключись", "stop"), ("выключись сейчас", "stop"), ("выключи свет", "light")
+        for request in ("выключи режим распознавание", "выключи сейчас", "выключи"):
+            with self.subTest(request):
+                self.assertEqual(self.found(request, *commands), [])
+
+    def test_statements_are_not_orders(self):
+        for request in ("ночной режим включён", "почему ночной режим выключен", "я открыл файлы", "окно закрыто"):
+            with self.subTest(request):
+                self.assertEqual(manager("ru").find(request), [])
+
+    def test_exact_commands_need_their_own_words(self):
+        for request in ("выключи компьютера", "выключить компьютеры", "перезагрузи компьютера"):
+            with self.subTest(request):
+                self.assertEqual(manager("ru").find(request), [])
+
+    def test_no_two_commands_differ_only_in_endings(self):
+        seen = {}
+        for command in api.manager.commands:
+            if len(command.keywords) == 1:
+                continue
+            does = (command.action, command.parameters)
+            words = frozenset(ru.stem(word) if len(word) > 3 else word for word in command.keywords)
+            self.assertEqual(seen.setdefault(words, does), does, command.keywords)
 
 
 class Handle(unittest.TestCase):
@@ -74,6 +131,9 @@ class Handle(unittest.TestCase):
     def test_reboot_answers_once(self):
         self.run_request("перезагрузи компьютер")
         self.say.assert_not_called()  # the action speaks itself
+
+    def test_other_ending(self):
+        self.assertEqual(self.run_request("включи свободной режим"), [("grammar_restrict", "включи свободной режим")])
 
     def test_backlight_synonym(self):
         self.assertEqual([n for n, _ in self.run_request("отключи подсветку")], ["backlight"])
