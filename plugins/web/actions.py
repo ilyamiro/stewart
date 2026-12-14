@@ -1,5 +1,5 @@
 """Web browsing and search."""
-import re
+import math
 
 from api import app
 
@@ -43,15 +43,22 @@ def find_open(context="", **_):
     webbrowser.open(link["href"] if link else "https://duckduckgo.com/", autoraise=True)
 
 
+def _video_score(position, video):
+    """Popular videos near the top of the results win; a video under three minutes needs ten times the views."""
+    score = math.log10((video.get("view_count") or 0) + 1) - position / 10
+    return score if (video.get("duration") or 0) >= 180 else score - 1
+
+
 @app.action
 def find_video(context="", **_):
-    import urllib.parse
-    import urllib.request
+    """Opens the best of the first YouTube results for the request. This search does not return Shorts."""
     import webbrowser
+    import yt_dlp
 
-    html = urllib.request.urlopen(f"https://www.youtube.com/results?search_query={urllib.parse.quote(context)}")
-    video_ids = re.findall(r"watch\?v=(\S{11})", html.read().decode())
-    if video_ids:
-        webbrowser.open("https://www.youtube.com/watch?v=" + video_ids[0], autoraise=True)
+    with yt_dlp.YoutubeDL({"extract_flat": True, "quiet": True}) as ydl:
+        videos = ydl.extract_info(f"ytsearch20:{context}", download=False)["entries"]
+    if videos:
+        _, best = max(enumerate(videos), key=lambda result: _video_score(*result))
+        webbrowser.open("https://www.youtube.com/watch?v=" + best["id"], autoraise=True)
     else:
         app.say(app.locales.translate("web", "video_not_found"))

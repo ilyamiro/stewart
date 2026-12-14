@@ -113,6 +113,34 @@ class Compositor(unittest.TestCase):
             self.run_action({"SWAYSOCK": "x"}, (2, ""))
 
 
+class FindVideo(unittest.TestCase):
+    def opened(self, *videos):
+        """The id of the video opened when YouTube finds `videos`, each (id, seconds, views)."""
+        entries = [{"id": id, "duration": duration, "view_count": views} for id, duration, views in videos]
+        with mock.patch("yt_dlp.YoutubeDL") as ydl, mock.patch("webbrowser.open") as browser:
+            ydl.return_value.__enter__.return_value.extract_info.return_value = {"entries": entries}
+            plugin("web.actions").find_video("про шекспира")
+        return browser.call_args.args[0].rpartition("=")[2]
+
+    def test_prefers_popular_and_long(self):
+        self.assertEqual(self.opened(("unknown", 900, 200), ("good", 900, 200000)), "good")
+        self.assertEqual(self.opened(("short", 20, 50000), ("long", 900, 20000)), "long")
+
+    def test_short_one_far_more_popular(self):
+        self.assertEqual(self.opened(("review", 900, 100000), ("trailer", 150, 50000000)), "trailer")
+
+    def test_unknown_views_keep_the_order(self):
+        self.assertEqual(self.opened(("first", 900, None), ("second", 900, None)), "first")
+
+    def test_nothing_found(self):
+        with mock.patch("yt_dlp.YoutubeDL") as ydl, mock.patch("webbrowser.open") as browser, \
+                mock.patch.object(api, "say") as say:
+            ydl.return_value.__enter__.return_value.extract_info.return_value = {"entries": []}
+            plugin("web.actions").find_video("про шекспира")
+        browser.assert_not_called()
+        say.assert_called_once()
+
+
 class Timer(unittest.TestCase):
     def test_duration(self):
         clock = plugin("clock.actions")
