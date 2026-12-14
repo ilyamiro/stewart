@@ -247,6 +247,7 @@ class Listening(unittest.TestCase):
             partial = next(partials, None)
             if partial is None:
                 assistant.running = False
+                stt.partial.return_value = ""
                 return ["открой телеграм"]
             stt.partial.return_value = partial
             return []

@@ -202,6 +202,11 @@ class Routing(unittest.TestCase):
         with mock.patch.object(self.actions, "_answered", time.time()):
             self.assertTrue(self.takes(addressed=False))
 
+    def test_without_the_wake_word(self):
+        with mock.patch.dict(self.actions.settings, {"without-wake-word": True}):
+            self.assertTrue(self.takes(addressed=False))
+            self.assertFalse(self.takes(addressed=False, understood=True))
+
     def test_answer_to_its_question(self):
         with mock.patch.object(self.actions, "_answered", time.time()), mock.patch.object(self.actions, "_asked", True):
             self.assertTrue(self.takes(understood=True, addressed=False))

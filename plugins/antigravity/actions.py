@@ -144,7 +144,7 @@ def _reconfigure():
 def take_request(request, commands, understood, addressed, typed=False) -> bool:
     """Takes what the voice commands do not account for, and the answer to a question the agent asked."""
     in_conversation = time.time() - _answered < settings["follow-up"]
-    if not addressed and not in_conversation:
+    if not (addressed or in_conversation or settings["without-wake-word"]):
         return False
     actions = {command.action for command in commands}
     if understood and (actions & {"agent_stop", "agent_forget"}

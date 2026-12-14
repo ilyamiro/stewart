@@ -3,7 +3,7 @@
 # replaces these.
 # Every word costs the agent time: name the command and its options, nothing else.
 mail:
-  words: [почт, письм, писем, имейл, email, mail, inbox, gmail]
+  words: [почт, письм, писем, имейл, имэйл, емейл, емэйл, мейл, мэйл, мэл, email, mail, inbox, gmail]
   notes: |
     Find mail: life gmail search-emails --limit 10 [--unread-only] [--sender X] [--subject X] [--query X]
     Its text: life gmail get-email --email-id ID

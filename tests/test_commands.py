@@ -2,6 +2,7 @@ import unittest
 from unittest import mock
 
 from api.commands import Command, Manager
+from app.patience import Held
 from tests.helpers import api, assistant, manager
 from utils.lang import ru
 
@@ -164,6 +165,54 @@ class FakeSTT:
 
     def check_speaker(self, _):
         return True
+
+
+class Patience(unittest.TestCase):
+    """What is handled, and after how many seconds of silence since the recognizer gave the last text."""
+
+    def listen(self, *chunks, sounds=()):
+        """`chunks` are texts recognized or, as ("...",), words being said; numbers are seconds of silence."""
+        held, handled, waited = Held(assistant), [], 0
+        settings = assistant.config["settings"]
+        with mock.patch.dict(settings, {"patience": 1.0}), mock.patch.dict(settings["trigger"], {"trigger-mode": "disabled"}), \
+                mock.patch.object(assistant, "trigger_timed_needed", False):
+            for chunk in [*chunks, 5]:
+                if isinstance(chunk, str):
+                    held.add(chunk)
+                    waited = 0
+                for _ in range(round(chunk * 10) if isinstance(chunk, (int, float)) else 1):
+                    if held.is_over(0.1, chunk[0] if isinstance(chunk, tuple) else "", chunk in sounds):
+                        handled.append((held.take(), round(waited, 1)))
+                    waited += 0.1
+        return handled
+
+    def test_commands_at_once(self):
+        for said in ("открой телеграм", "стюарт сделай громче", "открой телеграм и сделай тише", "да"):
+            with self.subTest(said):
+                self.assertEqual(self.listen(said), [(said, 0)])
+
+    def test_other_requests_wait(self):
+        (_, short), = self.listen("что у меня на почте")
+        (_, name), = self.listen("стюарт")
+        (_, open_end), = self.listen("расскажи мне про")
+        self.assertAlmostEqual(short, 1, delta=0.2)
+        self.assertAlmostEqual(name, 2.5, delta=0.2)
+        self.assertEqual(name, open_end)
+
+    def test_thinking_in_between(self):
+        self.assertEqual(self.listen("стюарт", 2, "что у меня", 0.5, ("на",), ("на почте",), "на почте")[0][0],
+                         "стюарт что у меня на почте")
+        self.assertEqual(self.listen("стюарт", 2, "открой телеграм"), [("стюарт открой телеграм", 0)])
+
+    def test_long_words_are_waited_for(self):
+        self.assertEqual(self.listen("что у меня", *[("на",)] * 60, "на почте")[0][0], "что у меня на почте")
+
+    def test_noise_does_not_hold_it_forever(self):
+        (_, waited), = self.listen("что у меня на почте", 4, sounds=(4,))
+        self.assertAlmostEqual(waited, 2.5, delta=0.2)
+
+    def test_talk_before_the_wake_word(self):
+        self.assertEqual(self.listen("мама сказала ужин готов", 0.5, "стюарт сделай громче"), [("стюарт сделай громче", 0)])
 
 
 class Wake(unittest.TestCase):

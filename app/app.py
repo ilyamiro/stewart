@@ -8,12 +8,16 @@ import time
 from pathlib import Path
 
 from app.early import EarlyCommands
+from app.patience import Held
 from audio.input.corrector import fast_damerau_levenshtein
 from audio.input.loudness import bands
 from utils.constants import DEFAULT_CONFIG_DIR, PROJECT_DIR, USER_DATA_DIR
 from utils.system import load_yaml
 
 log = logging.getLogger("app")
+
+CHUNK = 1024  # samples read from the microphone at once
+SAMPLE_RATE = 16000
 
 
 class App:
@@ -102,13 +106,14 @@ class App:
         stt_flush = getattr(stt, "flush", None)
         stt_partial = getattr(stt, "partial", None)
         early_cmds = self.early
+        held = Held(self)
         heard = ""
         api.events.publish("status", mic="listening")
         try:
             while self.running:
                 if time.time() - self.last_time > self.config["settings"]["inactivity-threshold"]:
                     self.running = False
-                data = stream_read(1024, exception_on_overflow=False)
+                data = stream_read(CHUNK, exception_on_overflow=False)
 
                 if api.is_speaking:
                     was_speaking = True
@@ -120,17 +125,19 @@ class App:
                         stt_flush()
                     continue
 
-                got_transcript = False
-                for word in stt_listen(data):
-                    got_transcript = True
-                    self.process_trigger(word, early=early_cmds.take())
+                for text in stt_listen(data):
+                    held.add(text)
                 self._show_voice(data, stt.hearing)
-                partial = ""
-                if got_transcript:
+                words = stt_partial() if stt_partial is not None else None
+                # Whisper has no partial transcripts; it hears speech, not any sound.
+                if held.is_over(CHUNK / SAMPLE_RATE, stt.hearing if words is None else words, stt.hearing):
+                    self.process_trigger(held.take(), early=early_cmds.take())
                     early_cmds.finish()
-                elif early and stt_partial is not None:
-                    partial = stt_partial() or ""
-                    early_cmds.update(partial)
+                    partial = ""
+                else:
+                    partial = f"{held.text} {words or ''}".strip()
+                    if early:
+                        early_cmds.update(partial)
                 if partial != heard:
                     heard = partial
                     api.events.publish("partial", text=partial)

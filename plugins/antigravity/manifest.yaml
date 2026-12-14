@@ -5,6 +5,7 @@ enabled: false
 settings:
   model: gemini-4-hydrogen-low
   take-over: [find]              # actions left to the agent even when the command was understood
+  without-wake-word: false       # whether speech that no command covers reaches the agent without the wake word
   follow-up: 20                  # seconds after an answer during which no wake word is needed
   forget-after: 12               # hours without requests after which a new conversation starts
   timeout: 120                   # seconds a spoken request may take
@@ -17,6 +18,11 @@ fields:                          # how the desktop app shows them, see utils/set
     options: {gemini-4-hydrogen-low: Gemini 4 Hydrogen (low), gemini-4-neon-low: Gemini 4 Neon (low)}
     options-from: models
     custom: true
+    live: true
+  without-wake-word:
+    title: Answer without the wake word
+    description: >-
+      Sends everything said near the microphone that is no command to the agent, conversations with others included.
     live: true
   follow-up:
     title: Listen without the wake word for

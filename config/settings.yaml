@@ -37,6 +37,16 @@
           title: Run commands while you are still speaking
           description: A command starts as soon as it is certain, without waiting for the end of the sentence.
           when: {audio.stt.backend: vosk, audio.stt.speaker-recognition: false}
+        settings.patience:
+          title: Wait for more words
+          description: >-
+            How long you may pause while saying something that is no command. Commands run at once, and after the
+            wake word alone or an unfinished sentence it waits longer.
+          unit: s
+          min: 0
+          max: 5
+          step: 0.1
+          live: true
         settings.inactivity-threshold:
           title: Fall asleep after
           description: Without requests for this long, Stewart sleeps until it is called.

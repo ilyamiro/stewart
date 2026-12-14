@@ -83,6 +83,9 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   runs before the utterance ends once what follows it can only be another command (the next command is complete, or
   the next two words begin one). The last command and free-text (`continues`) commands wait for the end; a decision
   must be repeated by a newer partial transcript; speech is held (`Speech.hold/release`) until the user stops talking.
+- **Patience** (`app/patience.py`, `settings.patience`): the recognizer's silence only ends a request at once if voice
+  commands account for all of it. Other speech is held for `patience` seconds (longer after the wake word alone or an
+  unfinished sentence), and what is said meanwhile is added to it.
 - **Free speech for request handlers**: Vosk's restricted grammar turns every word outside the command vocabulary
   into one inside it ("создай файл идеи" → "удали файлы иди"). When a plugin registers a request handler
   (section 6), `App.run()` therefore starts Vosk unrestricted, whatever `speech-mode-restricted` says,
@@ -285,7 +288,7 @@ plugins:
 - Commands run unsandboxed as the user. `deny` lists those refused by their first words; it guards against misheard
   requests and is not a security boundary (`sh -c "rm …"` passes).
 - With the wake word disabled, speech reaches the agent only if it contains the wake word or follows an answer within
-  `follow-up` seconds.
+  `follow-up` seconds, unless `without-wake-word` is on: then everything that is no command does.
 - Each conversation of the desktop app (section 8) has its own agent conversation. Requests written there begin with
   `(typed)`: they are passed as written, answered in markdown, and the answer is shown instead of spoken. A model
   or `deny` list changed in the app applies after the requests in progress.

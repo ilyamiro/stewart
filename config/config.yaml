@@ -29,6 +29,7 @@ settings:
   early-execution: true
   inactivity-threshold: 300
   max-history-length: 100
+  patience: 1.0
   react-no-command: false
   text-mode: true
   trigger:
