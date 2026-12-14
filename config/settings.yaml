@@ -36,7 +36,7 @@
         settings.early-execution:
           title: Run commands while you are still speaking
           description: A command starts as soon as it is certain, without waiting for the end of the sentence.
-          when: {audio.stt.backend: vosk, audio.stt.speaker-recognition: false}
+          when: {audio.stt.backend: [vosk, gigaam], audio.stt.speaker-recognition: false}
         settings.patience:
           title: Wait for more words
           description: >-
@@ -73,8 +73,10 @@
       fields:
         audio.stt.backend:
           title: Engine
-          description: Vosk is fast and light. Whisper is more accurate, but slower and heavier.
-          options: {vosk: Vosk, whisper: Whisper}
+          description: >-
+            GigaAM is fast and by far the most accurate, for Russian only (225 MB, downloaded on first use; other languages
+            then use Vosk). Vosk is the lightest. Whisper is accurate, but slow without a graphics card.
+          options: {vosk: Vosk, gigaam: GigaAM, whisper: Whisper}
         audio.stt.speech-mode-restricted:
           title: Listen for commands only
           description: >-
@@ -128,7 +130,7 @@
           min: 0.2
           max: 5
           step: 0.1
-          when: {audio.stt.backend: whisper}
+          when: {audio.stt.backend: [gigaam, whisper]}
         audio.stt.min_speech_duration:
           title: Shortest speech
           description: Shorter sounds are ignored.
@@ -136,7 +138,7 @@
           min: 0.05
           max: 2
           step: 0.05
-          when: {audio.stt.backend: whisper}
+          when: {audio.stt.backend: [gigaam, whisper]}
         audio.stt.speaker-recognition:
           title: Listen to my voice only
           description: >-

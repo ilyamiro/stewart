@@ -182,10 +182,10 @@ class App:
                 buffer = b""
 
     def _early_execution_enabled(self) -> bool:
-        """Running commands before the utterance ends needs Vosk's partial transcripts, and no speaker
-        check (only the final transcript carries the speaker)."""
+        """Running commands before the utterance ends needs partial transcripts, which Whisper has not, and no
+        speaker check (only Vosk's final transcript carries the speaker)."""
         return (self.config["settings"].get("early-execution", True)
-                and getattr(self.stt, "backend", None) == "vosk"
+                and getattr(self.stt, "backend", None) in ("vosk", "gigaam")
                 and hasattr(self.stt, "partial")
                 and not self.config.get("audio", {}).get("stt", {}).get("speaker-recognition"))
 

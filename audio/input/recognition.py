@@ -37,6 +37,7 @@ WhisperModel = None
 openai_whisper = None
 
 from utils.constants import PROJECT_DIR, USER_CACHE_DIR, USER_DATA_DIR
+from audio.input import gigaam
 from audio.input.corrector import WhisperVoiceCorrector
 from audio.input.voice_isolator import isolate_voice
 from audio.tts import playback
@@ -91,7 +92,10 @@ class STT:
         self.config = config
         stt_cfg = self.config.get("audio", {}).get("stt", {})
         raw_backend = backend or stt_cfg.get("backend") or stt_cfg.get("provider") or stt_cfg.get("engine") or "vosk"
-        if raw_backend.lower() in ("whisper", "faster-whisper", "whisper.cpp", "whisper-cpp"):
+        transcribe = self._load_gigaam() if raw_backend == "gigaam" and lang == "ru" else None
+        if transcribe is not None:
+            self.backend = "gigaam"
+        elif raw_backend.lower() in ("whisper", "faster-whisper", "whisper.cpp", "whisper-cpp"):
             self.backend = "whisper"
         else:
             self.backend = "vosk"
@@ -115,7 +119,7 @@ class STT:
         strength = str(stt_cfg.get("strength", "high")).lower()
         preset = WHISPER_STRENGTH_PRESETS.get(strength, WHISPER_STRENGTH_PRESETS["high"])
 
-        if self.backend == "vosk":
+        if self.backend in ("vosk", "gigaam"):
             vosk_model = size or stt_cfg.get("vosk_model") or stt_cfg.get("model")
             if not vosk_model or vosk_model in ("tiny", "base", "medium", "large"):
                 vosk_model = "small"
@@ -178,6 +182,10 @@ class STT:
             self.hotwords_str = None
             self.initial_prompt = None
             log.info(f"Initialized Vosk STT engine (model: {self.size}, lang: {self.lang})")
+        elif self.backend == "gigaam":
+            self.recognizer = self.model = self.spk_model = None
+            self.utterances = gigaam.Utterances(transcribe, self.pause_threshold, self.min_speech_duration)
+            log.info("Initialized GigaAM STT engine")
         else:
             self.recognizer = None
             self.spk_model = None
@@ -198,6 +206,15 @@ class STT:
             else:
                 self.initial_prompt = f"{', '.join(configured_triggers)}, Stewart, open tab, close tab, pause video, play music, volume up, volume down, next video, set timer, turn off lights, find video."
             log.info(f"Initialized Whisper STT engine (model: {self.size}, strength: {strength}, beam_size: {self.beam_size}, lang: {self.lang})")
+
+    @staticmethod
+    def _load_gigaam():
+        """The GigaAM transcriber, or None (then Vosk takes over), e.g. without the internet to download it."""
+        try:
+            return gigaam.load()
+        except Exception as e:
+            log.error(f"GigaAM could not be loaded, using Vosk instead: {e}")
+            return None
 
     def _initialize_audio_stream(self):
         """
@@ -637,6 +654,7 @@ class STT:
         """
         Listen for speech input.
         - For Vosk: gates Kaldi behind Silero VAD in silence, feeding a pre-roll on speech onset.
+        - For GigaAM: see gigaam.Utterances.
         - For Whisper: detects speech activity, accumulates speech buffer, and transcribes upon silence.
         """
         if self.backend == "vosk":
@@ -702,6 +720,10 @@ class STT:
 
             for text in results:
                 yield text
+        elif self.backend == "gigaam":
+            for text in self.utterances.hear(data, self.vad(data)):
+                log.info(f"Text recognized: {text}")
+                yield text
         elif self.backend == "whisper":
             has_voice = self.vad(data)
             chunk_samples = len(data) // 2
@@ -741,6 +763,8 @@ class STT:
     @property
     def hearing(self) -> bool:
         """Whether someone was speaking in the latest chunk given to listen()."""
+        if self.backend == "gigaam":
+            return self.utterances.hearing
         return self._gate_open if self.backend == "vosk" else self.is_speaking
 
     def flush(self):
@@ -764,6 +788,8 @@ class STT:
         self.is_speaking = False
         self._reset_gate()
 
+        if self.backend == "gigaam":
+            self.utterances.reset()
         if self.backend == "vosk":
             with self._rec_lock:
                 rec = getattr(self, "recognizer", None)
@@ -784,9 +810,11 @@ class STT:
 
     def partial(self):
         """
-        Vosk's transcript so far of the utterance in progress ("" between utterances), or None for
-        Whisper, which transcribes whole utterances only.
+        The transcript so far of the utterance in progress ("" between utterances), or None for Whisper, which
+        transcribes whole utterances only.
         """
+        if self.backend == "gigaam":
+            return self.utterances.partial
         if self.backend != "vosk":
             return None
         if self._vad_model is not None and not self._gate_open:

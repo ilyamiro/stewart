@@ -122,6 +122,8 @@ pypkgs.buildPythonApplication rec {
     scipy
     vosk
     faster-whisper
+    onnx-asr
+    huggingface-hub
   ];
 
   makeWrapperArgs = [

@@ -67,7 +67,11 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 ## 3. Speech Subsystems
 
 ### A. Speech-to-Text (STT) — `audio/input/recognition.py`
-- **Supported Backends**: `whisper` (via `faster-whisper` CTranslate2) and `vosk` (Kaldi offline).
+- **Supported Backends**: `vosk` (Kaldi, streaming), `gigaam` (GigaAM v3 through `onnx-asr`, Russian only; with another
+  language or if it cannot be loaded, Vosk is used) and `whisper` (via `faster-whisper` CTranslate2).
+- **GigaAM** (`audio/input/gigaam.py`): transcribes whole utterances on its own thread, the one in progress again and
+  again for the partial transcript, and as soon as the user falls silent, so that the text is ready when
+  `pause_threshold` ends the utterance.
 - **Recognition Strength Presets** (`audio.stt.strength` in `config.yaml`):
   - `low` / `fast`: `tiny` model, greedy decoding (`beam_size: 1`)
   - `medium`: `base` model, beam search (`beam_size: 2`)
@@ -79,7 +83,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   - `vad_threshold`: Silero VAD threshold (default: `0.5`).
   - Pre-buffer: 350ms of audio preceding voice onset is preserved to avoid clipping initial consonants.
 - **Model Readiness**: `STT.wait_ready()` ensures background model loading / downloading is complete before speech recognition starts.
-- **Early Execution** (`app/early.py`, `settings.early-execution`, Vosk only): from Vosk's partial transcript, a command
+- **Early Execution** (`app/early.py`, `settings.early-execution`, not with Whisper): from the partial transcript, a command
   runs before the utterance ends once what follows it can only be another command (the next command is complete, or
   the next two words begin one). The last command and free-text (`continues`) commands wait for the end; a decision
   must be repeated by a newer partial transcript; speech is held (`Speech.hold/release`) until the user stops talking.
