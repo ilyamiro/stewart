@@ -18,10 +18,11 @@ void ProseStyle::apply()
     for (QTextFrame *frame : document->rootFrame()->childFrames()) {
         if (auto *table = qobject_cast<QTextTable *>(frame)) {
             QTextTableFormat format = table->format();
-            format.setBorderBrush(m_borderColor);
-            format.setCellPadding(7);
-            format.setTopMargin(4);
-            format.setBottomMargin(12);
+            format.setBorder(0);
+            format.setCellSpacing(0);
+            format.setCellPadding(8);
+            format.setLeftMargin(-8); // the text of the cells in line with the prose
+            format.setBottomMargin(4);
             table->setFormat(format);
         }
     }

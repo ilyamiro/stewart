@@ -317,5 +317,6 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   itself, except the key of the agent's model.
 - `src/client.cpp` holds the connection and the state, `src/messages.cpp` the messages of the open conversation,
   `src/blocks.cpp` splits markdown into prose and code, `src/prose.cpp` styles the prose. Everything visible is in
-  `qml/`; colours are in `qml/Theme.qml`.
+  `qml/`; colours are in `qml/Theme.qml`. Elevation is
+  shown by lighter surfaces; there are no outlines or dividing lines.
 - `STEWART_SOCKET` sets another socket path for both programs, to try changes next to a running Stewart.

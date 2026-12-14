@@ -14,17 +14,13 @@ Rectangle {
 
     signal commandsRequested(string plugin)
 
-    implicitHeight: content.implicitHeight + 2
+    implicitHeight: content.implicitHeight
     radius: Theme.radius
     color: Theme.surface
-    border.color: Theme.border
-    clip: true
 
     ColumnLayout {
         id: content
-        x: 1
-        y: 1
-        width: parent.width - 2
+        width: parent.width
         spacing: 0
 
         RowLayout {
@@ -89,7 +85,7 @@ Rectangle {
             IconButton {
                 visible: card.fields.length > 0
                 Layout.alignment: Qt.AlignTop
-                Layout.topMargin: -3
+                Layout.topMargin: -4
                 iconName: card.expanded ? "chevron-down" : "chevron-right"
                 text: card.expanded ? "Hide settings" : "Show settings"
                 onClicked: card.expanded = !card.expanded
@@ -97,7 +93,7 @@ Rectangle {
 
             Toggle {
                 Layout.alignment: Qt.AlignTop
-                Layout.topMargin: 2
+                Layout.topMargin: 0
                 on: Client.values[card.plugin.enabled] === true
                 Accessible.name: "Enable " + card.plugin.title
                 onClicked: Client.setValue(card.plugin.enabled, !on)
@@ -106,10 +102,10 @@ Rectangle {
 
         SettingRows {
             Layout.fillWidth: true
+            Layout.bottomMargin: 4
             visible: card.expanded && card.fields.length > 0
             opacity: Client.values[card.plugin.enabled] === true ? 1 : 0.5
             fields: card.fields
-            lineAbove: true
         }
     }
 }

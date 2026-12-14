@@ -7,17 +7,20 @@ AbstractButton {
     required property string iconName
     property int iconSize: 16
     property color iconColor: hovered ? Theme.text : Theme.muted
+    property bool tip: true
 
-    implicitWidth: 30
-    implicitHeight: 30
+    implicitWidth: 32
+    implicitHeight: 32
     Accessible.name: text
-    ToolTip.text: text
-    ToolTip.visible: hovered && text !== ""
-    ToolTip.delay: 600
 
-    background: Rectangle {
-        radius: 8
-        color: button.hovered || button.visualFocus ? Theme.hover : "transparent"
+    Tip {
+        visible: button.tip && button.hovered && button.text !== ""
+        text: button.text
+    }
+
+    background: ButtonSurface {
+        button: button
+        radius: height / 2
     }
     contentItem: Item {
         Icon {

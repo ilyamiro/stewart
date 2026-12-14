@@ -146,7 +146,7 @@ Rectangle {
                     contentHeight: pageColumn.implicitHeight + 2 * settings.margin
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
-                    ScrollBar.vertical: ScrollBar { implicitWidth: 8 }
+                    ScrollBar.vertical: Scroll {}
 
                     ColumnLayout {
                         id: pageColumn
@@ -206,6 +206,11 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: bars.implicitHeight + (bars.visibleChildren.length > 0 ? 28 : 0)
 
+                Fade {
+                    y: -height
+                    visible: parent.height > 0
+                    rotation: 180
+                }
                 ColumnLayout {
                     id: bars
                     y: 12
@@ -266,8 +271,7 @@ Rectangle {
         Layout.fillWidth: true
         implicitHeight: 52
         radius: Theme.radius
-        color: Theme.surface
-        border.color: Theme.border
+        color: Theme.raised
 
         RowLayout {
             anchors.fill: parent
@@ -283,29 +287,10 @@ Rectangle {
                 font.pixelSize: 13
                 elide: Text.ElideRight
             }
-            AbstractButton {
-                id: button
+            FilledButton {
                 visible: bar.action !== ""
-                implicitWidth: label.implicitWidth + 28
-                implicitHeight: 32
                 text: bar.action
                 onClicked: bar.activated()
-                background: Rectangle {
-                    radius: 8
-                    color: Theme.accent
-                    border.width: button.visualFocus ? 2 : 0
-                    border.color: Theme.text
-                    opacity: button.hovered ? 0.9 : 1
-                }
-                contentItem: Text {
-                    id: label
-                    text: button.text
-                    color: Theme.accentText
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
             }
         }
     }
@@ -318,16 +303,18 @@ Rectangle {
         property bool current: false
 
         Layout.fillWidth: true
-        implicitHeight: 36
+        implicitHeight: 38
         text: label
         Accessible.name: label
-        ToolTip.text: label
-        ToolTip.visible: settings.narrow && hovered
-        ToolTip.delay: 400
 
-        background: Rectangle {
-            radius: 8
-            color: nav.current ? Theme.surface : nav.hovered || nav.visualFocus ? Theme.hover : "transparent"
+        Tip {
+            visible: settings.narrow && nav.hovered
+            text: nav.label
+        }
+
+        background: ButtonSurface {
+            button: nav
+            color: nav.current ? Theme.selected : "transparent"
         }
         contentItem: Item {
             Icon {
@@ -335,7 +322,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 name: nav.iconName
                 size: 16
-                color: nav.current || nav.hovered ? Theme.text : Theme.muted
+                color: nav.current ? Theme.accent : nav.hovered ? Theme.text : Theme.muted
             }
             Text {
                 visible: !settings.narrow

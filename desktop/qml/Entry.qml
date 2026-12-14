@@ -4,9 +4,11 @@ import QtQuick.Controls
 TextField {
     id: entry
 
-    implicitHeight: 32
-    leftPadding: 10
-    rightPadding: 10
+    property color fill: Theme.raised
+
+    implicitHeight: 34
+    leftPadding: 12
+    rightPadding: 12
     verticalAlignment: TextInput.AlignVCenter
     color: Theme.text
     placeholderTextColor: Theme.faint
@@ -16,8 +18,8 @@ TextField {
     selectByMouse: true
 
     background: Rectangle {
-        radius: 8
-        color: Theme.background
-        border.color: entry.activeFocus ? Theme.accent : Theme.border
+        radius: Theme.controlRadius
+        color: entry.activeFocus ? Theme.focused : entry.fill
+        Behavior on color { ColorAnimation { duration: 120 } }
     }
 }

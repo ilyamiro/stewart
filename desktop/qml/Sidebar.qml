@@ -50,15 +50,15 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: 10
             Layout.rightMargin: 10
-            implicitHeight: 36
+            implicitHeight: 38
             text: "New chat"
             onClicked: {
                 Client.newChat()
                 sidebar.chosen()
             }
-            background: Rectangle {
-                radius: 8
-                color: newChat.hovered || newChat.visualFocus ? Theme.hover : "transparent"
+            background: ButtonSurface {
+                button: newChat
+                color: Theme.surface
             }
             contentItem: RowLayout {
                 spacing: 10
@@ -96,6 +96,7 @@ Rectangle {
             spacing: 2
             boundsBehavior: Flickable.StopAtBounds
             clip: true
+            ScrollBar.vertical: Scroll {}
 
             delegate: AbstractButton {
                 id: entry
@@ -112,9 +113,9 @@ Rectangle {
                 }
                 onHoveredChanged: if (!hovered) confirming = false
 
-                background: Rectangle {
-                    radius: 8
-                    color: entry.current ? Theme.surface : entry.hovered || entry.visualFocus ? Theme.hover : "transparent"
+                background: ButtonSurface {
+                    button: entry
+                    color: entry.current ? Theme.selected : "transparent"
                 }
                 contentItem: RowLayout {
                     spacing: 2

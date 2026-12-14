@@ -55,10 +55,9 @@ Rectangle {
     }
 
     implicitWidth: 150
-    implicitHeight: 32
-    radius: 8
-    color: Theme.background
-    border.color: input.activeFocus ? Theme.accent : Theme.border
+    implicitHeight: 34
+    radius: Theme.controlRadius
+    color: input.activeFocus ? Theme.focused : Theme.raised
 
     onValueChanged: pending = NaN
     onShownChanged: if (!input.activeFocus) input.text = format(shown)
@@ -88,22 +87,23 @@ Rectangle {
         spacing: 0
 
         AbstractButton {
+            id: minus
             Layout.fillHeight: true
-            implicitWidth: 28
+            implicitWidth: 30
             enabled: box.shown > box.min
             autoRepeat: true
             Accessible.name: "Decrease"
             onClicked: box.nudge(-1)
-            background: Rectangle {
-                radius: 6
-                color: parent.hovered || parent.visualFocus ? Theme.hover : "transparent"
+            background: ButtonSurface {
+                button: minus
+                radius: 8
             }
             contentItem: Item {
                 Icon {
                     anchors.centerIn: parent
                     name: "minus"
                     size: 14
-                    color: parent.parent.enabled ? Theme.muted : Theme.border
+                    color: parent.parent.enabled ? Theme.muted : Theme.track
                 }
             }
         }
@@ -136,22 +136,23 @@ Rectangle {
         }
 
         AbstractButton {
+            id: plus
             Layout.fillHeight: true
-            implicitWidth: 28
+            implicitWidth: 30
             enabled: box.shown < box.max
             autoRepeat: true
             Accessible.name: "Increase"
             onClicked: box.nudge(1)
-            background: Rectangle {
-                radius: 6
-                color: parent.hovered || parent.visualFocus ? Theme.hover : "transparent"
+            background: ButtonSurface {
+                button: plus
+                radius: 8
             }
             contentItem: Item {
                 Icon {
                     anchors.centerIn: parent
                     name: "plus"
                     size: 14
-                    color: parent.parent.enabled ? Theme.muted : Theme.border
+                    color: parent.parent.enabled ? Theme.muted : Theme.track
                 }
             }
         }

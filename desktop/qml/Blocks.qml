@@ -45,9 +45,8 @@ Column {
                         id: style
                         document: edit.textDocument
                         linkColor: Theme.accent
-                        borderColor: Theme.border
                         codeFont: Theme.mono
-                        codeBackground: Theme.surface
+                        codeBackground: Theme.raised
                     }
                     onLinkActivated: link => {
                         if (/^https?:/.test(link))

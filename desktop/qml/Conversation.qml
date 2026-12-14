@@ -26,15 +26,7 @@ Flickable {
             following = contentY >= contentHeight - height - 4
     }
 
-    ScrollBar.vertical: ScrollBar {
-        id: scrollBar
-        visible: size < 1
-        contentItem: Rectangle {
-            implicitWidth: 6
-            radius: 3
-            color: scrollBar.active ? Theme.border : Theme.hover
-        }
-    }
+    ScrollBar.vertical: Scroll { id: scrollBar }
 
     Connections {
         target: Client
@@ -56,7 +48,7 @@ Flickable {
             anchors.right: parent.right
             width: edit.width + 32
             height: edit.height + 20
-            radius: 16
+            radius: 20
             color: Theme.surface
 
             TextEdit {

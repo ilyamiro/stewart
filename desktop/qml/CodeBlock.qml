@@ -18,9 +18,8 @@ Rectangle {
     }
 
     implicitHeight: layout.implicitHeight
-    color: Theme.sidebar
+    color: Theme.surface
     radius: Theme.radius
-    border.color: Theme.border
 
     ColumnLayout {
         id: layout
@@ -29,7 +28,7 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: 14
+            Layout.leftMargin: 16
             Layout.rightMargin: 6
             Layout.topMargin: 4
 
@@ -62,9 +61,9 @@ Rectangle {
 
         Flickable {
             Layout.fillWidth: true
-            Layout.leftMargin: 14
-            Layout.rightMargin: 14
-            Layout.bottomMargin: 12
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.bottomMargin: 14
             implicitHeight: block.maximumHeight ? Math.min(edit.implicitHeight, block.maximumHeight) : edit.implicitHeight
             contentWidth: edit.implicitWidth
             contentHeight: edit.implicitHeight

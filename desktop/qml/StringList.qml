@@ -40,8 +40,8 @@ ColumnLayout {
 
                 implicitWidth: Math.min(row.implicitWidth + 20, list.width)
                 implicitHeight: 28
-                radius: 7
-                color: Theme.hover
+                radius: 8
+                color: Theme.raised
 
                 RowLayout {
                     id: row
@@ -65,7 +65,7 @@ ColumnLayout {
                         implicitWidth: 20
                         implicitHeight: 20
                         text: "Remove " + chip.modelData
-                        ToolTip.visible: false
+                        tip: false
                         onClicked: list.edited(list.current.filter((_, i) => i !== chip.index))
                     }
                 }

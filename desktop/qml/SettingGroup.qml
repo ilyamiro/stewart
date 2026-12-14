@@ -9,7 +9,7 @@ ColumnLayout {
     property var fields: []
 
     visible: !rows.empty
-    spacing: 8
+    spacing: 10
 
     Text {
         visible: group.title !== ""
@@ -22,17 +22,14 @@ ColumnLayout {
 
     Rectangle {
         Layout.fillWidth: true
-        implicitHeight: rows.implicitHeight + 2
+        implicitHeight: rows.implicitHeight + 8
         radius: Theme.radius
         color: Theme.surface
-        border.color: Theme.border
-        clip: true
 
         SettingRows {
             id: rows
-            x: 1
-            y: 1
-            width: parent.width - 2
+            y: 4
+            width: parent.width
             fields: group.fields
         }
     }

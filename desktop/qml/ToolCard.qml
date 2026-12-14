@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // Something done for a request: a command of Stewart, or a shell command the agent ran.
-Rectangle {
+Item {
     id: card
 
     required property string name
@@ -21,28 +21,28 @@ Rectangle {
         return words.charAt(0).toUpperCase() + words.slice(1)
     }
 
-    implicitHeight: layout.implicitHeight
-    radius: Theme.radius
-    color: header.hovered && !expanded ? Theme.surface : "transparent"
-    border.color: Theme.border
+    implicitHeight: layout.implicitHeight - 8
 
     ColumnLayout {
         id: layout
+        y: -4 // the line is as high as its text, its background reaches out
         width: parent.width
-        spacing: 0
+        spacing: 4
 
         AbstractButton {
             id: header
-            Layout.fillWidth: true
-            implicitHeight: 38
+            Layout.leftMargin: -10
+            Layout.maximumWidth: card.width + 20
+            implicitHeight: 32
             Accessible.name: card.label + " " + card.title
             onClicked: card.expanded = !card.expanded
 
+            background: ButtonSurface { button: header }
             contentItem: RowLayout {
                 spacing: 9
 
                 Item {
-                    Layout.leftMargin: 13
+                    Layout.leftMargin: 10
                     implicitWidth: 14
                     implicitHeight: 14
 
@@ -83,7 +83,7 @@ Rectangle {
                     font.family: card.shell ? Theme.mono : Qt.application.font.family
                 }
                 Icon {
-                    Layout.rightMargin: 12
+                    Layout.rightMargin: 10
                     size: 14
                     name: card.expanded ? "chevron-down" : "chevron-right"
                     color: Theme.faint
@@ -93,8 +93,7 @@ Rectangle {
 
         Loader {
             Layout.fillWidth: true
-            Layout.margins: 8
-            Layout.topMargin: 0
+            Layout.bottomMargin: 8
             active: card.expanded
             visible: active
             sourceComponent: ColumnLayout {

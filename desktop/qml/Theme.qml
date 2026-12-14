@@ -1,21 +1,25 @@
 pragma Singleton
 import QtQuick
 
+// Elevation is shown by lighter surfaces, not by outlines: sidebar < background < surface < raised.
 QtObject {
-    readonly property color background: "#1c1b20"
-    readonly property color sidebar: "#151419"
-    readonly property color surface: "#26252c"
-    readonly property color hover: "#302e38"
-    readonly property color border: "#36343f"
+    readonly property color sidebar: "#131217"
+    readonly property color background: "#1a191e"
+    readonly property color surface: "#232228" // cards
+    readonly property color raised: "#2f2d36" // controls on cards, menus
+    readonly property color focused: "#3b3845" // a text field being edited
+    readonly property color selected: "#2b2738" // the open page or chat
+    readonly property color track: "#4a4754" // switches that are off, scroll bars
     readonly property color text: "#ecebf1"
-    readonly property color muted: "#a09dac"
-    readonly property color faint: "#7d7a8a"
+    readonly property color muted: "#a5a2b0"
+    readonly property color faint: "#827f8f"
     readonly property color accent: "#a78bfa" // the purple of Stewart's logo
     readonly property color accentText: "#17151d"
     readonly property color success: "#7cc99b"
     readonly property color error: "#f0827f"
 
     readonly property string mono: "JetBrains Mono"
-    readonly property int radius: 10
+    readonly property int radius: 16 // of cards
+    readonly property int controlRadius: 10
     readonly property int column: 760 // the widest a conversation gets
 }

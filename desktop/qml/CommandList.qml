@@ -68,14 +68,14 @@ Item {
             Entry {
                 id: search
                 Layout.fillWidth: true
-                leftPadding: 32
+                leftPadding: 36
                 placeholderText: "Search commands"
                 Accessible.name: "Search commands"
                 onTextChanged: root.refilter()
 
                 Icon {
                     anchors.left: parent.left
-                    anchors.leftMargin: 10
+                    anchors.leftMargin: 13
                     anchors.verticalCenter: parent.verticalCenter
                     name: "search"
                     size: 14
@@ -94,11 +94,16 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: root.entries
-            spacing: 8
+            spacing: 6
             boundsBehavior: Flickable.StopAtBounds
             clip: true
             reuseItems: false
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Scroll { // beside the cards
+                parent: root
+                x: root.width + 8
+                y: list.y
+                height: list.height
+            }
 
             delegate: Item {
                 id: entry
@@ -153,17 +158,13 @@ Item {
         readonly property string title: all.length > 0 ? all[0] : command.key
         readonly property int more: Math.max(0, all.length - 1)
 
-        implicitHeight: body.implicitHeight + 2
+        implicitHeight: body.implicitHeight
         radius: Theme.radius
         color: Theme.surface
-        border.color: Theme.border
-        clip: true
 
         ColumnLayout {
             id: body
-            x: 1
-            y: 1
-            width: parent.width - 2
+            width: parent.width
             spacing: 0
 
             AbstractButton {
@@ -173,9 +174,9 @@ Item {
                 text: cmd.title
                 Accessible.name: cmd.title
                 onClicked: cmd.toggled()
-                background: Rectangle {
+                background: ButtonSurface {
+                    button: head
                     radius: Theme.radius
-                    color: head.hovered || head.visualFocus ? Theme.hover : "transparent"
                 }
                 contentItem: RowLayout {
                     spacing: 8
@@ -270,8 +271,8 @@ Item {
                 required property string modelData
                 implicitWidth: Math.min(text.implicitWidth + 20, chips.width)
                 implicitHeight: 28
-                radius: 7
-                color: Theme.hover
+                radius: 8
+                color: Theme.raised
                 Text {
                     id: text
                     anchors.fill: parent

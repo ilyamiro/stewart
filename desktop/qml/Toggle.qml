@@ -7,26 +7,39 @@ AbstractButton {
 
     property bool on: false
 
-    implicitWidth: 36
-    implicitHeight: 20
+    implicitWidth: 42
+    implicitHeight: 24
     Accessible.role: Accessible.CheckBox
     Accessible.checked: on
 
     background: Rectangle {
-        radius: 10
-        color: toggle.on ? Theme.accent : Theme.border
-        border.width: toggle.visualFocus ? 2 : 0
-        border.color: Theme.text
+        radius: 12
+        color: toggle.on ? Theme.accent : Theme.track
+        Behavior on color { ColorAnimation { duration: 140 } }
     }
     contentItem: Item {
-        Rectangle {
-            width: 14
-            height: 14
-            radius: 7
-            y: 3
-            x: toggle.on ? 19 : 3
-            color: toggle.on ? Theme.accentText : Theme.muted
-            Behavior on x { NumberAnimation { duration: 120 } }
+        Item { // the centre of the thumb
+            x: toggle.on ? 30 : 12
+            y: 12
+            Behavior on x { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: 36
+                height: 36
+                radius: 18
+                color: toggle.on ? Theme.accent : Theme.text
+                opacity: toggle.down || toggle.visualFocus ? 0.24 : toggle.hovered ? 0.1 : 0
+                Behavior on opacity { NumberAnimation { duration: 120 } }
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                width: toggle.down ? 20 : toggle.on ? 18 : 14
+                height: width
+                radius: width / 2
+                color: toggle.on ? Theme.accentText : Theme.text
+                Behavior on width { NumberAnimation { duration: 120 } }
+            }
         }
     }
 }

@@ -18,21 +18,26 @@ Rectangle {
         input.forceActiveFocus()
     }
 
-    implicitHeight: layout.implicitHeight + 18
-    radius: 18
+    implicitHeight: layout.implicitHeight + 20
+    radius: 24
     color: Theme.surface
-    border.color: input.activeFocus ? Qt.alpha(Theme.accent, 0.55) : Theme.border
 
     ColumnLayout {
         id: layout
         anchors.fill: parent
-        anchors.margins: 9
+        anchors.margins: 10
         spacing: 4
 
         ScrollView {
+            id: scroll
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(input.implicitHeight, 220)
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical: Scroll {
+                parent: scroll
+                x: scroll.width - width
+                height: scroll.height
+            }
 
             TextArea {
                 id: input
@@ -77,17 +82,17 @@ Rectangle {
                 id: action
                 // Stops the agent, unless the next request has been written already.
                 readonly property bool stops: composer.thinking && !composer.filled
-                implicitWidth: 32
-                implicitHeight: 32
+                implicitWidth: 34
+                implicitHeight: 34
                 enabled: Client.connected && (stops || composer.filled)
                 text: stops ? "Stop" : "Send"
                 Accessible.name: text
                 onClicked: stops ? Client.stop() : composer.submit()
 
-                background: Rectangle {
-                    radius: 10
-                    color: action.enabled ? Theme.accent : Theme.hover
-                    opacity: action.hovered ? 0.88 : 1
+                background: ButtonSurface {
+                    button: action
+                    radius: height / 2
+                    color: action.enabled ? Theme.accent : Theme.raised
                 }
                 contentItem: Item {
                     Icon {

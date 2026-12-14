@@ -16,8 +16,6 @@ ApplicationWindow {
     visible: true
     title: "Stewart"
     color: Theme.background
-    palette.toolTipBase: Theme.surface
-    palette.toolTipText: Theme.text
     onNarrowChanged: sidebarOpen = !narrow
     Component.onCompleted: composer.focusInput()
 
@@ -108,6 +106,11 @@ ApplicationWindow {
                 Layout.fillHeight: true
 
                 Conversation { anchors.fill: parent }
+                Fade { anchors.top: parent.top }
+                Fade {
+                    anchors.bottom: parent.bottom
+                    rotation: 180
+                }
 
                 ColumnLayout {
                     anchors.centerIn: parent
@@ -142,10 +145,9 @@ ApplicationWindow {
                 Layout.preferredWidth: composer.width
                 Layout.bottomMargin: 10
                 visible: !Client.connected
-                implicitHeight: 46
+                implicitHeight: 48
                 radius: Theme.radius
-                color: "transparent"
-                border.color: Theme.border
+                color: Theme.surface
                 onVisibleChanged: note = "Stewart is not running."
 
                 RowLayout {
@@ -159,25 +161,9 @@ ApplicationWindow {
                         elide: Text.ElideRight
                         font.pixelSize: 13
                     }
-                    AbstractButton {
-                        id: start
+                    FilledButton {
                         text: "Start"
-                        implicitWidth: 64
-                        implicitHeight: 30
                         onClicked: offline.note = Client.startStewart() ? "Starting Stewart…" : "The stewart command was not found."
-                        background: Rectangle {
-                            radius: 8
-                            color: Theme.accent
-                            opacity: start.hovered ? 0.88 : 1
-                        }
-                        contentItem: Text {
-                            text: start.text
-                            color: Theme.accentText
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
-                        }
                     }
                 }
             }

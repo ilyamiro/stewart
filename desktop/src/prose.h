@@ -13,7 +13,6 @@ class ProseStyle : public QObject
     Q_PROPERTY(QQuickTextDocument *document MEMBER m_document REQUIRED)
     Q_PROPERTY(QString codeFont MEMBER m_codeFont REQUIRED)
     Q_PROPERTY(QColor linkColor MEMBER m_linkColor REQUIRED)
-    Q_PROPERTY(QColor borderColor MEMBER m_borderColor REQUIRED)
     Q_PROPERTY(QColor codeBackground MEMBER m_codeBackground REQUIRED)
 
 public:
@@ -26,7 +25,6 @@ private:
     QQuickTextDocument *m_document = nullptr;
     QString m_codeFont;
     QColor m_linkColor;
-    QColor m_borderColor;
     QColor m_codeBackground;
     bool m_applying = false; // changing the format counts as a change of the text
 };
