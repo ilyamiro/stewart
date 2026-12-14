@@ -85,6 +85,7 @@ pypkgs.buildPythonApplication rec {
         || base == ".venv"
         || base == "__pycache__"
         || base == "docs"
+        || base == "desktop"
         || base == "result");
   };
 

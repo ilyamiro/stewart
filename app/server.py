@@ -1,0 +1,126 @@
+"""
+Connects the desktop app (desktop/) through a Unix socket, one JSON object per line in both directions.
+
+Sent to the app, by `type`: "status" (speaking, thinking, mic: listening/asleep/off, agent: its model or null,
+models: those it can be switched to, as {id, name}, version), "chats", "chat", "message" (see api/conversations.py), "partial" (the speech heard so far) and "stream"
+(the agent's answer so far). On connecting it gets the status, the chats and the current chat.
+
+Received: {"type": "send", "text"}, "stop" (the agent), "new_chat",
+{"type": "open_chat" / "delete_chat", "id"}, {"type": "set_model", "model"}.
+"""
+import asyncio
+import json
+import logging
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from utils.constants import APP_VERSION, USER_STATE_DIR
+
+log = logging.getLogger("app: server")
+
+MAX_MESSAGES = 200  # of a conversation shown in the app
+MAX_LINE = 1024 * 1024
+MAX_UNSENT = 8 * 1024 * 1024  # bytes waiting for an app that does not read them, after which it is dropped
+
+
+def socket_path() -> Path:
+    if os.environ.get("STEWART_SOCKET"):
+        return Path(os.environ["STEWART_SOCKET"])
+    return Path(os.environ.get("XDG_RUNTIME_DIR") or USER_STATE_DIR) / "stewart.sock"
+
+
+def _line(event_type, details) -> bytes:
+    if event_type == "chat":
+        details = {**details, "messages": details["messages"][-MAX_MESSAGES:]}
+    return json.dumps({"type": event_type, **details}, ensure_ascii=False).encode() + b"\n"
+
+
+class Server:
+    def __init__(self, app):
+        self.app = app
+        self.api = app.api
+        self._status = {"speaking": False, "thinking": False, "mic": "off", "agent": None, "models": [],
+                        "version": APP_VERSION}
+        self._clients = set()
+        self._loop = None
+        self._requests = ThreadPoolExecutor(max_workers=1, thread_name_prefix="server")  # one at a time, in order
+        self.api.events.subscribe(self._on_event)
+
+    def start(self):
+        threading.Thread(target=lambda: asyncio.run(self._serve()), daemon=True, name="Server").start()
+
+    async def _serve(self):
+        path = socket_path()
+        try:
+            _, writer = await asyncio.open_unix_connection(path)
+            writer.close()
+            log.warning(f"Another Stewart is serving {path}; the desktop app stays connected to that one")
+            return
+        except OSError:
+            pass  # nothing there, or a socket left by a Stewart that was killed
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            server = await asyncio.start_unix_server(self._client, path, limit=MAX_LINE)
+            path.chmod(0o600)
+        except OSError as e:
+            log.error(f"The desktop app cannot connect: {e}")
+            return
+        self._loop = asyncio.get_running_loop()
+        async with server:
+            await server.serve_forever()
+
+    def _on_event(self, event):
+        """Called on whichever thread published the event."""
+        details = event.details
+        if event.type == "status":
+            self._status.update(details)
+            details = dict(self._status)
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(self._broadcast, event.type, details)
+
+    def _broadcast(self, event_type, details):
+        if not self._clients:
+            return
+        line = _line(event_type, details)
+        for writer in list(self._clients):
+            if writer.transport.get_write_buffer_size() > MAX_UNSENT:
+                writer.transport.abort()
+            else:
+                writer.write(line)
+
+    async def _client(self, reader, writer):
+        conversations = self.api.conversations
+        writer.write(_line("status", self._status))
+        writer.write(_line("chats", {"chats": conversations.chats()}))
+        writer.write(_line("chat", {"id": conversations.current, "messages": list(conversations.messages)}))
+        self._clients.add(writer)
+        try:
+            async for line in reader:
+                self._requests.submit(self._handle, json.loads(line))
+        except (OSError, ValueError) as e:
+            log.warning(f"The desktop app was disconnected: {e}")
+        finally:
+            self._clients.discard(writer)
+            writer.close()
+
+    def _handle(self, message):
+        try:
+            match message["type"]:
+                case "send":
+                    self.app.handle(message["text"].strip(), typed=True)
+                case "stop":
+                    if "agent_stop" in self.api.actions:
+                        self.api.actions["agent_stop"]()
+                case "set_model":
+                    if "agent_model" in self.api.actions:
+                        self.api.actions["agent_model"](model=message["model"])
+                case "new_chat":
+                    self.api.conversations.new()
+                case "open_chat":
+                    self.api.conversations.open(message["id"])
+                case "delete_chat":
+                    self.api.conversations.delete(message["id"])
+        except Exception:
+            log.exception(f"Could not handle {message}")

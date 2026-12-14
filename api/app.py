@@ -8,6 +8,7 @@ from utils.system import load_lang, load_yaml
 
 from .commands import Command, Manager
 from .config import load_config
+from .conversations import Conversations
 from .events import Event, EventLogger
 from .locales import Locales
 from .plugins import load_plugins
@@ -45,6 +46,7 @@ class AppAPI:
       app.lang, app.config, app.lang_utils (number/time helpers for the active language)
       app.locales          per-plugin strings (app.locales.translate(plugin, key, **kwargs))
       app.desktop, app.audio, app.runtime, app.manager, app.Command, app.events
+      app.conversations    the conversations shown by the desktop app
       app.add_commands     add commands from commands.yaml data + phrases of the active language
     """
 
@@ -58,10 +60,11 @@ class AppAPI:
         self.Command = Command
         self.Event = Event
         self.events = EventLogger()
+        self.conversations = Conversations(self.events, self.runtime)
         self.locales = Locales()
         self.desktop = DesktopService()
         self.audio = AudioService()
-        self.speech = Speech(self.config, self.lang, self.runtime)
+        self.speech = Speech(self.config, self.lang, self.runtime, self.events, self.conversations)
 
         self.actions: dict[str, Callable] = {}
         self.start_hooks: list[Callable] = []
@@ -82,13 +85,14 @@ class AppAPI:
     def request_handler(self, func: Callable) -> Callable:
         """
         Registers `func` to be offered each request before the voice commands found in it run. It is called as
-        func(request, commands=, understood=, addressed=) and returns True to take the request over, in which
+        func(request, commands=, understood=, addressed=, typed=) and returns True to take the request over, in which
         case none of `commands` run:
           request     what was said, without the wake word and without commands already run early
           commands    the voice commands found in it
           understood  whether those commands account for everything that was said
           addressed   whether the user was certainly talking to the assistant (False: no wake word is required
                       and none was said)
+          typed       whether the request was written in the desktop app; it is then passed exactly as written
         It is called on the listening thread, so it must return at once. With a handler registered, Vosk always
         starts in free speech mode: the restricted grammar turns every other word into a command's.
         """

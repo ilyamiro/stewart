@@ -13,6 +13,17 @@ class EventLogger:
 
     def __init__(self):
         self.history = []
+        self._subscribers = []
+
+    def subscribe(self, func):
+        """Calls func(event) for each published event, on the publishing thread: it must return at once."""
+        self._subscribers.append(func)
+
+    def publish(self, event_type: str, **details):
+        """Tells the subscribers what is going on right now; published events are not kept in the history."""
+        event = Event(event_type, details)
+        for func in self._subscribers:
+            func(event)
 
     def record(self, event: Event):
         self.history.append(event)

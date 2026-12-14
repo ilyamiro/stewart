@@ -12,20 +12,14 @@ from utils.system import sanitize_filename
 log = logging.getLogger("API: speech")
 
 
-def _show_in_gui(text: str):
-    try:
-        from gui.animation import set_assistant_text
-        set_assistant_text(text)
-    except Exception:
-        pass
-
-
 class Speech:
     """Speaks text through the TTS engine, caching synthesized phrases on disk."""
 
-    def __init__(self, config: dict, lang: str, runtime):
+    def __init__(self, config: dict, lang: str, runtime, events, conversations):
         self.config = config
         self.runtime = runtime
+        self.events = events
+        self.conversations = conversations
         self.tts = TTS(config, lang)
         self.is_speaking = False
         self._lock = threading.Lock()
@@ -35,6 +29,15 @@ class Speech:
         self._held = None
         self._released = threading.Event()
         self._released.set()
+
+    def _show(self, text: str):
+        """Shows what is being said in the terminal animation and the desktop app."""
+        try:
+            from gui.animation import set_assistant_text
+            set_assistant_text(text)
+        except Exception:
+            pass
+        self.conversations.add("assistant", text=text)
 
     def hold(self):
         """Queues what is said from now on until release()."""
@@ -56,10 +59,12 @@ class Speech:
         """One sound at a time, with `is_speaking` set (the assistant does not listen to itself)."""
         with self._lock:
             self.is_speaking = True
+            self.events.publish("status", speaking=True)
             try:
                 yield
             finally:
                 self.is_speaking = False
+                self.events.publish("status", speaking=False)
 
     @property
     def _caching(self) -> bool:
@@ -89,7 +94,7 @@ class Speech:
             return
         self._released.wait()
         text = self.tts.parse_config_answers(text)
-        _show_in_gui(text)
+        self._show(text)
         if not self.tts.active:
             log.debug(f"No sound: {text}")
             return
@@ -121,7 +126,7 @@ class Speech:
                 self._held.append(((text,), {"no_audio": no_audio, "prosody": prosody, "speaker": speaker}))
                 return
         text = self.tts.parse_config_answers(text)
-        _show_in_gui(text)
+        self._show(text)
         if not self.tts.active:
             log.debug(f"No sound: {text}")
             return

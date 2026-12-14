@@ -60,7 +60,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 - New Python dependency: add it to `pyproject.toml` `dependencies` and to `propagatedBuildInputs` in `default.nix`.
   New system tool: add it to `runtimeDeps` in `default.nix`.
 
-- Tests: `python -m unittest` in `nix-shell` (they use temporary config and cache directories and run no system commands).
+- Tests: `python -m unittest discover -s tests -t .` in `nix-shell` (they use temporary config and cache directories and run no system commands).
 
 ---
 
@@ -140,6 +140,8 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 ```
 main.py              CLI entry: arguments, startup sound/greeting, STT init, main loop
 app/app.py           App: wake word, command matching, action dispatch, built-in actions
+app/server.py        the Unix socket the desktop app connects to
+desktop/             the desktop app (C++ and QML, see section 8)
 api/                 AppAPI (`from api import app`) and its services
   app.py             facade: lang, config, actions registry, say(), plugin loading
   commands.py        Command / Manager: fuzzy multi-command matching
@@ -147,7 +149,8 @@ api/                 AppAPI (`from api import app`) and its services
   plugins.py         plugin loader
   speech.py          TTS with on-disk phrase cache
   locales.py         per-plugin translated strings
-  events.py          session event history
+  events.py          session event history, and live events for the desktop app
+  conversations.py   the conversations the desktop app shows, kept on disk
   runtime.py         persistent key/value store + cache directories
   services/          desktop (compositor, windows, apps, Serpantinum CLI) and audio (mpv)
 audio/input/         speech recognition (Vosk / Whisper), VAD, voice isolation, corrector
@@ -234,10 +237,10 @@ plugin's settings, overridden key by key by `plugins.<name>`; read them from `ap
 
 - `@app.on_start`: called once, when every plugin and command is loaded.
 - `@app.request_handler`: called for each request before its commands run, as
-  `func(request, commands=, understood=, addressed=) -> bool`; returning `True` takes the request over and none of
+  `func(request, commands=, understood=, addressed=, typed=) -> bool`; returning `True` takes the request over and none of
   its commands run. `understood` (`Manager.understood()`) is true when the commands account for every word said,
   apart from fillers, quantities and the free text of `continues` commands; `addressed` is false when no wake word
-  is required and none was said. Handlers must return at once and work in their own thread.
+  is required and none was said; `typed` is true for a request written in the desktop app. Handlers must return at once and work in their own thread.
 
 ---
 
@@ -266,3 +269,28 @@ plugins:
   requests and is not a security boundary (`sh -c "rm …"` passes).
 - With the wake word disabled, speech reaches the agent only if it contains the wake word or follows an answer within
   `follow-up` seconds.
+- Each conversation of the desktop app (section 8) has its own agent conversation. Requests written there begin with
+  `(typed)`: they are passed as written, answered in markdown, and the answer is shown instead of spoken. The model
+  chosen in the app is remembered and takes precedence over `model`.
+
+---
+
+## 8. The Desktop App — `desktop/`
+
+A chat window for Stewart, in C++20 and Qt 6 Quick. It is a separate program: Stewart runs the same without it.
+
+```
+stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)  <-  app.events.publish()
+```
+
+- Build: `nix-build desktop` → `./result/bin/stewart-desktop`; `nix-shell desktop` is its development shell.
+- The protocol is described in `app/server.py`. The socket is only accessible to the user, because whoever can write
+  to it can have the agent run commands; it must not become a TCP port, which any web page could reach.
+- What was said and done, spoken or typed, goes through `app.conversations.add()` / `update()`, which keep it in
+  `~/.local/state/stewart/conversations/` and tell the app. What is only true right now (speaking, thinking, the
+  speech heard so far) is published with `app.events.publish()`. Subscribers run on the publishing thread, so they
+  must return at once.
+- `src/client.cpp` holds the connection and the state, `src/messages.cpp` the messages of the open conversation,
+  `src/blocks.cpp` splits markdown into prose and code, `src/prose.cpp` styles the prose. Everything visible is in
+  `qml/`; colours are in `qml/Theme.qml`.
+- `STEWART_SOCKET` sets another socket path for both programs, to try changes next to a running Stewart.

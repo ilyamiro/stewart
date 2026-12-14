@@ -77,6 +77,7 @@ def check_text_mode_early() -> bool:
 IS_TEXT_MODE = check_text_mode_early()
 
 from app import App  # noqa: E402  (imported after the early CLI handling)
+from app.server import Server  # noqa: E402
 from api import app as iapp  # noqa: E402
 
 STARTUP_AUDIO_DONE = threading.Event()
@@ -118,6 +119,7 @@ def main():
         set_logging(True)
 
         app = App(iapp)
+        server = Server(app)
         config = app.api.config
 
         if "--text-mode" in sys.argv or IS_TEXT_MODE:
@@ -125,6 +127,7 @@ def main():
 
         if config["settings"]["text-mode"]:
             app.start()
+            server.start()
             audio_thread = threading.Thread(
                 target=trigger_startup_feedback,
                 args=(app.api, config),
@@ -150,6 +153,7 @@ def main():
             stt_thread.start()
 
             app.start()
+            server.start()
 
             audio_thread = threading.Thread(
                 target=trigger_startup_feedback,

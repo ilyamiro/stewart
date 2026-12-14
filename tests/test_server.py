@@ -1,0 +1,247 @@
+import json
+import socket
+import tempfile
+import time
+import unittest
+from concurrent.futures import Future
+from pathlib import Path
+from unittest import mock
+
+from api.conversations import NEW_AFTER, Conversations
+from api.events import EventLogger
+from app.server import Server
+from tests.helpers import api, assistant
+from tests.test_antigravity import load_antigravity
+
+
+class ConversationsTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name) / "conversations"
+        self.stored = {}
+        self.runtime = mock.Mock(read=self.stored.get, write=self.stored.__setitem__)
+        self.conversations = self.load()
+
+    def load(self):
+        return Conversations(EventLogger(), self.runtime, self.directory)
+
+    def texts(self, conversations):
+        return [m["text"] for m in conversations.messages]
+
+    def test_kept_from_the_first_request_on(self):
+        self.conversations.add("assistant", text="hello")
+        self.assertFalse(self.directory.exists())
+        self.conversations.add("user", text="open  files")
+        self.assertEqual([c["title"] for c in self.conversations.chats()], ["open files"])
+        self.assertEqual(self.texts(self.load()), ["hello", "open  files"])
+
+    def test_changed_message(self):
+        self.conversations.add("user", text="a")
+        done = self.conversations.add("tool", state="running")
+        self.conversations.add("tool", state="running")
+        self.conversations.update(done, state="done")
+        self.assertEqual([m.get("state") for m in self.load().messages], [None, "done", "stopped"])
+
+    def test_change_in_a_conversation_left_meanwhile(self):
+        self.conversations.add("user", text="a")
+        chat = self.conversations.current
+        tool = self.conversations.add("tool", state="running")
+        self.conversations.new()
+        self.conversations.update(tool, state="done")
+        self.assertEqual(self.conversations.messages, [])
+        self.conversations.open(chat)
+        self.assertEqual(self.conversations.messages[1]["state"], "done")
+
+    def test_new_one_after_a_long_pause(self):
+        self.conversations.add("user", text="a")
+        first = self.conversations.current
+        with mock.patch("time.time", return_value=time.time() + NEW_AFTER + 1):
+            self.conversations.add("user", text="b")
+            self.assertEqual(self.texts(self.conversations), ["b"])
+            self.conversations.open(first)  # on purpose, so it is continued
+            self.conversations.add("user", text="c")
+            self.assertEqual(self.texts(self.conversations), ["a", "c"])
+
+    def test_delete(self):
+        self.conversations.add("user", text="a")
+        chat = self.conversations.current
+        self.conversations.delete("../x")
+        self.conversations.delete(chat)
+        self.assertEqual((self.conversations.chats(), self.conversations.messages), ([], []))
+        self.assertEqual(list(self.directory.iterdir()), [])
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "stewart.sock"
+        for patcher in (mock.patch.dict("os.environ", STEWART_SOCKET=str(self.path)),
+                        mock.patch.object(api.events, "_subscribers", []), mock.patch.object(api, "request_handlers", [])):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        Server(assistant).start()
+        self.connection = socket.socket(socket.AF_UNIX)
+        self.connection.settimeout(5)
+        self.addCleanup(self.connection.close)
+        for _ in range(100):
+            try:
+                self.connection.connect(str(self.path))
+                break
+            except OSError:
+                time.sleep(0.02)
+        self.lines = self.connection.makefile("r", encoding="utf-8")
+        self.addCleanup(self.lines.close)
+        self.greeting = [self.receive() for _ in range(3)]
+
+    def receive(self):
+        return json.loads(self.lines.readline())
+
+    def send(self, **message):
+        self.connection.sendall(json.dumps(message).encode() + b"\n")
+
+    def messages(self, count):
+        """The next `count` messages, whatever else is sent between them."""
+        found = []
+        while len(found) < count:
+            event = self.receive()
+            if event["type"] == "message":
+                found.append(event["message"])
+        return found
+
+    def test_greeting(self):
+        self.assertEqual([event["type"] for event in self.greeting], ["status", "chats", "chat"])
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
+    def test_command(self):
+        future = Future()
+        with mock.patch.object(assistant, "do", return_value=future), mock.patch.object(api, "say"):
+            self.send(type="send", text="Открой телеграм.")
+            user, running = self.messages(2)
+            self.assertEqual((user["type"], user["text"]), ("user", "Открой телеграм."))
+            self.assertEqual((running["name"], running["state"]), ("launch_app", "running"))
+            future.set_exception(OSError("not installed"))
+            failed, = self.messages(1)
+        self.assertEqual((failed["id"], failed["state"], failed["output"]), (running["id"], "error", "not installed"))
+
+    def test_unmatched(self):
+        with mock.patch.dict(api.config["settings"], {"react-no-command": False}):
+            self.send(type="send", text="абракадабра")
+            self.assertEqual([m["type"] for m in self.messages(2)], ["user", "unmatched"])
+
+    def test_status_is_merged(self):
+        api.events.publish("status", speaking=True)
+        status = self.receive()
+        self.assertEqual((status["speaking"], status["mic"]), (True, "off"))
+
+    def test_second_server_leaves_the_first_alone(self):
+        Server(assistant).start()
+        time.sleep(0.2)
+        self.send(type="new_chat")
+        self.assertEqual(self.receive()["type"], "chat")
+
+    def test_bad_request(self):
+        self.send(type="open_chat")
+        self.send(type="new_chat")
+        self.assertEqual(self.receive()["type"], "chat")
+
+
+class Typed(unittest.TestCase):
+    """Requests written in the desktop app."""
+
+    def test_passed_as_written(self):
+        handler = mock.Mock(return_value=True)
+        with mock.patch.object(api, "request_handlers", [handler]):
+            assistant.handle("Напиши в файл:\n  стюарт = 1", typed=True)
+        self.assertEqual(handler.call_args.args, ("Напиши в файл:\n  стюарт = 1",))
+        self.assertTrue(handler.call_args.kwargs["typed"])
+
+    def test_answer_is_shown_but_not_spoken(self):
+        actions, _ = load_antigravity()
+        session = mock.Mock(conversation="c1", ask=mock.Mock(return_value="**4**"))
+        with mock.patch.object(actions, "_session", session), mock.patch.object(api, "say_sync") as say_sync:
+            actions._answer("2+2", typed=True)
+            say_sync.assert_not_called()
+            self.assertEqual(api.conversations.messages[-1]["text"], "**4**")
+            self.assertTrue(session.ask.call_args.args[0].startswith("(typed) "))
+            actions._answer("2+2")
+            say_sync.assert_called_once()
+
+    def test_model(self):
+        actions, _ = load_antigravity()
+        session = mock.Mock(conversation="c1")
+        with mock.patch.object(actions, "_session", session), mock.patch.object(actions, "_models", [{"id": "new"}]), \
+                mock.patch.object(actions, "_requests", mock.Mock(submit=lambda func, *args: func(*args))):
+            actions.agent_model(model="unknown")
+            session.start.assert_not_called()
+            actions.agent_model(model="new")
+        session.start.assert_called_once()
+        self.assertEqual((session.command[-1], session.conversation), ("new", "c1"))
+        self.assertEqual(api.runtime.read("antigravity:model"), "new")
+
+
+class Listening(unittest.TestCase):
+    def test_speech_heard_so_far(self):
+        partials = iter(["", "открой", "открой", "открой телеграм"])
+
+        def listen(_):
+            partial = next(partials, None)
+            if partial is None:
+                assistant.running = False
+                return ["открой телеграм"]
+            stt.partial.return_value = partial
+            return []
+        stt = mock.Mock(backend="vosk", listen=listen)
+        events = []
+        with mock.patch.object(api.events, "_subscribers", [events.append]), mock.patch.object(assistant, "stt", stt), \
+                mock.patch.object(assistant, "process_trigger"), mock.patch.object(assistant, "running", True, create=True), \
+                mock.patch.object(assistant, "last_time", time.time(), create=True):
+            assistant.recognition()
+        self.assertEqual([e.details for e in events if e.type == "status"], [{"mic": "listening"}])
+        self.assertEqual([e.details["text"] for e in events if e.type == "partial"], ["открой", "открой телеграм", ""])
+
+
+class AgentProgress(unittest.TestCase):
+    def setUp(self):
+        self.actions, _ = load_antigravity()
+        self.events = []
+        patcher = mock.patch.object(api.events, "_subscribers", [lambda event: self.events.append(event)])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.progress = self.actions._Progress()
+
+    def tool(self, state, **info):
+        self.progress.step({"step_type": "tool", "state": state, "step_index": 2, "tool_info": {
+            "name": "run_command", "parameters": {"CommandLine": "ls"}, **info}})
+        return api.conversations.messages[-1]
+
+    def streamed(self):
+        return [e.details["text"] for e in self.events if e.type == "stream"]
+
+    def test_command(self):
+        self.assertEqual(self.tool("ACTIVE")["state"], "running")
+        message = self.tool("DONE", output="a\r\nb\r\n")
+        self.assertEqual((message["title"], message["state"], message["output"]), ("ls", "done", "a\nb\n"))
+
+    def test_exit_code(self):
+        for output, shown in (("Command exited with code 0.\n\nCommand output:\nhi\n", ("done", "hi\n")),
+                              ("Command exited with code 0.\n\nNo output from the command.", ("done", "")),
+                              ("Command exited with code 2.\n\nCommand output:\nno such file\n", ("error", "no such file\n"))):
+            message = self.tool("DONE", output=output)
+            self.assertEqual((message["state"], message["output"]), shown)
+
+    def test_failed_and_stopped(self):
+        self.assertEqual(self.tool("DONE", error={"message": "denied"})["output"], "denied")
+        message = self.tool("ACTIVE")
+        self.progress.end()
+        self.assertEqual(message["state"], "stopped")
+
+    def test_stream(self):
+        for text in ("Го", "тово"):
+            self.progress.step({"step_type": "agent_response", "state": "ACTIVE", "text_delta": text})
+        self.assertEqual(self.streamed(), ["Го", "Готово"])
+
+    def test_overheard_speech_is_not_streamed(self):
+        self.progress.step({"step_type": "agent_response", "state": "DONE", "text_delta": "-"})
+        self.assertEqual(self.streamed(), [])

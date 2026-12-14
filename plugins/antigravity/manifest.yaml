@@ -1,9 +1,10 @@
 name: antigravity
 enabled: false
 settings:
-  model: gemini-4-hydrogen-low   # or gemini-4-neon-low; `agy models` lists them all
+  model: gemini-4-hydrogen-low   # or gemini-4-neon-low; `agy models` lists them all. The desktop app can switch it
   take-over: [find]              # actions left to the agent even when the command was understood
   follow-up: 20                  # seconds after an answer during which no wake word is needed
   forget-after: 12               # hours without requests after which a new conversation starts
-  timeout: 120                   # seconds a request may take
+  timeout: 120                   # seconds a spoken request may take
+  timeout-typed: 1800            # the same for one written in the desktop app, which has a stop button
   deny: [sudo, rm, shred, dd, mkfs, shutdown, reboot, poweroff, systemctl poweroff, systemctl reboot]

@@ -8,7 +8,10 @@ the run_command tool only.
 """
 import json
 import logging
+import re
 import shutil
+import subprocess
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -21,11 +24,15 @@ from .session import Session, SessionError, Stopped
 log = logging.getLogger("plugin: antigravity")
 
 HOME = USER_STATE_DIR / "antigravity"
+MAX_OUTPUT = 20000  # characters of a command's output shown in the desktop app
 NOT_FOR_ME = "-"  # the agent's answer to overheard speech, see prompt.txt
+# What agy puts before a command's output
+EXIT_CODE = re.compile(r"Command exited with code (-?\d+)\.\n\n(?:Command output:\n|No output from the command\.)?")
 settings = app.config["plugins"]["antigravity"]
 
 _requests = ThreadPoolExecutor(max_workers=1, thread_name_prefix="antigravity")  # one at a time, in order
 _session = None
+_models = []  # those agy offers, as {"id", "name"}
 _answered = 0.0  # when the last answer ended
 _asked = False  # whether it was a question
 _told = time.time()  # commands run since then are unknown to the agent
@@ -69,16 +76,57 @@ def start():
         log.error("The antigravity plugin needs the `agy` command, which was not found")
         return
     _configure()
-    _session = Session(["agy", "--gemini_dir", str(HOME), "--agent", "stewart", "--model", settings["model"]],
-                       cwd=Path.home())
-    last = app.runtime.read("antigravity:conversation")
+    model = app.runtime.read("antigravity:model") or settings["model"]  # chosen in the desktop app
+    _session = Session(_command(model), cwd=Path.home())
+    last = app.runtime.read(_key())
     if last and time.time() - last["time"] < settings["forget-after"] * 3600:
         _session.conversation = last["id"]
     _session.start()
+    app.events.subscribe(_switch)
+    app.events.publish("status", agent=model)
+    threading.Thread(target=_list_models, daemon=True, name="antigravity-models").start()
     app.request_handler(take_request)
 
 
-def take_request(request, commands, understood, addressed) -> bool:
+def _command(model) -> list:
+    return ["agy", "--gemini_dir", str(HOME), "--agent", "stewart", "--model", model]
+
+
+def _list_models():
+    global _models
+    try:
+        listed = subprocess.run(["agy", "models"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                stdin=subprocess.DEVNULL, text=True, timeout=60).stdout
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log.warning(f"Could not list the models: {e}")
+        return
+    rows = [line.split("\t") for line in listed.splitlines()]
+    _models = [{"id": row[0], "name": row[1]} for row in rows if len(row) == 2]
+    app.events.publish("status", models=_models)
+
+
+def _key() -> str:
+    """Where the id of the agent's conversation belonging to the current one is stored."""
+    return f"antigravity:conversation:{app.conversations.current}"
+
+
+def _resume(conversation):
+    """Continues the agent's `conversation`, or starts a new one if None."""
+    _session.stop()
+    _session.conversation = conversation
+    _session.start()
+
+
+def _switch(event):
+    """When another conversation is opened, the agent continues what it remembers of that one."""
+    if event.type == "chat":
+        last = app.runtime.read(_key())
+        if last:
+            app.runtime.write(_key(), {**last, "time": time.time()})  # opened on purpose: not to be forgotten now
+        _resume(last["id"] if last else None)
+
+
+def take_request(request, commands, understood, addressed, typed=False) -> bool:
     """Takes what the voice commands do not account for, and the answer to a question the agent asked."""
     in_conversation = time.time() - _answered < settings["follow-up"]
     if not addressed and not in_conversation:
@@ -88,7 +136,7 @@ def take_request(request, commands, understood, addressed) -> bool:
                        or not (_asked and in_conversation or actions & set(settings["take-over"]))):
         return False
     print(f"→ Antigravity: {request}")
-    _requests.submit(_answer, request)
+    _requests.submit(_answer, request, typed)
     return True
 
 
@@ -100,26 +148,74 @@ def _since_last_request() -> str:
     return f"(Done meanwhile by voice commands: {'; '.join(done)})\n" if done else ""
 
 
-def _answer(request):
+class _Progress:
+    """Shows in the desktop app what the agent is doing: its commands, and its answer while it is being written."""
+
+    def __init__(self):
+        self.commands = {}  # running ones: step index -> message
+        self.text = ""
+
+    def step(self, step):
+        if step["step_type"] == "agent_response":
+            self.text += step.get("text_delta") or ""
+            if self.text.strip() != NOT_FOR_ME:
+                app.events.publish("stream", text=self.text)
+        elif step["step_type"] == "tool":
+            self.text = ""
+            tool, index = step["tool_info"], step.get("step_index")
+            if index not in self.commands:
+                command = tool["parameters"].get("CommandLine") or json.dumps(tool["parameters"], ensure_ascii=False)
+                self.commands[index] = app.conversations.add(
+                    "tool", name=tool.get("name", "run_command"), title=command, input=command, output="", state="running")
+            if step["state"] == "DONE":
+                error = tool.get("error")
+                output = (tool.get("output") or "").replace("\r\n", "\n")
+                exited = EXIT_CODE.match(output)
+                if exited:
+                    output = output[exited.end():]
+                output = output[-MAX_OUTPUT:]
+                if error:
+                    output = "\n".join(filter(None, (output, error.get("message"))))
+                failed = error or exited and exited[1] != "0"
+                app.conversations.update(self.commands.pop(index), state="error" if failed else "done", output=output)
+
+    def end(self):
+        for message in self.commands.values():
+            app.conversations.update(message, state="stopped")
+        app.events.publish("stream", text="")
+        app.events.publish("status", thinking=False)
+
+
+def _answer(request, typed=False):
     global _answered, _asked
-    last = app.runtime.read("antigravity:conversation")
+    key = _key()
+    last = app.runtime.read(key)
     if last and time.time() - last["time"] > settings["forget-after"] * 3600 and _session.conversation == last["id"]:
-        agent_forget()
+        app.runtime.delete(key)
+        _resume(None)
+    progress = _Progress()
+    app.events.publish("status", thinking=True)
     try:
         started = time.perf_counter()
-        answer = _session.ask(_since_last_request() + request, settings["timeout"])
+        answer = _session.ask(("(typed) " if typed else "") + _since_last_request() + request,
+                              settings["timeout-typed" if typed else "timeout"], progress.step)
         log.info(f"'{request}' answered in {time.perf_counter() - started:.1f} s: {answer}")
-        app.runtime.write("antigravity:conversation", {"id": _session.conversation, "time": time.time()})
+        app.runtime.write(key, {"id": _session.conversation, "time": time.time()})
     except Stopped:
         return
     except SessionError as e:
         log.error(f"No answer to '{request}': {e}")
         answer = app.locales.translate("antigravity", "failed")
+    finally:
+        progress.end()
     if answer == NOT_FOR_ME:
         return
     print(f'Stewart: "{answer}"')
     _asked = answer.endswith("?")
-    app.say_sync(answer, cache=False)
+    if typed:
+        app.conversations.add("assistant", text=answer)
+    else:
+        app.say_sync(answer, cache=False)
     _answered = time.time()
 
 
@@ -131,9 +227,20 @@ def agent_stop(**_):
 
 
 @app.action
+def agent_model(model, **_):
+    """Switches the agent to another model, after the requests in progress; the conversation goes on."""
+    if _session and any(model == known["id"] for known in _models):
+        _requests.submit(_set_model, model)
+
+
+def _set_model(model):
+    app.runtime.write("antigravity:model", model)
+    _session.command = _command(model)
+    _resume(_session.conversation)
+    app.events.publish("status", agent=model)
+
+
+@app.action
 def agent_forget(**_):
     if _session:
-        _session.stop()
-        _session.conversation = None
-        app.runtime.delete("antigravity:conversation")
-        _session.start()
+        app.conversations.new()  # and _switch() has the agent do the same

@@ -1,0 +1,145 @@
+import json
+import logging
+import threading
+import time
+import uuid
+
+from utils.constants import USER_STATE_DIR
+
+log = logging.getLogger("API: conversations")
+
+DIRECTORY = USER_STATE_DIR / "conversations"
+NEW_AFTER = 12 * 3600  # seconds without requests after which the next one starts a new conversation
+TITLE_LENGTH = 60
+
+
+class Conversations:
+    """
+    What was said and done, as shown by the desktop app (desktop/). Each conversation is a file of messages, one
+    JSON object per line; a changed message is appended again and replaces the earlier one with its `id`.
+
+    Messages have a `type`: user, assistant, tool (`name`, `input`, `output` and `state`: running, done, error or
+    stopped) or unmatched (no command was found in the request).
+
+    Published events: "message" (added or changed), "chat" (another conversation was opened: `id`, `messages`) and
+    "chats" (the list of conversations changed).
+    """
+
+    def __init__(self, events, runtime, directory=DIRECTORY):
+        self.events = events
+        self.runtime = runtime
+        self.directory = directory
+        self._lock = threading.RLock()
+        self._chats = self._load_chats()  # id -> {"id", "title", "time"}; only those with a request
+        self.current = runtime.read("conversation")
+        chat = self._chats.get(self.current)
+        if chat and time.time() - chat["time"] < NEW_AFTER:
+            self.messages = self._load(self.current)
+            self._last_request = chat["time"]
+        else:
+            self.current = uuid.uuid4().hex
+            self.messages = []
+            self._last_request = time.time()
+
+    def chats(self) -> list:
+        """The conversations, the latest first."""
+        with self._lock:
+            return sorted(self._chats.values(), key=lambda chat: chat["time"], reverse=True)
+
+    def add(self, message_type: str, **fields) -> dict:
+        """Adds a message to the current conversation and returns it."""
+        with self._lock:
+            if message_type == "user":
+                if self.current in self._chats and time.time() - self._last_request > NEW_AFTER:
+                    self.new()
+                self._last_request = time.time()
+            message = {"id": uuid.uuid4().hex, "chat": self.current, "type": message_type, "time": time.time(), **fields}
+            self.messages.append(message)
+            if message_type == "user":
+                chat = self._chats.get(self.current)
+                if chat:
+                    chat["time"] = message["time"]
+                    self._write(self.current, [message])
+                else:  # a conversation is kept from its first request on
+                    self._chats[self.current] = self._describe(message)
+                    self._write(self.current, self.messages)
+                    self.runtime.write("conversation", self.current)
+                self.events.publish("chats", chats=self.chats())
+            elif self.current in self._chats:
+                self._write(self.current, [message])
+            self.events.publish("message", message=dict(message))
+            return message
+
+    def update(self, message: dict, **fields):
+        """Changes a message returned by add(), even when another conversation has been opened since."""
+        with self._lock:
+            message.update(fields)
+            if message["chat"] in self._chats:
+                self._write(message["chat"], [message])
+            if message["chat"] == self.current:
+                self.events.publish("message", message=dict(message))
+
+    def new(self):
+        with self._lock:
+            self._open(uuid.uuid4().hex, [])
+
+    def open(self, chat: str):
+        with self._lock:
+            if chat in self._chats and chat != self.current:
+                self._open(chat, self._load(chat))
+
+    def delete(self, chat: str):
+        with self._lock:
+            if self._chats.pop(chat, None) is None:
+                return
+            self._path(chat).unlink(missing_ok=True)
+            self.events.publish("chats", chats=self.chats())
+            if chat == self.current:
+                self.new()
+
+    def _open(self, chat, messages):
+        self.current = chat
+        self.messages = messages
+        self._last_request = time.time()
+        self.runtime.write("conversation", chat)
+        self.events.publish("chat", id=chat, messages=list(messages))
+
+    def _path(self, chat):
+        return self.directory / f"{chat}.jsonl"
+
+    @staticmethod
+    def _describe(message) -> dict:
+        title = " ".join(message["text"].split())
+        if len(title) > TITLE_LENGTH:
+            title = title[:TITLE_LENGTH].rstrip() + "…"
+        return {"id": message["chat"], "title": title, "time": message["time"]}
+
+    def _write(self, chat, messages):
+        try:
+            self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with open(self._path(chat), "a", encoding="utf-8") as f:
+                f.writelines(json.dumps(message, ensure_ascii=False) + "\n" for message in messages)
+        except OSError as e:
+            log.error(f"Could not save the conversation: {e}")
+
+    def _load(self, chat) -> list:
+        messages = {}
+        with open(self._path(chat), encoding="utf-8") as f:
+            for line in f:
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    continue  # cut off when Stewart was killed
+                messages[message["id"]] = message
+        for message in messages.values():
+            if message.get("state") == "running":
+                message["state"] = "stopped"
+        return list(messages.values())
+
+    def _load_chats(self) -> dict:
+        chats = {}
+        for path in self.directory.glob("*.jsonl"):
+            requests = [m for m in self._load(path.stem) if m["type"] == "user"]
+            if requests:
+                chats[path.stem] = {**self._describe(requests[0]), "time": requests[-1]["time"]}
+        return chats

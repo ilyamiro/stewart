@@ -90,6 +90,8 @@ class App:
         stt_flush = getattr(stt, "flush", None)
         stt_partial = getattr(stt, "partial", None)
         early_cmds = self.early
+        heard = ""
+        api.events.publish("status", mic="listening")
         try:
             while self.running:
                 if time.time() - self.last_time > threshold:
@@ -109,10 +111,15 @@ class App:
                 for word in stt_listen(data):
                     got_transcript = True
                     self.process_trigger(word, early=early_cmds.take())
+                partial = ""
                 if got_transcript:
                     early_cmds.finish()
                 elif early and stt_partial is not None:
-                    early_cmds.update(stt_partial())
+                    partial = stt_partial() or ""
+                    early_cmds.update(partial)
+                if partial != heard:
+                    heard = partial
+                    api.events.publish("partial", text=partial)
         finally:
             early_cmds.finish()
 
@@ -121,6 +128,7 @@ class App:
         After run() ended by inactivity or "sleep": listens until the user calls, and returns the request said
         along with the wake word ("" if none). With the wake word disabled, any speech is a call.
         """
+        self.api.events.publish("status", mic="asleep")
         stt = self.stt
         need_wake_word = self.config["settings"]["trigger"]["trigger-mode"] != "disabled"
         was_speaking = False
@@ -161,10 +169,11 @@ class App:
             return None if result == "blank" else result
         return text
 
-    def handle(self, request, early=None, addressed=True):
+    def handle(self, request, early=None, addressed=True, typed=False):
         """
         Runs the commands in `request`, unless a request handler takes it over; `early` lists (command, context)
-        pairs of it already run, `addressed` tells whether the user was certainly talking to the assistant.
+        pairs of it already run, `addressed` tells whether the user was certainly talking to the assistant, `typed`
+        whether the request was written in the desktop app.
         """
         early = early or []
         if not request and not early:
@@ -182,10 +191,11 @@ class App:
             "user_request",
             {"request": request}
         ))
+        self.api.conversations.add("user", text=request.strip())
 
         manager = self.api.manager
         tokens, matches = manager.match(request)
-        if self._taken_over(request, tokens, matches, early, addressed):
+        if self._taken_over(request, tokens, matches, early, addressed, typed):
             self.last_time = time.time()
             self.api.events.trim(self.config["settings"]["max-history-length"])
             return
@@ -207,9 +217,12 @@ class App:
         if commands:
             self.last_time = time.time()
 
+            for command, _ in early:
+                self._show_command(command, "done")
             for command in remaining:
                 print(f"✓ ⚡ Executing: {command[0].action} ({' '.join(command[0].keywords)})")
-                self.do(command, request=command[2])
+                shown = self._show_command(command[0], "running")
+                self._show_result(shown, self.do(command, request=command[2]))
 
             if len(commands) == 1:
                 cmd_obj = commands[0][0]
@@ -239,10 +252,29 @@ class App:
 
         elif self.config["settings"]["react-no-command"]:
             self.api.acknowledge()
+        else:
+            self.api.conversations.add("unmatched")
 
         self.api.events.trim(self.config["settings"]["max-history-length"])
 
-    def _taken_over(self, request, tokens, matches, early, addressed) -> bool:
+    def _show_command(self, command, state):
+        """Shows a command run for the request in the desktop app."""
+        parameters = ", ".join(f"{key}={value!r}" for key, value in (command.parameters or {}).items())
+        return self.api.conversations.add("tool", name=command.action, title=" ".join(command.keywords),
+                                          input=f"{command.action}({parameters})", output="", state=state)
+
+    def _show_result(self, shown, future):
+        """Shows how the action started by do() ended."""
+        if future is None:
+            self.api.conversations.update(shown, state="error", output="There is no such action")
+            return
+
+        def finished(future):
+            error = future.exception()
+            self.api.conversations.update(shown, state="error" if error else "done", output=str(error or ""))
+        future.add_done_callback(finished)
+
+    def _taken_over(self, request, tokens, matches, early, addressed, typed) -> bool:
         """Offers the request, without the wake word and the commands run early, to the request handlers."""
         if not self.api.request_handlers:
             return False
@@ -256,9 +288,9 @@ class App:
         if not tokens:
             return False
         understood = self.api.manager.understood(tokens, matches, self.api.lang_utils.is_quantity)
-        rest = " ".join(t.text for t in tokens)
+        rest = request if typed else " ".join(t.text for t in tokens)
         commands = [match.command for match, _ in matches]
-        return any(handler(rest, commands=commands, understood=understood, addressed=addressed)
+        return any(handler(rest, commands=commands, understood=understood, addressed=addressed, typed=typed)
                    for handler in self.api.request_handlers)
 
     def process_trigger(self, request, early=None):
@@ -358,16 +390,18 @@ class App:
     def do(self, command, request=""):
         """
         Runs the action of a matched (command, context) pair in the action thread pool. An action without a
-        context gets `request`, the words the command was said in ("ten percent louder").
+        context gets `request`, the words the command was said in ("ten percent louder"). Returns its future, or
+        None if there is no such action.
         """
         cmd_obj = command[0]
         ctx = command[1] if (len(command) > 1 and command[1]) else request
         action = self.api.actions.get(cmd_obj.action)
         if not action:
             log.warning(f"Action '{cmd_obj.action}' not found")
-            return
+            return None
         future = self._action_executor.submit(action, command=cmd_obj, context=ctx, history=self.api.events.history)
         future.add_done_callback(self._log_action_error)
+        return future
 
     @staticmethod
     def _log_action_error(future):

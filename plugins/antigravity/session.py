@@ -62,10 +62,10 @@ class Session:
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
 
-    def ask(self, text: str, timeout: float) -> str:
+    def ask(self, text: str, timeout: float, on_step=None) -> str:
         """
-        Sends `text` and returns the answer. If agy fails before it has run any command, it is started again
-        and asked once more.
+        Sends `text` and returns the answer; on_step(step) is called with each `step_update`. If agy fails before
+        it has run any command, it is started again and asked once more.
         """
         self._stopped = False
         for _ in range(2):
@@ -85,6 +85,8 @@ class Session:
                         self._joined = True
                     elif event["event"] == "step_update":
                         step = event["step_update"]
+                        if on_step:
+                            on_step(step)
                         if step["step_type"] == "tool" and step["state"] == "ACTIVE":
                             acted = True
                             print(f"✓ ⚡ Antigravity: {step['tool_info']['parameters'].get('CommandLine')}")

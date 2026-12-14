@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Stewart
+Comment=Chat with the Stewart assistant
+Exec=stewart-desktop
+Icon=stewart-desktop
+Categories=Utility;
