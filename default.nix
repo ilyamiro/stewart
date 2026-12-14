@@ -85,7 +85,7 @@ pypkgs.buildPythonApplication rec {
         || base == ".venv"
         || base == "__pycache__"
         || base == "docs"
-        || base == "desktop"
+        || path == toString ./desktop
         || base == "result");
   };
 
@@ -102,6 +102,7 @@ pypkgs.buildPythonApplication rec {
 
   propagatedBuildInputs = with pypkgs; [
     pyyaml
+    ruamel-yaml
     num2words
     snowballstemmer
     yt-dlp

@@ -252,7 +252,7 @@ class TTS:
 
         text = self.parse_config_answers(text)
         voice = speaker or self.default_voice
-        speed = (prosody / 100.0) if prosody else self.speed
+        speed = (prosody or 100) / 100.0 * self.speed
 
         try:
             self.synthesize(text, path, voice=voice, speed=speed, play=not no_audio)

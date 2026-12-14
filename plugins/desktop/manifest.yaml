@@ -1,1 +1,3 @@
 name: desktop
+title: Desktop
+description: Opens and closes programs, switches windows and workspaces, opens the shell's widgets, takes screenshots and locks the session.

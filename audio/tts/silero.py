@@ -135,7 +135,7 @@ class SileroTTS:
 
         def synthesize(part):
             try:
-                return model.generate(part, speaker=speaker)
+                return model.generate(part, prosody_rate=round(self.speed * 100), speaker=speaker)
             except Exception as e:
                 raise RuntimeError(f"Silero TTS synthesis error: {e}") from e
 

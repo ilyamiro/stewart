@@ -2,20 +2,23 @@
 Connects the desktop app (desktop/) through a Unix socket, one JSON object per line in both directions.
 
 Sent to the app, by `type`: "status" (speaking, thinking, mic: listening/asleep/off, agent: its model or null,
-models: those it can be switched to, as {id, name}, version), "chats", "chat", "message" (see api/conversations.py), "partial" (the speech heard so far) and "stream"
-(the agent's answer so far). On connecting it gets the status, the chats and the current chat.
+models: those it can be switched to and microphones, as {value, title}, version), "chats", "chat", "message" (see api/conversations.py),
+"partial" (the speech heard so far), "stream" (the agent's answer so far) and "settings" (see utils/settings.py;
+restart: whether some of them wait for a restart). On connecting it gets the status, the chats and the current chat.
 
-Received: {"type": "send", "text"}, "stop" (the agent), "new_chat",
-{"type": "open_chat" / "delete_chat", "id"}, {"type": "set_model", "model"}.
+Received: {"type": "send", "text"}, "stop" (the agent), "new_chat", {"type": "open_chat" / "delete_chat", "id"},
+"settings", {"type": "set", "key", "value"}, both answered with "settings", and "restart".
 """
 import asyncio
 import json
 import logging
 import os
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from utils import settings
 from utils.constants import APP_VERSION, USER_STATE_DIR
 
 log = logging.getLogger("app: server")
@@ -42,10 +45,11 @@ class Server:
         self.app = app
         self.api = app.api
         self._status = {"speaking": False, "thinking": False, "mic": "off", "agent": None, "models": [],
-                        "version": APP_VERSION}
+                        "microphones": [], "version": APP_VERSION}
         self._clients = set()
         self._loop = None
         self._requests = ThreadPoolExecutor(max_workers=1, thread_name_prefix="server")  # one at a time, in order
+        self._started = self._values = settings.describe()["values"]  # what this Stewart runs with, and what it has now
         self.api.events.subscribe(self._on_event)
 
     def start(self):
@@ -113,9 +117,10 @@ class Server:
                 case "stop":
                     if "agent_stop" in self.api.actions:
                         self.api.actions["agent_stop"]()
-                case "set_model":
-                    if "agent_model" in self.api.actions:
-                        self.api.actions["agent_model"](model=message["model"])
+                case "settings" | "set":
+                    self._settings(message)
+                case "restart":
+                    self._restart()
                 case "new_chat":
                     self.api.conversations.new()
                 case "open_chat":
@@ -124,3 +129,21 @@ class Server:
                     self.api.conversations.delete(message["id"])
         except Exception:
             log.exception(f"Could not handle {message}")
+
+    def _settings(self, message):
+        described = settings.respond(message)
+        values = described.get("values", {})
+        live = settings.live_keys(described) if values else set()
+        for key in live:
+            if key in self._values and self._values[key] != values[key]:
+                settings.set_value(self.api.config, key, values[key])
+                self.api.events.publish("setting", key=key, value=values[key])
+        described["restart"] = any(values[key] != self._started[key]
+                                   for key in values.keys() & self._started.keys() - live)
+        self._values = values or self._values
+        self.api.events.publish("settings", **described)
+
+    def _restart(self):
+        """Starts Stewart again in place of this process, with the conversation that is open."""
+        os.environ["STEWART_CHAT"] = self.api.conversations.current
+        os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])

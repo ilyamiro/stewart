@@ -214,11 +214,19 @@ class STT:
                 "input": True,
                 "frames_per_buffer": 2048,
             }
-            if device_index is not None:
+            if device_index not in (None, ""):
                 open_kwargs["input_device_index"] = int(device_index)
             stream = self.pyaudio_instance.open(**open_kwargs)
         log.debug("PyAudio stream instance successfully opened for input")
         return stream
+
+    def microphones(self) -> list:
+        """The input devices as {value: device_index, title}."""
+        with playback.pa_lock, silence_c_stderr():
+            devices = [self.pyaudio_instance.get_device_info_by_index(i)
+                       for i in range(self.pyaudio_instance.get_device_count())]
+        return [{"value": str(device["index"]), "title": device["name"]} for device in devices
+                if device["maxInputChannels"] > 0]
 
     def _resolve_model_path(self) -> Path:
         candidate_paths = [

@@ -1,5 +1,8 @@
 import json
+import os
+import shutil
 import socket
+import sys
 import tempfile
 import time
 import unittest
@@ -12,6 +15,8 @@ from api.events import EventLogger
 from app.server import Server
 from tests.helpers import api, assistant
 from tests.test_antigravity import load_antigravity
+from utils import config, settings
+from utils.constants import USER_CONFIG_DIR
 
 
 class ConversationsTest(unittest.TestCase):
@@ -159,6 +164,39 @@ class ServerTest(unittest.TestCase):
         self.send(type="new_chat")
         self.assertEqual(self.receive()["type"], "chat")
 
+    def settings(self, **message):
+        """The answer to `message`, with the announcements of changed settings before it."""
+        self.send(**message)
+        changed = []
+        while (event := self.receive())["type"] != "settings":
+            changed.append((event["key"], event["value"]))
+        return event, changed
+
+    def test_settings(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.dict(api.config["settings"]), \
+                mock.patch.object(config, "USER_CONFIG_DIR", Path(directory)), \
+                mock.patch.object(settings, "USER_CONFIG_DIR", Path(directory)):
+            shutil.copy(USER_CONFIG_DIR / "config.yaml", directory)
+            self.settings(type="settings")
+            live, changed = self.settings(type="set", key="settings.inactivity-threshold", value=77)
+            self.assertEqual(api.config["settings"]["inactivity-threshold"], 77)
+            self.assertEqual((changed, live["restart"]), ([("settings.inactivity-threshold", 77)], False))
+            refused, changed = self.settings(type="set", key="settings.inactivity-threshold", value=-1)
+            self.assertEqual((refused["values"]["settings.inactivity-threshold"], changed), (77, []))
+            self.assertIn("between", refused["error"])
+            early = api.config["settings"]["early-execution"]
+            waiting, changed = self.settings(type="set", key="settings.early-execution", value=not early)
+            self.assertEqual((waiting["restart"], changed, api.config["settings"]["early-execution"]), (True, [], early))
+            back, _ = self.settings(type="set", key="settings.early-execution", value=early)
+            self.assertFalse(back["restart"])
+
+    def test_restart(self):
+        with mock.patch("app.server.os.execv") as execv, mock.patch.dict("os.environ"):
+            self.send(type="restart")
+            self.settings(type="settings")
+            self.assertEqual(os.environ["STEWART_CHAT"], api.conversations.current)
+        self.assertEqual(execv.call_args.args[1][1:], sys.orig_argv[1:])
+
     def test_bad_request(self):
         self.send(type="open_chat")
         self.send(type="new_chat")
@@ -189,14 +227,14 @@ class Typed(unittest.TestCase):
     def test_model(self):
         actions, _ = load_antigravity()
         session = mock.Mock(conversation="c1")
-        with mock.patch.object(actions, "_session", session), mock.patch.object(actions, "_models", [{"id": "new"}]), \
+        with mock.patch.object(actions, "_session", session), mock.patch.object(actions, "_configure"), \
+                mock.patch.dict(actions.settings, {"model": "new"}), \
                 mock.patch.object(actions, "_requests", mock.Mock(submit=lambda func, *args: func(*args))):
-            actions.agent_model(model="unknown")
+            actions._on_setting(api.Event("setting", {"key": "audio.tts.speed", "value": 1}))
             session.start.assert_not_called()
-            actions.agent_model(model="new")
+            actions._on_setting(api.Event("setting", {"key": "plugins.antigravity.model", "value": "new"}))
         session.start.assert_called_once()
         self.assertEqual((session.command[-1], session.conversation), ("new", "c1"))
-        self.assertEqual(api.runtime.read("antigravity:model"), "new")
 
 
 class Listening(unittest.TestCase):

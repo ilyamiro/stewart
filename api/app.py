@@ -2,12 +2,12 @@ import logging
 import random
 from typing import Callable
 
+from utils.config import load_config
 from utils.constants import DEFAULT_PLUGINS_DIR, USER_CONFIG_DIR, USER_PLUGINS_DIR
 from utils.lang import lang_helpers
 from utils.system import load_lang, load_yaml
 
 from .commands import Command, Manager
-from .config import load_config
 from .conversations import Conversations
 from .events import Event, EventLogger
 from .locales import Locales

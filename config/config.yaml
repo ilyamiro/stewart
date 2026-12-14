@@ -24,9 +24,6 @@ audio:
 lang:
   name: english
   prefix: en
-plugins:
-  media:
-    music-download: false
 settings:
   animation: true
   early-execution: true

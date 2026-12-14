@@ -33,8 +33,13 @@ class App:
         for builtin in (self.protocol, self.stop, self.repeat, self.grammar_restrict, self.sleep):
             self.api.action(builtin)
         self.trigger_timed_needed = self.config["settings"]["trigger"]["trigger-mode"] != "disabled"
+        self.api.events.subscribe(self._on_setting)
         for hook in self.api.start_hooks:
             hook()
+
+    def _on_setting(self, event):
+        if event.type == "setting" and event.details["key"] == "settings.trigger.trigger-mode":
+            self.trigger_timed_needed = event.details["value"] != "disabled"
 
     def run(self, stt=None, last_time=None):
         self.running = True
@@ -80,7 +85,6 @@ class App:
                 self.running = False
 
     def recognition(self):
-        threshold = int(self.config["settings"]["inactivity-threshold"])
         was_speaking = False
         early = self._early_execution_enabled()
         api = self.api
@@ -94,7 +98,7 @@ class App:
         api.events.publish("status", mic="listening")
         try:
             while self.running:
-                if time.time() - self.last_time > threshold:
+                if time.time() - self.last_time > self.config["settings"]["inactivity-threshold"]:
                     self.running = False
                 data = stream_read(1024, exception_on_overflow=False)
 

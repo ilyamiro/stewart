@@ -1,1 +1,3 @@
 name: clock
+title: Clock
+description: Tells the time and the date, sets timers and runs a stopwatch.

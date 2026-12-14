@@ -7,6 +7,7 @@ ApplicationWindow {
 
     readonly property bool narrow: width < 720
     property bool sidebarOpen: true
+    property bool settingsOpen: false
 
     width: 1120
     height: 780
@@ -22,7 +23,10 @@ ApplicationWindow {
 
     Shortcut {
         sequences: ["Ctrl+N"]
-        onActivated: Client.newChat()
+        onActivated: {
+            window.settingsOpen = false
+            Client.newChat()
+        }
     }
     Shortcut {
         sequences: ["Ctrl+B"]
@@ -30,12 +34,29 @@ ApplicationWindow {
     }
     Shortcut {
         sequences: ["Escape"]
-        enabled: Client.status.thinking === true
+        enabled: Client.status.thinking === true && !window.settingsOpen
         onActivated: Client.stop()
+    }
+
+    Shortcut {
+        sequences: ["Ctrl+,"]
+        onActivated: window.settingsOpen = !window.settingsOpen
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: window.settingsOpen
+        sourceComponent: Settings {
+            onClosed: {
+                window.settingsOpen = false
+                composer.focusInput()
+            }
+        }
     }
 
     RowLayout {
         anchors.fill: parent
+        visible: !window.settingsOpen
         spacing: 0
 
         Sidebar {
@@ -43,6 +64,7 @@ ApplicationWindow {
             Layout.preferredWidth: window.sidebarOpen ? 260 : 0
             visible: Layout.preferredWidth > 0
             onCollapse: window.sidebarOpen = false
+            onSettings: window.settingsOpen = true
             onChosen: {
                 if (window.narrow)
                     window.sidebarOpen = false

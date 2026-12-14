@@ -4,6 +4,7 @@
 
 #include <QLocalSocket>
 #include <QObject>
+#include <QProcess>
 #include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
@@ -23,9 +24,17 @@ class Client : public QObject
     Q_PROPERTY(QString partial MEMBER m_partial NOTIFY partialChanged)
     Q_PROPERTY(QVariantList stream MEMBER m_stream NOTIFY streamChanged)
     Q_PROPERTY(Messages *messages READ messages CONSTANT)
+    // The settings as utils/settings.py describes them: what there is (pages, plugins, commands), the value of each by
+    // its key, and what it is by default.
+    Q_PROPERTY(QVariantMap settings MEMBER m_settings NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap values MEMBER m_values NOTIFY valuesChanged)
+    Q_PROPERTY(QVariantMap defaults MEMBER m_defaults NOTIFY settingsChanged)
+    Q_PROPERTY(bool restartNeeded MEMBER m_restartNeeded NOTIFY valuesChanged)
+    Q_PROPERTY(QString settingsError MEMBER m_settingsError NOTIFY valuesChanged)
 
 public:
     explicit Client(QObject *parent = nullptr);
+    ~Client() override;
 
     bool connected() const { return m_socket.state() == QLocalSocket::ConnectedState; }
     Messages *messages() { return &m_messages; }
@@ -35,7 +44,9 @@ public:
     Q_INVOKABLE void newChat();
     Q_INVOKABLE void openChat(const QString &id);
     Q_INVOKABLE void deleteChat(const QString &id);
-    Q_INVOKABLE void setModel(const QString &model);
+    Q_INVOKABLE void loadSettings();
+    Q_INVOKABLE void setValue(const QString &key, const QVariant &value);
+    Q_INVOKABLE void restartStewart();
 
     // Runs `stewart` independently of this app, with the conversation shown; false if it is not installed.
     Q_INVOKABLE bool startStewart();
@@ -48,6 +59,8 @@ signals:
     void chatChanged();
     void partialChanged();
     void streamChanged();
+    void settingsChanged();
+    void valuesChanged();
 
 private:
     void connectToStewart();
@@ -56,6 +69,9 @@ private:
     void show(const QString &chat, const QVariantList &messages);
     void write(const QVariantMap &message);
     void receive(const QVariantMap &event);
+    void askSettings(const QVariantMap &message);
+    void receiveSettings(const QVariantMap &event);
+    void setSettingsError(const QString &error);
     void setPartial(const QString &partial);
     void setStream(const QString &text);
 
@@ -68,4 +84,10 @@ private:
     QString m_partial;
     QVariantList m_stream;
     Messages m_messages;
+    QProcess m_settingsHelper; // `stewart --settings`, while Stewart itself is not running
+    QVariantMap m_settings;
+    QVariantMap m_values;
+    QVariantMap m_defaults;
+    bool m_restartNeeded = false;
+    QString m_settingsError;
 };

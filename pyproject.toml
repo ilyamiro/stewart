@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 license = { text = "AGPL-3.0-or-later" }
 dependencies = [
     "PyYAML",
+    "ruamel.yaml>=0.18",
     "num2words>=0.5.13",
     "snowballstemmer>=2.2",
     "yt_dlp",

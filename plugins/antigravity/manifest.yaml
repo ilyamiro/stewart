@@ -1,10 +1,56 @@
 name: antigravity
+title: Antigravity
+description: Hands what no command covers to Google's Antigravity agent, which can run programs and remembers the conversation. Needs the agy command.
 enabled: false
 settings:
-  model: gemini-4-hydrogen-low   # or gemini-4-neon-low; `agy models` lists them all. The desktop app can switch it
+  model: gemini-4-hydrogen-low
   take-over: [find]              # actions left to the agent even when the command was understood
   follow-up: 20                  # seconds after an answer during which no wake word is needed
   forget-after: 12               # hours without requests after which a new conversation starts
   timeout: 120                   # seconds a spoken request may take
   timeout-typed: 1800            # the same for one written in the desktop app, which has a stop button
   deny: [sudo, rm, shred, dd, mkfs, shutdown, reboot, poweroff, systemctl poweroff, systemctl reboot]
+fields:                          # how the desktop app shows them, see utils/settings.py
+  model:
+    title: Model
+    description: All models of your account are listed while Stewart runs with this plugin.
+    options: {gemini-4-hydrogen-low: Gemini 4 Hydrogen (low), gemini-4-neon-low: Gemini 4 Neon (low)}
+    options-from: models
+    custom: true
+    live: true
+  follow-up:
+    title: Listen without the wake word for
+    description: How long after an answer you can go on talking without saying Stewart's name.
+    unit: s
+    max: 600
+    step: 5
+    live: true
+  forget-after:
+    title: Forget after
+    description: Without requests for this long, the agent starts a new conversation.
+    unit: h
+    min: 1
+    max: 720
+    live: true
+  timeout:
+    title: Time for a spoken request
+    unit: s
+    min: 10
+    max: 3600
+    step: 10
+    live: true
+  timeout-typed:
+    title: Time for a typed request
+    unit: s
+    min: 10
+    max: 86400
+    step: 60
+    live: true
+  take-over:
+    title: Actions left to the agent
+    description: Commands with these actions always go to the agent, even when they were understood.
+    live: true
+  deny:
+    title: Forbidden programs
+    description: What the agent may not run.
+    live: true

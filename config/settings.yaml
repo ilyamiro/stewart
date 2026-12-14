@@ -1,0 +1,224 @@
+# The settings shown by the desktop app, by their path in config.yaml; utils/settings.py explains the entries.
+# Plugins describe theirs in manifest.yaml. `{lang}` is the language in use.
+- id: general
+  title: General
+  groups:
+    - fields:
+        lang.prefix:
+          title: Language
+          description: What Stewart speaks, understands and takes commands in.
+          options: {en: English, ru: Русский}
+    - title: Wake word
+      fields:
+        settings.trigger.trigger-mode:
+          title: Say the wake word
+          description: Whether you have to say Stewart's name for it to listen to a request.
+          options: {enabled: Every time, timed: "Once, then for a while not", disabled: Never}
+          live: true
+        settings.trigger.trigger-time:
+          title: Listen without it for
+          description: How long requests need no wake word after it was said.
+          unit: s
+          min: 1
+          max: 3600
+          step: 5
+          when: {settings.trigger.trigger-mode: timed}
+          live: true
+        specifications.{lang}.triggers:
+          title: Wake words
+          description: The names Stewart answers to, along with what speech recognition tends to hear instead.
+    - title: Behavior
+      fields:
+        settings.react-no-command:
+          title: Answer when nothing was understood
+          description: Stewart says “Yes, sir?” when a request matches no command.
+          live: true
+        settings.early-execution:
+          title: Run commands while you are still speaking
+          description: A command starts as soon as it is certain, without waiting for the end of the sentence.
+          when: {audio.stt.backend: vosk, audio.stt.speaker-recognition: false}
+        settings.inactivity-threshold:
+          title: Fall asleep after
+          description: Without requests for this long, Stewart sleeps until it is called.
+          unit: s
+          min: 10
+          max: 86400
+          step: 30
+          live: true
+        settings.max-history-length:
+          title: Remembered events
+          description: How many requests and commands of this session are kept in memory, for “repeat” and the like.
+          min: 10
+          max: 10000
+          step: 10
+          live: true
+        settings.text-mode:
+          title: Text mode
+          description: No microphone. Stewart only takes what is typed here or in its terminal.
+
+- id: listening
+  title: Listening
+  groups:
+    - title: Speech recognition
+      fields:
+        audio.stt.backend:
+          title: Engine
+          description: Vosk is fast and light. Whisper is more accurate, but slower and heavier.
+          options: {vosk: Vosk, whisper: Whisper}
+        audio.stt.speech-mode-restricted:
+          title: Listen for commands only
+          description: >-
+            Everything you say is heard as words of the commands, which makes them more reliable. Off means free speech.
+            It has no effect while a plugin such as Antigravity answers free requests.
+          when: {audio.stt.backend: vosk}
+        audio.stt.model:
+          title: Model
+          description: Larger models are more accurate and slower. They are downloaded on first use.
+          options: {tiny: Tiny, base: Base, small: Small, medium: Medium, large-v3: Large, large-v3-turbo: Large turbo}
+          custom: true
+          when: {audio.stt.backend: whisper}
+        audio.stt.beam_size:
+          title: Search width
+          description: How many possible transcripts are compared. More is slower and a little more accurate.
+          default: 5
+          min: 1
+          max: 10
+          when: {audio.stt.backend: whisper}
+        audio.stt.device:
+          title: Run on
+          description: The hardware that runs the model.
+          default: auto
+          options: {auto: Automatic, cpu: Processor, cuda: Graphics card (CUDA)}
+          when: {audio.stt.backend: whisper}
+        audio.stt.compute_type:
+          title: Precision
+          description: Less precise numbers are faster and need less memory.
+          default: default
+          options: {default: Automatic, int8: int8, int8_float16: int8 + float16, float16: float16, float32: float32}
+          when: {audio.stt.backend: whisper}
+    - title: Microphone
+      fields:
+        audio.stt.device_index:
+          title: Microphone
+          description: The other microphones are listed while Stewart runs with its microphone on.
+          options: {"": System default}
+          options-from: microphones
+        audio.stt.vad_threshold:
+          title: Speech threshold
+          description: >-
+            How certain it must be that a sound is speech. Lower picks up quieter speech and more noise.
+            Vosk treats anything above 0.25 as 0.25.
+          min: 0.05
+          max: 0.95
+          step: 0.05
+        audio.stt.pause_threshold:
+          title: Pause that ends a request
+          description: How long you have to be silent for the request to be over.
+          unit: s
+          min: 0.2
+          max: 5
+          step: 0.1
+          when: {audio.stt.backend: whisper}
+        audio.stt.min_speech_duration:
+          title: Shortest speech
+          description: Shorter sounds are ignored.
+          unit: s
+          min: 0.05
+          max: 2
+          step: 0.05
+          when: {audio.stt.backend: whisper}
+        audio.stt.speaker-recognition:
+          title: Listen to my voice only
+          description: >-
+            Ignores other people. Needs your voice signature in ~/.local/share/stewart/vectors, made with
+            scripts/create_spk_sig.py.
+          when: {audio.stt.backend: vosk}
+    - title: Vocabulary
+      fields:
+        specifications.{lang}.audio.stt.restricted-add-line:
+          title: Additional words
+          description: Words to recognize besides those of the commands, such as numbers, separated by spaces.
+          when: {audio.stt.backend: vosk, audio.stt.speech-mode-restricted: true}
+
+- id: voice
+  title: Voice
+  groups:
+    - fields:
+        audio.tts.enable:
+          title: Speak
+          description: When off, answers are only shown.
+          live: true
+        audio.tts.engine:
+          title: Engine
+          description: Russian is always spoken by Silero.
+          options: {supertonic: Supertonic}
+          languages: [en]
+          live: true
+        audio.tts.speed:
+          title: Speed
+          unit: ×
+          min: 0.5
+          max: 2
+          step: 0.05
+          live: true
+    - title: Speaker
+      fields:
+        audio.tts.{lang}.sex:
+          title: Voice
+          options: {m: Male, f: Female}
+          live: true
+        audio.tts.en.m:
+          title: Male voice
+          options: {M1: Male 1, M2: Male 2, M3: Male 3, M4: Male 4, M5: Male 5}
+          languages: [en]
+          when: {audio.tts.en.sex: m}
+          live: true
+        audio.tts.en.f:
+          title: Female voice
+          options: {F1: Female 1, F2: Female 2, F3: Female 3, F4: Female 4, F5: Female 5}
+          languages: [en]
+          when: {audio.tts.en.sex: f}
+          live: true
+        audio.tts.ru.m:
+          title: Male voice
+          options: {aidar: Aidar, eugene: Eugene}
+          languages: [ru]
+          when: {audio.tts.ru.sex: m}
+          live: true
+        audio.tts.ru.f:
+          title: Female voice
+          options: {baya: Baya, kseniya: Kseniya, xenia: Xenia}
+          languages: [ru]
+          when: {audio.tts.ru.sex: f}
+          live: true
+    - title: Storage
+      fields:
+        audio.tts.enable-caching:
+          title: Keep spoken answers
+          description: Answers that were already spoken are played from disk at once.
+          live: true
+
+- id: startup
+  title: Start-up
+  groups:
+    - fields:
+        start-up.sound-enable:
+          title: Play a sound
+        start-up.sound-path:
+          title: Sound file
+          description: A WAV file. The built-in sound is played if it does not exist.
+          when: {start-up.sound-enable: true}
+        start-up.voice-enable:
+          title: Greet me
+          description: Stewart says one of the greetings when it starts.
+        settings.animation:
+          title: Show the animation
+          description: The animated window that shows what is being said.
+    - title: Greetings
+      fields:
+        specifications.{lang}.start-up.answers:
+          title: Greetings
+          description: >-
+            One is picked at random. [get_part_of_day] and [get_weather_description] are replaced by the time of day
+            and the weather.
+          when: {start-up.voice-enable: true}

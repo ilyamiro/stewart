@@ -37,7 +37,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                           AppAPI (api/app.py)                               │
 │                                                                             │
-│  - Config (api/config.py): config.yaml + user overrides + language file     │
+│  - Config (utils/config.py): config.yaml + user overrides + language file   │
 │  - Plugins (api/plugins.py): loads plugins/*, their actions and commands    │
 │  - Services: desktop (api/services/desktop.py), mpv audio (.../audio.py)    │
 │  - Speech (api/speech.py) → audio/tts/:                                     │
@@ -120,9 +120,12 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 ### Configuration Files
 - System defaults: `config/config.yaml` (plugin settings live under `plugins.<plugin name>`)
 - User overrides: `~/.config/stewart/config.yaml` (or `$STEWART_CONFIG_DIR`), `~/.stewart/config.yaml`
+- The desktop app changes these files (section 8); they can still be edited by hand. `config/settings.yaml` describes
+  each setting for it: a key added to `config.yaml` needs an entry there (a test checks this).
 - Language files: `config/langs/<lang>.yaml` — `specifications` (triggers, STT), `answers`, and the
   phrases of the built-in commands (`repeat`, `stop`, `sleep`, `grammar_restrict`; their data is in
-  `config/commands.yaml`, see section 6)
+  `config/commands.yaml`, see section 6). The user changes `specifications` in `config.yaml`, under
+  `specifications.<lang>`.
 - User command phrases: `~/.config/stewart/commands/<lang>.yaml` — per plugin (`core` for the built-in
   commands), entries shaped like a locale file's `commands`, merged into them: lists are extended (more
   phrases, synonyms, responses, links), other values replaced. An entry with its own `action` adds a command.
@@ -145,7 +148,6 @@ desktop/             the desktop app (C++ and QML, see section 8)
 api/                 AppAPI (`from api import app`) and its services
   app.py             facade: lang, config, actions registry, say(), plugin loading
   commands.py        Command / Manager: fuzzy multi-command matching
-  config.py          config loading and language overlay
   plugins.py         plugin loader
   speech.py          TTS with on-disk phrase cache
   locales.py         per-plugin translated strings
@@ -157,6 +159,7 @@ audio/input/         speech recognition (Vosk / Whisper), VAD, voice isolation, 
 audio/tts/           Supertonic / Silero synthesis, Russian text normalization
 plugins/<name>/      one directory per plugin (see below)
 utils/               constants (paths, version), logging, system helpers, weather (Serpantinum),
+                     config.py (config loading and language overlay), settings.py (the settings in the desktop app),
                      utils/lang/<lang>.py number & phrase helpers (app.lang_utils)
 modules/words2num/   vendored English words→number parser
 config/, data/       configuration and bundled assets (sounds, images, grammar)
@@ -170,7 +173,8 @@ docs/                built documentation website
 
 ```
 plugins/weather/
-  manifest.yaml        name: weather (+ optional `enabled: false` and `settings:`, see below)
+  manifest.yaml        name: weather, title and description (+ optional `enabled: false`, `settings:` and `fields:`,
+                       see below)
   actions.py           any number of .py modules
   commands.yaml        voice commands: what each one does (optional)
   locales/en.yaml      strings + how each command is said (one file per language; optional)
@@ -239,6 +243,11 @@ User plugins in `~/.local/share/stewart/plugins/` are loaded the same way.
 `plugins.<name>.enabled: true` (any plugin can be turned off with `false`). `settings:` holds the defaults of the
 plugin's settings, overridden key by key by `plugins.<name>`; read them from `app.config["plugins"]["<name>"]`.
 
+The desktop app shows every one of them. `fields:` says how, by the setting's name: title, description, unit, limits,
+options (all listed in `utils/settings.py`). With `live: true` a change is written to that dict at once, so read the
+setting whenever it is needed instead of copying it; otherwise the app offers to restart Stewart. A plugin that has to act
+on a change subscribes to the event `setting` (`key`, `value`), published after it.
+
 ### Hooks
 
 - `@app.on_start`: called once, when every plugin and command is loaded.
@@ -276,8 +285,8 @@ plugins:
 - With the wake word disabled, speech reaches the agent only if it contains the wake word or follows an answer within
   `follow-up` seconds.
 - Each conversation of the desktop app (section 8) has its own agent conversation. Requests written there begin with
-  `(typed)`: they are passed as written, answered in markdown, and the answer is shown instead of spoken. The model
-  chosen in the app is remembered and takes precedence over `model`.
+  `(typed)`: they are passed as written, answered in markdown, and the answer is shown instead of spoken. A model
+  or `deny` list changed in the app applies after the requests in progress.
 
 ---
 
@@ -300,6 +309,12 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   conversations itself (`src/history.cpp`, which reads the format `api/conversations.py` writes) and begins with a new
   one. Its Start button passes the one shown in `STEWART_CHAT` (an id, or `new`); to a Stewart started otherwise the
   app sends `open_chat` or `new_chat` once connected. An app opened while Stewart runs shows Stewart's conversation.
+- Settings (Ctrl+,): `utils/settings.py` describes them to the app and is the only place that writes them, keeping the
+  comments and order of the YAML files. A running Stewart does this for the app through the socket and applies what is
+  `live`; for the rest it counts as waiting for a restart until the values are those it started with, and `restart`
+  replaces the process by a new one with the same arguments and conversation. While Stewart is not running, the app
+  starts `stewart --settings`, which answers the same messages on its standard input. The app knows no setting
+  itself, except the key of the agent's model.
 - `src/client.cpp` holds the connection and the state, `src/messages.cpp` the messages of the open conversation,
   `src/blocks.cpp` splits markdown into prose and code, `src/prose.cpp` styles the prose. Everything visible is in
   `qml/`; colours are in `qml/Theme.qml`.

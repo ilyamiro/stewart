@@ -32,7 +32,6 @@ settings = app.config["plugins"]["antigravity"]
 
 _requests = ThreadPoolExecutor(max_workers=1, thread_name_prefix="antigravity")  # one at a time, in order
 _session = None
-_models = []  # those agy offers, as {"id", "name"}
 _answered = 0.0  # when the last answer ended
 _asked = False  # whether it was a question
 _told = time.time()  # commands run since then are unknown to the agent
@@ -76,14 +75,14 @@ def start():
         log.error("The antigravity plugin needs the `agy` command, which was not found")
         return
     _configure()
-    model = app.runtime.read("antigravity:model") or settings["model"]  # chosen in the desktop app
-    _session = Session(_command(model), cwd=Path.home())
+    _session = Session(_command(settings["model"]), cwd=Path.home())
     last = app.runtime.read(_key())
     if last and time.time() - last["time"] < settings["forget-after"] * 3600:
         _session.conversation = last["id"]
     _session.start()
     app.events.subscribe(_switch)
-    app.events.publish("status", agent=model)
+    app.events.subscribe(_on_setting)
+    app.events.publish("status", agent=settings["model"])
     threading.Thread(target=_list_models, daemon=True, name="antigravity-models").start()
     app.request_handler(take_request)
 
@@ -93,7 +92,6 @@ def _command(model) -> list:
 
 
 def _list_models():
-    global _models
     try:
         listed = subprocess.run(["agy", "models"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 stdin=subprocess.DEVNULL, text=True, timeout=60).stdout
@@ -101,8 +99,7 @@ def _list_models():
         log.warning(f"Could not list the models: {e}")
         return
     rows = [line.split("\t") for line in listed.splitlines()]
-    _models = [{"id": row[0], "name": row[1]} for row in rows if len(row) == 2]
-    app.events.publish("status", models=_models)
+    app.events.publish("status", models=[{"value": row[0], "title": row[1]} for row in rows if len(row) == 2])
 
 
 def _key() -> str:
@@ -124,6 +121,19 @@ def _switch(event):
         if last:
             app.runtime.write(_key(), {**last, "time": time.time()})  # opened on purpose: not to be forgotten now
         _resume(last["id"] if last else None)
+
+
+def _on_setting(event):
+    """A changed model or list of forbidden commands applies after the requests in progress; the conversation goes on."""
+    if event.type == "setting" and event.details["key"] in ("plugins.antigravity.model", "plugins.antigravity.deny"):
+        _requests.submit(_reconfigure)
+
+
+def _reconfigure():
+    _configure()
+    _session.command = _command(settings["model"])
+    _resume(_session.conversation)
+    app.events.publish("status", agent=settings["model"])
 
 
 def take_request(request, commands, understood, addressed, typed=False) -> bool:
@@ -224,20 +234,6 @@ def agent_stop(**_):
     if _session:
         _session.stop()
         _session.start()
-
-
-@app.action
-def agent_model(model, **_):
-    """Switches the agent to another model, after the requests in progress; the conversation goes on."""
-    if _session and any(model == known["id"] for known in _models):
-        _requests.submit(_set_model, model)
-
-
-def _set_model(model):
-    app.runtime.write("antigravity:model", model)
-    _session.command = _command(model)
-    _resume(_session.conversation)
-    app.events.publish("status", agent=model)
 
 
 @app.action

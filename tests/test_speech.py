@@ -40,3 +40,15 @@ class Speaking(unittest.TestCase):
 
     def test_play_sound(self):
         self.check(api.speech.play_sound)
+
+    def test_speed(self):
+        tts = api.config["audio"]["tts"]
+        with mock.patch.object(api.speech, "tts"), mock.patch.dict(tts, {"speed": 1.0}):
+            changed = api.Event("setting", {"key": "audio.tts.speed", "value": 1.0})
+            api.speech._on_setting(changed)
+            usual = api.speech._cache_key("Да", 94, None)
+            tts["speed"] = 1.5
+            api.speech._on_setting(changed)
+            self.assertEqual(api.speech.tts.speed, 1.5)
+            self.assertNotEqual(api.speech._cache_key("Да", 94, None), usual)
+            self.assertNotIn("speed", usual)  # phrases kept on disk before remain in use

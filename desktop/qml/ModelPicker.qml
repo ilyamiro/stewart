@@ -13,7 +13,7 @@ AbstractButton {
     implicitWidth: row.implicitWidth + 20
     implicitHeight: 30
     enabled: models.length > 0
-    text: models.find(model => model.id === current)?.name ?? current
+    text: models.find(model => model.value === current)?.title ?? current
     Accessible.name: "Model: " + text
     onClicked: popup.visible ? popup.close() : popup.open()
 
@@ -57,7 +57,7 @@ AbstractButton {
         contentItem: ListView {
             id: list
             model: picker.models
-            currentIndex: picker.models.findIndex(model => model.id === picker.current)
+            currentIndex: picker.models.findIndex(model => model.value === picker.current)
             boundsBehavior: Flickable.StopAtBounds
             clip: true
 
@@ -66,9 +66,9 @@ AbstractButton {
                 required property var modelData
                 width: ListView.view.width
                 implicitHeight: 32
-                text: modelData.name
+                text: modelData.title
                 onClicked: {
-                    Client.setModel(modelData.id)
+                    Client.setValue("plugins.antigravity.model", modelData.value)
                     popup.close()
                 }
                 background: Rectangle {
@@ -86,7 +86,7 @@ AbstractButton {
                     }
                     Icon {
                         Layout.rightMargin: 8
-                        visible: option.modelData.id === picker.current
+                        visible: option.modelData.value === picker.current
                         name: "check"
                         size: 14
                         color: Theme.accent

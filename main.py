@@ -28,6 +28,7 @@ Options:
   -l, --lang <lang>       Run with specified language code (e.g. 'en', 'ru')
   --set-lang <lang>       Set default language permanently in ~/.config/stewart/lang.txt
   --text-mode             Force text mode input instead of voice recognition
+  --settings              Read and change the settings, for the desktop app (see utils/settings.py)
   -v, --version           Show version and exit
   -h, --help              Show this help message and exit
 
@@ -40,6 +41,11 @@ Environment Variables:
     if "-v" in sys.argv or "--version" in sys.argv:
         from utils.constants import APP_VERSION
         print(f"stewart {APP_VERSION}")
+        sys.exit(0)
+
+    if "--settings" in sys.argv:
+        from utils.settings import serve
+        serve()
         sys.exit(0)
 
     for idx, arg in enumerate(sys.argv):
@@ -172,6 +178,7 @@ def main():
                 return
 
             stt = stt_result["stt"]
+            app.api.events.publish("status", microphones=stt.microphones())
 
             STARTUP_AUDIO_DONE.wait(timeout=15)
 

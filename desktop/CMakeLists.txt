@@ -22,14 +22,25 @@ qt_add_qml_module(stewart-desktop
     QML_FILES
         qml/Main.qml
         qml/Blocks.qml
+        qml/Choice.qml
         qml/CodeBlock.qml
+        qml/CommandList.qml
         qml/Composer.qml
         qml/Conversation.qml
+        qml/Entry.qml
         qml/Icon.qml
         qml/IconButton.qml
         qml/ModelPicker.qml
+        qml/NumberBox.qml
+        qml/PluginCard.qml
+        qml/SettingGroup.qml
+        qml/SettingRow.qml
+        qml/SettingRows.qml
+        qml/Settings.qml
         qml/Sidebar.qml
+        qml/StringList.qml
         qml/Theme.qml
+        qml/Toggle.qml
         qml/ToolCard.qml
     RESOURCES stewart.png
 )

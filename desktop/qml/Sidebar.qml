@@ -8,6 +8,7 @@ Rectangle {
 
     signal collapse()
     signal chosen() // a conversation was opened or begun
+    signal settings()
 
     color: Theme.sidebar
     clip: true
@@ -149,7 +150,10 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.margins: 16
+            Layout.leftMargin: 16
+            Layout.rightMargin: 10
+            Layout.topMargin: 9
+            Layout.bottomMargin: 9
             spacing: 9
 
             Rectangle {
@@ -174,6 +178,11 @@ Rectangle {
                 text: Client.status.version ?? ""
                 color: Theme.faint
                 font.pixelSize: 12
+            }
+            IconButton {
+                iconName: "settings"
+                text: "Settings (Ctrl+,)"
+                onClicked: sidebar.settings()
             }
         }
     }

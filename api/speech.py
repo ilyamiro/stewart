@@ -17,6 +17,7 @@ class Speech:
 
     def __init__(self, config: dict, lang: str, runtime, events, conversations):
         self.config = config
+        self.lang = lang
         self.runtime = runtime
         self.events = events
         self.conversations = conversations
@@ -29,6 +30,12 @@ class Speech:
         self._held = None
         self._released = threading.Event()
         self._released.set()
+        events.subscribe(self._on_setting)
+
+    def _on_setting(self, event):
+        """Takes over a changed voice, engine or speed."""
+        if event.type == "setting" and event.details["key"].startswith("audio.tts."):
+            self.tts = TTS(self.config, self.lang)
 
     def _show(self, text: str):
         """Shows what is being said in the terminal animation and the desktop app."""
@@ -73,7 +80,9 @@ class Speech:
     def _cache_key(self, text: str, prosody, speaker) -> str:
         engine = getattr(self.tts, "engine", "supertonic")
         speaker = speaker or getattr(self.tts, "default_voice", "")
-        return f"engine={engine}|{text.strip().lower()}|prosody={prosody}|speaker={speaker}"
+        speed = getattr(self.tts, "speed", 1.0)
+        return (f"engine={engine}|{text.strip().lower()}|prosody={prosody}|speaker={speaker}"
+                + (f"|speed={speed}" if speed != 1.0 else ""))
 
     def _cached_file(self, key: str) -> Optional[str]:
         cached_hash = self.runtime.read(f"tts:{key}")

@@ -7,7 +7,6 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
 
 #include <algorithm>
 
@@ -35,6 +34,8 @@ Client::Client(QObject *parent)
             m_status.clear();
             emit statusChanged();
             goOffline();
+        } else if (state == QLocalSocket::ConnectedState) {
+            m_settingsHelper.closeWriteChannel(); // it ends by itself
         }
         emit connectedChanged();
     });
@@ -42,7 +43,26 @@ Client::Client(QObject *parent)
         while (m_socket.canReadLine())
             receive(QJsonDocument::fromJson(m_socket.readLine()).object().toVariantMap());
     });
+
+    m_settingsHelper.setProgram(u"stewart"_s);
+    m_settingsHelper.setArguments({u"--settings"_s});
+    m_settingsHelper.setStandardErrorFile(QProcess::nullDevice());
+    connect(&m_settingsHelper, &QProcess::readyReadStandardOutput, this, [this] {
+        while (m_settingsHelper.canReadLine())
+            receive(QJsonDocument::fromJson(m_settingsHelper.readLine()).object().toVariantMap());
+    });
+    connect(&m_settingsHelper, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            setSettingsError(u"The stewart command was not found."_s);
+    });
     connectToStewart();
+}
+
+Client::~Client()
+{
+    m_settingsHelper.disconnect(this);
+    m_settingsHelper.closeWriteChannel();
+    m_settingsHelper.waitForFinished(1000);
 }
 
 void Client::connectToStewart()
@@ -107,7 +127,44 @@ void Client::receive(const QVariantMap &event)
         setPartial(event.value(u"text"_s).toString());
     } else if (type == "stream"_L1) {
         setStream(event.value(u"text"_s).toString());
+    } else if (type == "settings"_L1) {
+        receiveSettings(event);
     }
+}
+
+void Client::receiveSettings(const QVariantMap &event)
+{
+    if (event.contains(u"pages"_s)) {
+        QVariantMap settings;
+        for (const QString &part : {u"pages"_s, u"plugins"_s, u"commands"_s})
+            settings[part] = event.value(part);
+        m_values = event.value(u"values"_s).toMap();
+        const QVariantMap defaults = event.value(u"defaults"_s).toMap();
+        if (settings != m_settings || defaults != m_defaults) { // seldom: it has the whole window built again
+            m_settings = settings;
+            m_defaults = defaults;
+            emit settingsChanged();
+        }
+        m_restartNeeded = event.value(u"restart"_s).toBool();
+    }
+    // Also with the same values, so that a control goes back to them after a change that was refused.
+    m_settingsError = event.value(u"error"_s).toString();
+    emit valuesChanged();
+}
+
+void Client::setSettingsError(const QString &error)
+{
+    m_settingsError = error;
+    emit valuesChanged();
+}
+
+void Client::askSettings(const QVariantMap &message)
+{
+    if (connected())
+        return write(message);
+    if (m_settingsHelper.state() == QProcess::NotRunning)
+        m_settingsHelper.start();
+    m_settingsHelper.write(QJsonDocument(QJsonObject::fromVariantMap(message)).toJson(QJsonDocument::Compact) + '\n');
 }
 
 void Client::setPartial(const QString &partial)
@@ -164,9 +221,19 @@ void Client::deleteChat(const QString &id)
     write({{u"type"_s, u"delete_chat"_s}, {u"id"_s, id}});
 }
 
-void Client::setModel(const QString &model)
+void Client::loadSettings()
 {
-    write({{u"type"_s, u"set_model"_s}, {u"model"_s, model}});
+    askSettings({{u"type"_s, u"settings"_s}});
+}
+
+void Client::setValue(const QString &key, const QVariant &value)
+{
+    askSettings({{u"type"_s, u"set"_s}, {u"key"_s, key}, {u"value"_s, value}});
+}
+
+void Client::restartStewart()
+{
+    write({{u"type"_s, u"restart"_s}});
 }
 
 bool Client::startStewart()

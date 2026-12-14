@@ -1,1 +1,10 @@
 name: media
+title: Music and video
+description: Plays songs by name, pauses and skips what is playing, and changes the volume.
+settings:
+  music-download: false
+fields:
+  music-download:
+    title: Download songs
+    description: Keeps the songs you ask for on disk instead of streaming them.
+    live: true
