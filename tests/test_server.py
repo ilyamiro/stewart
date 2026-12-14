@@ -63,6 +63,24 @@ class ConversationsTest(unittest.TestCase):
             self.conversations.add("user", text="c")
             self.assertEqual(self.texts(self.conversations), ["a", "c"])
 
+    def test_chosen_in_the_app(self):
+        self.conversations.add("user", text="a")
+        first = self.conversations.current
+        self.conversations.new()
+        self.conversations.add("user", text="b")
+        second = self.conversations.current
+        with mock.patch.dict("os.environ", STEWART_CHAT="new"):
+            started = self.load()
+            self.assertNotIn(started.current, (first, second))
+            self.assertEqual(started.messages, [])
+            self.assertEqual(self.load().current, second)  # the choice is for one start only
+        with mock.patch("time.time", return_value=time.time() + NEW_AFTER + 1), \
+                mock.patch.dict("os.environ", STEWART_CHAT=first):
+            started = self.load()
+            started.add("user", text="c")  # however old the conversation is
+            self.assertEqual(self.texts(started), ["a", "c"])
+            self.assertEqual(self.stored["conversation"], first)
+
     def test_delete(self):
         self.conversations.add("user", text="a")
         chat = self.conversations.current

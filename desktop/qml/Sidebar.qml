@@ -50,7 +50,6 @@ Rectangle {
             Layout.leftMargin: 10
             Layout.rightMargin: 10
             implicitHeight: 36
-            enabled: Client.connected
             text: "New chat"
             onClicked: {
                 Client.newChat()
@@ -65,12 +64,12 @@ Rectangle {
                 Icon {
                     Layout.leftMargin: 9
                     name: "plus"
-                    color: newChat.enabled ? Theme.accent : Theme.faint
+                    color: Theme.accent
                 }
                 Text {
                     Layout.fillWidth: true
                     text: newChat.text
-                    color: newChat.enabled ? Theme.text : Theme.faint
+                    color: Theme.text
                     font.pixelSize: 14
                 }
             }
@@ -105,7 +104,6 @@ Rectangle {
 
                 width: ListView.view.width
                 implicitHeight: 34
-                enabled: Client.connected
                 text: modelData.title
                 onClicked: {
                     Client.openChat(modelData.id)
@@ -130,7 +128,7 @@ Rectangle {
                         font.pixelSize: 13
                     }
                     IconButton {
-                        visible: entry.hovered
+                        visible: entry.hovered && Client.connected
                         iconName: entry.confirming ? "check" : "trash"
                         iconSize: 14
                         iconColor: entry.confirming ? Theme.error : hovered ? Theme.text : Theme.faint

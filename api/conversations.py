@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import threading
 import time
 import uuid
@@ -31,11 +32,14 @@ class Conversations:
         self.directory = directory
         self._lock = threading.RLock()
         self._chats = self._load_chats()  # id -> {"id", "title", "time"}; only those with a request
-        self.current = runtime.read("conversation")
+        # The desktop app starts Stewart with the conversation it shows, or with "new".
+        chosen = os.environ.pop("STEWART_CHAT", None)
+        self.current = chosen or runtime.read("conversation")
         chat = self._chats.get(self.current)
-        if chat and time.time() - chat["time"] < NEW_AFTER:
+        if chat and (chosen or time.time() - chat["time"] < NEW_AFTER):
             self.messages = self._load(self.current)
-            self._last_request = chat["time"]
+            self._last_request = time.time() if chosen else chat["time"]
+            runtime.write("conversation", self.current)
         else:
             self.current = uuid.uuid4().hex
             self.messages = []

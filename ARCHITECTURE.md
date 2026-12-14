@@ -296,6 +296,10 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   `~/.local/state/stewart/conversations/` and tell the app. What is only true right now (speaking, thinking, the
   speech heard so far) is published with `app.events.publish()`. Subscribers run on the publishing thread, so they
   must return at once.
+- What the app shows is what Stewart continues with. While Stewart is not running, the app lists and opens the saved
+  conversations itself (`src/history.cpp`, which reads the format `api/conversations.py` writes) and begins with a new
+  one. Its Start button passes the one shown in `STEWART_CHAT` (an id, or `new`); to a Stewart started otherwise the
+  app sends `open_chat` or `new_chat` once connected. An app opened while Stewart runs shows Stewart's conversation.
 - `src/client.cpp` holds the connection and the state, `src/messages.cpp` the messages of the open conversation,
   `src/blocks.cpp` splits markdown into prose and code, `src/prose.cpp` styles the prose. Everything visible is in
   `qml/`; colours are in `qml/Theme.qml`.

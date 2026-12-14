@@ -1,13 +1,15 @@
 #include "client.h"
 
 #include "blocks.h"
+#include "history.h"
 
 #include <QClipboard>
-#include <QDir>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+
+#include <algorithm>
 
 using namespace Qt::StringLiterals;
 
@@ -16,9 +18,7 @@ static QString socketPath()
     const QString path = qEnvironmentVariable("STEWART_SOCKET");
     if (!path.isEmpty())
         return path;
-    const QString state = qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state"_L1);
-    const QString stewart = qEnvironmentVariable("STEWART_STATE_DIR", state + "/stewart"_L1);
-    return qEnvironmentVariable("XDG_RUNTIME_DIR", stewart) + "/stewart.sock"_L1;
+    return qEnvironmentVariable("XDG_RUNTIME_DIR", stateDirectory()) + "/stewart.sock"_L1;
 }
 
 Client::Client(QObject *parent)
@@ -34,7 +34,7 @@ Client::Client(QObject *parent)
             setStream({});
             m_status.clear();
             emit statusChanged();
-            m_retry.start();
+            goOffline();
         }
         emit connectedChanged();
     });
@@ -50,7 +50,30 @@ void Client::connectToStewart()
     m_socket.connectToServer(socketPath());
     // Failing at once, without a state change in between, is not signalled.
     if (m_socket.state() == QLocalSocket::UnconnectedState)
-        m_retry.start();
+        goOffline();
+}
+
+void Client::goOffline()
+{
+    m_retry.start();
+    if (m_offline)
+        return;
+    m_offline = true;
+    m_chats = savedChats();
+    emit chatsChanged();
+}
+
+bool Client::isSaved(const QString &chat) const
+{
+    return std::ranges::any_of(m_chats, [&](const QVariant &saved) { return saved.toMap().value(u"id"_s) == chat; });
+}
+
+void Client::show(const QString &chat, const QVariantList &messages)
+{
+    setStream({});
+    m_messages.reset(messages);
+    m_chat = chat;
+    emit chatChanged();
 }
 
 void Client::receive(const QVariantMap &event)
@@ -63,12 +86,20 @@ void Client::receive(const QVariantMap &event)
         m_chats = event.value(u"chats"_s).toList();
         emit chatsChanged();
     } else if (type == "chat"_L1) {
-        setStream({});
-        m_messages.reset(event.value(u"messages"_s).toList());
-        m_chat = event.value(u"id"_s).toString();
-        emit chatChanged();
+        const QString chat = event.value(u"id"_s).toString();
+        if (m_offline) {
+            // Stewart was started without knowing what is shown here: it changes over, not the window.
+            m_offline = false;
+            if (chat != m_chat && isSaved(m_chat))
+                return openChat(m_chat);
+            if (chat != m_chat && isSaved(chat))
+                return newChat();
+        }
+        show(chat, event.value(u"messages"_s).toList());
     } else if (type == "message"_L1) {
         const QVariantMap message = event.value(u"message"_s).toMap();
+        if (message.value(u"chat"_s) != m_chat)
+            return; // of the conversation Stewart is about to leave
         if (message.value(u"type"_s) == "assistant"_L1)
             setStream({});
         m_messages.put(message);
@@ -114,12 +145,18 @@ void Client::stop()
 
 void Client::newChat()
 {
-    write({{u"type"_s, u"new_chat"_s}});
+    if (connected())
+        write({{u"type"_s, u"new_chat"_s}});
+    else
+        show({}, {});
 }
 
 void Client::openChat(const QString &id)
 {
-    write({{u"type"_s, u"open_chat"_s}, {u"id"_s, id}});
+    if (connected())
+        write({{u"type"_s, u"open_chat"_s}, {u"id"_s, id}});
+    else
+        show(id, savedMessages(id));
 }
 
 void Client::deleteChat(const QString &id)
@@ -134,7 +171,12 @@ void Client::setModel(const QString &model)
 
 bool Client::startStewart()
 {
-    return QProcess::startDetached(u"stewart"_s, {});
+    QProcess stewart;
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(u"STEWART_CHAT"_s, isSaved(m_chat) ? m_chat : u"new"_s);
+    stewart.setProcessEnvironment(environment);
+    stewart.setProgram(u"stewart"_s);
+    return stewart.startDetached();
 }
 
 void Client::copy(const QString &text)

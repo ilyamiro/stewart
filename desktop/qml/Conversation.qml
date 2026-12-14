@@ -118,7 +118,7 @@ Flickable {
                     roleValue: "unmatched"
                     Text {
                         width: column.width
-                        text: Client.status.agent ? "No command matches this." : "No command matches this. Turn on the Antigravity plugin to ask for anything."
+                        text: Client.status.agent || !Client.connected ? "No command matches this." : "No command matches this. Turn on the Antigravity plugin to ask for anything."
                         color: Theme.faint
                         wrapMode: Text.Wrap
                         font.pixelSize: 13
