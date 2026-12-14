@@ -7,7 +7,11 @@ in
 pkgs.mkShell {
   name = "stewart-shell";
   inputsFrom = [ stewart ];
-  packages = stewart.passthru.runtimeDeps ++ [ pkgs.ruff ];
+  packages = stewart.passthru.runtimeDeps ++ (with pkgs; [
+    ruff
+    bubblewrap # these two for .agents/skills/stewart-analyze/scripts/sealed
+    xdg-dbus-proxy
+  ]);
 
   shellHook = ''
     export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.mpv pkgs.portaudio pkgs.stdenv.cc.cc.lib ]}:''${LD_LIBRARY_PATH:-}"

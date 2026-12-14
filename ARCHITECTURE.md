@@ -171,6 +171,8 @@ utils/               constants (paths, version), logging, system helpers, weathe
 modules/words2num/   vendored English words→number parser
 config/, data/       configuration and bundled assets (sounds, images, grammar)
 scripts/             standalone tools (speaker signature recording)
+.agents/skills/      skills for coding agents (.claude/skills links to them): stewart-analyze improves Stewart from the
+                     user's recorded sessions
 docs/                built documentation website
 ```
 

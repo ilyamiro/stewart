@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs a command where it cannot do anything to this computer: no screen, sound, devices, system services or running
+# programs, and whatever it writes is gone afterwards. It can read the files and use the network. Only the password store
+# is reachable outside, for the agent's login. Run it inside nix-shell, which has the two programs needed.
+runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+outside=$(mktemp -d)
+mkfifo "$outside/ready"
+exec 4<>"$outside/ready"  # the proxy writes to it once it is ready, and ends when it is closed
+xdg-dbus-proxy --fd=4 "unix:path=$runtime/bus" "$outside/bus" --filter --talk=org.freedesktop.secrets &
+trap 'exec 4>&-; kill %1 2>/dev/null; rm -r "$outside"' EXIT
+head -c 1 <&4 >/dev/null
+nscd=$([ -d /run/nscd ] && echo "--ro-bind /run/nscd /run/nscd")
+system=$([ -e /run/current-system ] && echo "--symlink $(readlink /run/current-system) /run/current-system")
+bwrap --ro-bind / / --overlay-src "$HOME" --tmp-overlay "$HOME" --dev /dev --proc /proc --tmpfs /tmp \
+  --tmpfs /run $nscd $system --dir "$runtime" --bind "$outside/bus" "$runtime/bus" \
+  --unshare-pid --unshare-ipc --die-with-parent --new-session \
+  --unsetenv DISPLAY --unsetenv WAYLAND_DISPLAY --unsetenv HYPRLAND_INSTANCE_SIGNATURE \
+  --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$runtime/bus" --setenv TMPDIR /tmp --setenv STEWART_SEALED 1 "$@" 4>&-
