@@ -223,8 +223,8 @@ open_site:             # one command per link: parameters[parameter] = the link'
   links: {youtube: https://youtube.com}
 ```
 
-`show` is the command's view in the desktop app, in English like the rest of it: an icon of `config/icons.yaml` (or any
-character of the Nerd Font), what it says meanwhile and afterwards, and a `detail` after a colon. The action adds what it
+`show` is the command's view in the desktop app, in English like the rest of it: an icon of `config/icons.yaml`, with its
+colour (or any character of the Nerd Font), what it says meanwhile and afterwards, and a `detail` after a colon. The action adds what it
 finds out with `app.show(detail="21°")`, also a preview of what it opened; everything a view can have is in `api/shown.py`.
 It knows the installed programs by their desktop entries, and what addresses lead to.
 

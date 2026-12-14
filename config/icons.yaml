@@ -1,97 +1,97 @@
 # The icons the desktop app shows things done with, by the name used in `show:` (see api/shown.py): the code of the
-# character in the Nerd Font (https://www.nerdfonts.com/cheat-sheet).
-application: 'f08c6'
-apps: 'f003b'
-battery: 'f0079'
-battery-health: 'f1211'
-bell: 'f009a'
-bell-off: 'f009b'
-bluetooth: 'f00af'
-bluetooth-off: 'f00b2'
-book: 'f14f7'
-brightness: 'f00df'
-bus: 'f00e7'
-calendar: 'f00ed'
-calendar-add: 'f00f3'
-calendar-edit: 'f08a7'
-calendar-remove: 'f00f4'
-cancel: 'f073a'
-chart: 'f154d'
-chat: 'f0b79'
-check: 'f05e0'
-clipboard: 'f014d'
-clock: 'f0150'
-coffee: 'f0176'
-dumbbell: 'f01e6'
-email: 'f01ee'
-email-send: 'f10dc'
-equalizer: 'f0ea2'
-facebook: 'f020c'
-file: 'f0219'
-file-edit: 'f11e7'
-film: 'f0fce'
-folder: 'f024b'
-folder-add: 'f0257'
-food: 'f025b'
-fullscreen: 'f0293'
-gear: 'f0493'
-git: 'f02a2'
-github: 'f02a4'
-google: 'f02ad'
-google-drive: 'f02b6'
-image: 'f02e9'
-instagram: 'f02fe'
-keyboard: 'f030c'
-lock: 'f033e'
-map: 'f034e'
-memory: 'f09d1'
-microphone: 'f036c'
-monitor: 'f0379'
-music: 'f075a'
-news: 'f1001'
-night: 'f0594'
-note: 'f039e'
-package: 'f03d6'
-pause: 'f03e4'
-play: 'f040a'
-play-pause: 'f040e'
-power: 'f0425'
-python: 'f0320'
-radio: 'f0439'
-refresh: 'f0450'
-repeat: 'f0456'
-restart: 'f0709'
-school: 'f0474'
-screenshot: 'f0e51'
-search: 'f0349'
-send: 'f048a'
-skip-next: 'f04ad'
-skip-previous: 'f04ae'
-sleep: 'f04b2'
-speaker: 'f071f'
-stop: 'f04db'
-tasks: 'f0135'
-telegram: 'f2c6'
-terminal: 'f018d'
-thermometer: 'f050f'
-timer: 'f051b'
-trash: 'f0a79'
-twitter: 'f0544'
-volume: 'f057e'
-volume-down: 'f075e'
-volume-off: 'f0581'
-volume-up: 'f075d'
-wallpaper: 'f0e09'
-weather: 'f0595'
-weather-clear: 'f0599'
-weather-clouds: 'f0590'
-weather-fog: 'f0591'
-weather-rain: 'f0597'
-weather-snow: 'f0598'
-weather-thunderstorm: 'f0593'
-web: 'f059f'
-wifi: 'f05a9'
-window: 'f05b2'
-window-close: 'f05ad'
-workspace: 'f056e'
-youtube: 'f05c3'
+# character in the Nerd Font (https://www.nerdfonts.com/cheat-sheet) and its colour, a brand's own where it stands for one.
+application: ['f08c6', '#7c9cf5']
+apps: ['f003b', '#7c9cf5']
+battery: ['f0079', '#5fd38d']
+battery-health: ['f1211', '#5fd38d']
+bell: ['f009a', '#f5c451']
+bell-off: ['f009b', '#9aa0ae']
+bluetooth: ['f00af', '#3b91ff']
+bluetooth-off: ['f00b2', '#9aa0ae']
+book: ['f14f7', '#f0a35e']
+brightness: ['f00df', '#ffd166']
+bus: ['f00e7', '#ffb545']
+calendar: ['f00ed', '#5b9bff']
+calendar-add: ['f00f3', '#5b9bff']
+calendar-edit: ['f08a7', '#5b9bff']
+calendar-remove: ['f00f4', '#f0827f']
+cancel: ['f073a', '#f0827f']
+chart: ['f154d', '#4fd1c5']
+chat: ['f0b79', '#a78bfa']
+check: ['f05e0', '#5fd38d']
+clipboard: ['f014d', '#f0a35e']
+clock: ['f0150', '#8ab4f8']
+coffee: ['f0176', '#c99a6b']
+dumbbell: ['f01e6', '#ff8a5c']
+email: ['f02ab', '#ea4335']
+email-send: ['f10dc', '#ea4335']
+equalizer: ['f0ea2', '#c084fc']
+facebook: ['f020c', '#1877f2']
+file: ['f0219', '#8fb4e8']
+file-edit: ['f11e7', '#8fb4e8']
+film: ['f0fce', '#ff6b6b']
+folder: ['f024b', '#ffca5f']
+folder-add: ['f0257', '#ffca5f']
+food: ['f025b', '#7bd66f']
+fullscreen: ['f0293', '#7c9cf5']
+gear: ['f0493', '#9aa0ae']
+git: ['f02a2', '#f1502f']
+github: ['f02a4', '#f0f0f5']
+google: ['f02ad', '#4285f4']
+google-drive: ['f02b6', '#34a853']
+image: ['f02e9', '#5fd0b5']
+instagram: ['f02fe', '#e4405f']
+keyboard: ['f030c', '#b4bccb']
+lock: ['f033e', '#f5c451']
+map: ['f034e', '#34a853']
+memory: ['f09d1', '#f48fb1']
+microphone: ['f036c', '#ff7a90']
+monitor: ['f0379', '#7c9cf5']
+music: ['f075a', '#ff5c8a']
+news: ['f1001', '#8ab4f8']
+night: ['f0594', '#b7a6ff']
+note: ['f039e', '#ffd166']
+package: ['f03d6', '#7ebae4']
+pause: ['f03e4', '#ff5c8a']
+play: ['f040a', '#ff5c8a']
+play-pause: ['f040e', '#ff5c8a']
+power: ['f0425', '#f0827f']
+python: ['f0320', '#ffd43b']
+radio: ['f0439', '#ff9f5a']
+refresh: ['f0450', '#4fd1c5']
+repeat: ['f0456', '#4fd1c5']
+restart: ['f0709', '#ffb545']
+school: ['f0474', '#5bc0be']
+screenshot: ['f0e51', '#5fd0b5']
+search: ['f0349', '#8ab4f8']
+send: ['f048a', '#2aabee']
+skip-next: ['f04ad', '#ff5c8a']
+skip-previous: ['f04ae', '#ff5c8a']
+sleep: ['f04b2', '#8c9eff']
+speaker: ['f071f', '#3b91ff']
+stop: ['f04db', '#f0827f']
+tasks: ['f0135', '#5b9bff']
+telegram: ['f2c6', '#2aabee']
+terminal: ['f018d', '#7ee787']
+thermometer: ['f050f', '#ff7a59']
+timer: ['f051b', '#ffb545']
+trash: ['f0a79', '#f0827f']
+twitter: ['f0544', '#1d9bf0']
+volume: ['f057e', '#4cc9f0']
+volume-down: ['f075e', '#4cc9f0']
+volume-off: ['f0581', '#9aa0ae']
+volume-up: ['f075d', '#4cc9f0']
+wallpaper: ['f0e09', '#5fd0b5']
+weather: ['f0595', '#ffd166']
+weather-clear: ['f0599', '#ffd166']
+weather-clouds: ['f0590', '#b4bccb']
+weather-fog: ['f0591', '#b4bccb']
+weather-rain: ['f0597', '#5aa9e6']
+weather-snow: ['f0598', '#bfe3ff']
+weather-thunderstorm: ['f0593', '#f5c451']
+web: ['f059f', '#56b6f7']
+wifi: ['f05a9', '#4cc9f0']
+window: ['f05b2', '#7c9cf5']
+window-close: ['f05ad', '#f0827f']
+workspace: ['f056e', '#7c9cf5']
+youtube: ['f05c3', '#ff0033']

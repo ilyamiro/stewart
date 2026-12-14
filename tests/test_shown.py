@@ -52,6 +52,13 @@ class Described(unittest.TestCase):
                     self.assertLessEqual({"icon", "doing", "done"}, command["show"].keys())
                     self.assertIn(command["show"]["icon"], shown.ICONS)
 
+    def test_colours(self):
+        self.assertEqual(shown.view("telegram", "", "")["color"], "#2aabee")
+        self.assertEqual(shown.view("telegram", "", "", color="#ffffff")["color"], "#ffffff")
+        self.assertNotIn("color", shown.view("T", "", ""))  # a character of its own
+        for name, icon in shown.ICONS.items():
+            self.assertRegex(icon["color"], "^#[0-9a-f]{6}$", name)
+
     def test_icons_of_the_agents_commands(self):
         for words, about in agent._known.items():
             with self.subTest(words):

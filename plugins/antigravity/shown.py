@@ -99,7 +99,7 @@ def _view(words: list, file: str | None, background: bool) -> dict | None:
         return {**view, "detail": detail} if detail else view
     opened = shown.opened(words)
     # Programs run to the end are tools, even if they are applications too.
-    if opened and (background or started != words or opened["icon"] != shown.ICONS["application"]):
+    if opened and (background or started != words or opened["icon"] != shown.ICONS["application"]["icon"]):
         return opened
     if background or words[0] == "setsid":
         return shown.view("application", "Starting", "Started", detail=Path(started[0]).name)

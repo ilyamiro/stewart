@@ -3,6 +3,7 @@ How the desktop app shows what was done: "Opened app: Telegram", with its icon.
 
 A view is a dict:
   icon     a name of config/icons.yaml, or any character of the Nerd Font; sent to the app as the character
+  color    of the icon, "#2aabee"; that of config/icons.yaml unless it is given
   app      an icon of the desktop's icon theme, shown instead of `icon` if there is one
   doing    what it says meanwhile ("Opening app"), also when it failed
   done     what it says afterwards ("Opened app")
@@ -25,7 +26,8 @@ from utils.system import load_yaml
 
 log = logging.getLogger("API: shown")
 
-ICONS = {name: chr(int(code, 16)) for name, code in load_yaml(str(DEFAULT_CONFIG_DIR / "icons.yaml")).items()}
+ICONS = {name: {"icon": chr(int(code, 16)), "color": color}
+         for name, (code, color) in load_yaml(str(DEFAULT_CONFIG_DIR / "icons.yaml")).items()}
 TIMEOUT = 8  # seconds to look a video up
 
 # The sites with a name and an icon of their own, by the end of their address.
@@ -52,7 +54,7 @@ _current = threading.local()  # .shown: the Shown of the command whose action ru
 
 
 def view(icon: str, doing: str, done: str, **more) -> dict:
-    return {"icon": ICONS.get(icon, icon), "doing": doing, "done": done, **more}
+    return _resolved({"icon": icon, "doing": doing, "done": done, **more})
 
 
 class Shown:
@@ -64,7 +66,7 @@ class Shown:
     def __init__(self, conversations, command):
         self.conversations = conversations
         self.command = command
-        self.view = {"icon": ICONS["gear"], **_resolved(command.show or _unknown(command))}
+        self.view = {**ICONS["gear"], **_resolved(command.show or _unknown(command))}
         self.message = None
         self._lock = threading.Lock()
 
@@ -98,7 +100,8 @@ def change_current(**more):
 
 
 def _resolved(view: dict) -> dict:
-    return {**view, "icon": ICONS.get(view["icon"], view["icon"])} if "icon" in view else view
+    icon = ICONS.get(view.get("icon"))
+    return {**icon, **view, "icon": icon["icon"]} if icon else view
 
 
 def _unknown(command) -> dict:

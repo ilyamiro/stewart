@@ -10,8 +10,8 @@ AbstractButton {
     required property var about // `preview` of api/shown.py
     readonly property bool film: about.poster === true
 
-    implicitHeight: 112
-    implicitWidth: 460
+    implicitHeight: 128
+    implicitWidth: 520
     Accessible.name: card.about.title
     onClicked: Qt.openUrlExternally(card.about.url)
 
@@ -83,7 +83,7 @@ AbstractButton {
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
-                font.pixelSize: 14
+                font.pixelSize: 15
                 font.weight: Font.DemiBold
             }
             Text {

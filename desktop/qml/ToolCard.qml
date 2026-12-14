@@ -33,7 +33,7 @@ Item {
     ColumnLayout {
         id: layout
         width: parent.width
-        spacing: 6
+        spacing: 8
 
         Repeater {
             model: card.lines.length
@@ -44,11 +44,13 @@ Item {
                 readonly property var part: card.lines[index] ?? ({})
                 readonly property bool running: card.state_ === "running"
                 readonly property string label: (card.state_ === "done" ? part.done : part.doing) ?? ""
+                readonly property color tint: card.state_ === "error" ? Theme.error : card.state_ === "stopped" ? Theme.faint
+                                              : part.color ?? Theme.accent
                 // The preview has it as its title.
                 readonly property string detail: part.preview ? "" : (part.detail ?? "").replace(/\s+/g, " ")
 
                 Layout.maximumWidth: card.width
-                implicitHeight: 32
+                implicitHeight: 44
                 enabled: card.more
                 Accessible.name: label + (detail ? ": " + detail : "")
                 onClicked: card.expanded = !card.expanded
@@ -56,36 +58,34 @@ Item {
                 background: ButtonSurface {
                     button: line
                     anchors.fill: parent
-                    anchors.leftMargin: -4
-                    anchors.rightMargin: -6
-                    anchors.topMargin: -3
-                    anchors.bottomMargin: -3
-                    radius: 13
+                    anchors.margins: -5
+                    anchors.rightMargin: -8
+                    radius: 18
                 }
                 contentItem: RowLayout {
                     spacing: 0
 
                     Rectangle {
-                        Layout.preferredWidth: 32
-                        Layout.preferredHeight: 32
-                        Layout.rightMargin: 12
-                        radius: 10
-                        color: Theme.surface
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 44
+                        Layout.rightMargin: 14
+                        radius: 13
+                        color: app.status === Image.Ready ? Theme.surface : Qt.tint(Theme.surface, Qt.alpha(line.tint, 0.15))
 
                         Text {
                             anchors.centerIn: parent
                             visible: app.status !== Image.Ready
                             text: line.part.icon ?? "\u{f018d}" // a terminal
-                            color: card.state_ === "error" ? Theme.error : card.state_ === "stopped" ? Theme.faint : Theme.accent
+                            color: line.tint
                             font.family: Theme.icons
-                            font.pixelSize: 17
+                            font.pixelSize: 25
                         }
                         Image {
                             id: app
                             anchors.centerIn: parent
-                            width: 22
-                            height: 22
-                            sourceSize: Qt.size(22 * Screen.devicePixelRatio, 22 * Screen.devicePixelRatio)
+                            width: 32
+                            height: 32
+                            sourceSize: Qt.size(32 * Screen.devicePixelRatio, 32 * Screen.devicePixelRatio)
                             source: line.part.app ? "image://icon/" + encodeURIComponent(line.part.app) : ""
                         }
                         SequentialAnimation on opacity {
@@ -100,7 +100,7 @@ Item {
                         text: line.label + (line.detail ? ":" : "")
                         textFormat: Text.PlainText
                         color: line.detail ? Theme.muted : Theme.text
-                        font.pixelSize: 14
+                        font.pixelSize: 16
                     }
                     Text {
                         Layout.fillWidth: true
@@ -110,7 +110,7 @@ Item {
                         textFormat: Text.PlainText
                         color: Theme.text
                         elide: Text.ElideRight
-                        font.pixelSize: line.part.code ? 13 : 14
+                        font.pixelSize: line.part.code ? 14 : 16
                         font.weight: line.part.code ? Font.Normal : Font.Medium
                         font.family: line.part.code ? Theme.mono : Qt.application.font.family
                     }
@@ -142,8 +142,8 @@ Item {
             Preview {
                 required property var modelData
                 about: modelData.preview
-                Layout.leftMargin: 44
-                Layout.maximumWidth: card.width - 44
+                Layout.leftMargin: 58 // under the text
+                Layout.maximumWidth: card.width - 58
             }
         }
 
