@@ -1,0 +1,100 @@
+"""The `life` command, and the overviews of a topic that the agent gets with a request, so that it need not ask."""
+import json
+import logging
+import re
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+
+log = logging.getLogger("plugin: life")
+
+MAILS = 5
+MAX_TEXT = 1200  # characters of a mail
+MAX_WAIT = 8  # seconds
+_pool = ThreadPoolExecutor(thread_name_prefix="life")
+
+
+class LifeError(Exception):
+    pass
+
+
+def life(*args, timeout: float = 30):
+    """The result of `life <args>`."""
+    try:
+        result = json.loads(subprocess.run(["life", *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                           stdin=subprocess.DEVNULL, text=True, timeout=timeout).stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        raise LifeError(f"life {' '.join(args)}: {e}") from e
+    if isinstance(result, dict) and result.get("error"):
+        raise LifeError(f"life {' '.join(args)}: {result['error']}")
+    return result
+
+
+def _mail() -> str:
+    def text(mail):
+        body = life("gmail", "get-email", "--email-id", mail["id"])["body"]
+        body = re.sub(r"\s+", " ", re.sub(r"https?://\S+", "", body))[:MAX_TEXT]
+        return f"{mail['date']}{', unread' if mail['unread'] else ''}, from {mail['from']}: {mail['subject']}\n{body}"
+
+    mails = life("gmail", "search-emails", "--limit", str(MAILS))
+    with ThreadPoolExecutor(MAILS) as pool:
+        return f"The {MAILS} newest mails, newest first:\n" + "\n".join(pool.map(text, mails))
+
+
+def _telegram() -> str:
+    def line(chat):
+        messages = " / ".join(message["text"][:300] for message in reversed(chat["messages"][:5]))
+        return f"{chat['title']} ({chat['type']}, id {chat['id']}), {chat['unread_count']} unread: {messages}"
+
+    return "Unread in Telegram:\n" + "\n".join(map(line, life("telegram", "get-unread")["unread_dialogs"]))
+
+
+def _chats() -> str:
+    chats = life("telegram", "get-dialogs", "--limit", "40")["dialogs"]
+    return "Telegram chats with their ids:\n" + "\n".join(f"{chat['title']}: {chat['id']}" for chat in chats
+                                                          if chat["type"] != "channel")
+
+
+def _calendar() -> str:
+    today = date.today()
+    events = life("calendar", "list-events", "--time-min", str(today), "--time-max", str(today + timedelta(days=7)),
+                  "--max-results", "40")["events"]
+    return "Calendar of the next 7 days:\n" + "\n".join(
+        f"{event['start'][:16]} - {event['end'][:16]} {event['summary']} (id {event['id']})" for event in events)
+
+
+def _tasks() -> str:
+    return "Open tasks:\n" + "\n".join(f"{task['title']}, due {(task['due'] or 'never')[:10]} (id {task['id']})"
+                                       for task in life("calendar", "tasks-list")["tasks"])
+
+
+def _lessons() -> str:
+    days = life("studieplus", "get-schedule", "--mode", "week")["days"]
+    return "Lessons this week:\n" + "\n".join(
+        f"{lesson['date']} {lesson['time']} {lesson['subject']}, {lesson['room']}"
+        f"{', CANCELLED' if lesson['is_cancelled'] else ''}. {lesson.get('note', '')[:200]}"
+        for day in days for lesson in day["lessons"])
+
+
+def _homework() -> str:
+    return "Open homework:\n" + "\n".join(
+        f"{task['subject']}: {task['title']}, due {task['due_date']}"
+        for task in life("studieplus", "get-assignments", "--status", "open", "--days-ahead", "14"))
+
+
+OVERVIEWS = {"mail": _mail, "telegram": _telegram, "calendar": _calendar, "tasks": _tasks, "lessons": _lessons,
+             "homework": _homework}
+# For requests that only add something there is less to know.
+OVERVIEWS_TO_ADD = {"telegram": _chats}
+
+
+def overviews(topics, adding: bool) -> list[str]:
+    """Those of `topics` that have one, all looked up at the same time; what fails or lasts is left to the agent."""
+    known = OVERVIEWS_TO_ADD if adding else OVERVIEWS
+    found = []
+    for topic, lookup in [(topic, _pool.submit(known[topic])) for topic in topics if topic in known]:
+        try:
+            found.append(lookup.result(MAX_WAIT))
+        except Exception as e:
+            log.warning(f"No overview of {topic}: {e!r}")
+    return found

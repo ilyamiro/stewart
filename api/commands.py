@@ -19,7 +19,8 @@ COMMON_NOISE = {
 # is meant, see Manager.understood().
 FILLERS = CONNECTORS | COMMON_NOISE | {
     "to", "by", "at", "on", "in", "of", "me", "my", "it", "this", "is", "bit", "little", "can", "could",
-    "на", "в", "до", "с", "к", "по", "мне", "мой", "мою", "это", "этот", "эту", "ка", "ну", "же", "чуть", "немного",
+    "на", "в", "до", "с", "к", "по", "мне", "меня", "у", "ли", "мой", "мою", "это", "этот", "эту", "ка", "ну", "же",
+    "чуть", "немного",
 }
 
 # Said shortly before a command marked `exact`, these mean it is not being requested ("don" is how

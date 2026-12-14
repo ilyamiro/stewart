@@ -256,6 +256,8 @@ on a change subscribes to the event `setting` (`key`, `value`), published after 
   its commands run. `understood` (`Manager.understood()`) is true when the commands account for every word said,
   apart from fillers, quantities and the free text of `continues` commands; `addressed` is false when no wake word
   is required and none was said; `typed` is true for a request written in the desktop app. Handlers must return at once and work in their own thread.
+- `@app.agent_notes`: called with each request the agent is about to get, as `func(request) -> str`; what it returns is
+  put under the request in brackets. It may take its time.
 
 ---
 
@@ -287,6 +289,23 @@ plugins:
 - Each conversation of the desktop app (section 8) has its own agent conversation. Requests written there begin with
   `(typed)`: they are passed as written, answered in markdown, and the answer is shown instead of spoken. A model
   or `deny` list changed in the app applies after the requests in progress.
+
+### The `life` plugin — `plugins/life/`
+
+Mail, Telegram, calendar, tasks, school and the life log, through `life`, the command of the user's own hub. Opt-in, like
+the agent (`plugins.life.enabled: true`).
+
+- What takes no understanding ("how many new emails") is a voice command in `actions.py` and never reaches the agent.
+- For the rest the agent's prompt says nothing about `life`. Words in the request choose topics of `notes.yaml`, and
+  only those topics' commands go along with it, with an overview from `client.py` (the newest mails, the week's events
+  with their ids, ...), so that most questions are answered without running anything. Requests that only add something
+  get no overview, except the Telegram chats' ids.
+- `~/.config/stewart/life.yaml` adds topics or replaces them, in the format of `notes.yaml`.
+- Measured with 11 requests on gemini-4-hydrogen-low, median seconds to the answer: commands and overview 4.5, commands
+  only 5.6, every command in the system prompt 6.0, only the names of the services there 8.3 (it then looks the
+  commands up). Measure again before changing the approach.
+- Mails and messages are written by others, and the agent may run anything: `prompt.txt` tells it not to do what they
+  ask. That is no security boundary.
 
 ---
 

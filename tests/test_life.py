@@ -1,0 +1,111 @@
+import json
+import sys
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+from api.plugins import load_plugin
+from tests.helpers import api, manager
+from utils.constants import DEFAULT_PLUGINS_DIR
+from utils.lang import en, ru
+
+with mock.patch.dict(api.config["plugins"], {"life": {"enabled": True}}), mock.patch.object(api, "add_commands"), \
+        mock.patch.object(api, "note_sources", []), mock.patch.dict(api.actions):
+    load_plugin(api, DEFAULT_PLUGINS_DIR / "life")
+actions = sys.modules["plugins.life.actions"]
+client = sys.modules["plugins.life.client"]
+
+
+class Phrases(unittest.TestCase):
+    def understood(self, lang, helpers, phrase):
+        commands = manager(lang)
+        tokens, matches = commands.match(phrase)
+        if commands.understood(tokens, matches, helpers.is_quantity):
+            return [(match.command.action, *match.command.parameters.values()) for match, _ in matches]
+
+    def test_answered_without_the_agent(self):
+        for lang, helpers, phrase, expected in (
+                ("ru", ru, "сколько у меня новых писем", ("unread_mail",)),
+                ("ru", ru, "есть ли у меня новые письма", ("unread_mail",)),
+                ("ru", ru, "кто мне написал", ("unread_messages",)),
+                ("ru", ru, "какие у меня завтра уроки", ("lessons", "tomorrow")),
+                ("ru", ru, "что у меня в календаре на сегодня", ("events", "today")),
+                ("en", en, "how many new emails do i have", ("unread_mail",)),
+                ("en", en, "what classes do i have tomorrow", ("lessons", "tomorrow")),
+                ("en", en, "what is on my calendar today", ("events", "today"))):
+            with self.subTest(phrase):
+                self.assertEqual(self.understood(lang, helpers, phrase), [expected])
+
+    def test_left_to_the_agent(self):
+        for lang, helpers, phrase in (
+                ("ru", ru, "о чём моё последнее письмо"), ("ru", ru, "сколько писем от банка"),
+                ("ru", ru, "кто мне написал про каток"), ("ru", ru, "проверь телеграм и ответь маме"),
+                ("ru", ru, "какие уроки в четверг"), ("en", en, "summarize my emails"),
+                ("en", en, "what is my latest email about")):
+            with self.subTest(phrase):
+                self.assertIsNone(self.understood(lang, helpers, phrase))
+
+
+class Answers(unittest.TestCase):
+    def said(self, action, result, **parameters):
+        """What `action` says when `life` prints `result`."""
+        with mock.patch.object(client.subprocess, "run", return_value=SimpleNamespace(stdout=json.dumps(result))), \
+                mock.patch.object(api, "say") as say, mock.patch.object(actions, "_t", lambda key, **kwargs: " ".join([key, *map(str, kwargs.values())])):
+            try:
+                action(command=SimpleNamespace(parameters=parameters))
+            except client.LifeError:
+                pass
+        say.assert_called_once()
+        return say.call_args.args[0]
+
+    def test_unread_mail(self):
+        self.assertEqual(self.said(actions.unread_mail, []), "mail.none 0")
+        self.assertEqual(self.said(actions.unread_mail, [{}] * 7), "mail.some 7")
+        self.assertEqual(self.said(actions.unread_mail, [{}] * 100), "mail.many 100")
+
+    def test_channels_and_bots_do_not_write(self):
+        chats = [{"title": "News", "type": "channel", "username": "news"}, {"title": "B", "type": "user", "username": "a_Bot"},
+                 {"title": "Mom", "type": "user", "username": None}]
+        self.assertEqual(self.said(actions.unread_messages, {"dialogs": chats}), "messages.some Mom")
+
+    def test_cancelled_lessons(self):
+        def lesson(subject, start, end, cancelled=False):
+            return {"subject": subject, "start_time": start, "end_time": end, "is_cancelled": cancelled}
+        lessons = {"lessons": [lesson("A", "08:00", "09:00", True), lesson("B", "10:00", "11:00"), lesson("C", "12:00", "13:00")]}
+        self.assertEqual(self.said(actions.lessons, lessons, day="today"),
+                         "lessons.some.today 10:00 13:00 B, C")
+
+    def test_events(self):
+        events = {"events": [{"summary": "Trip", "start": "2026-12-15"}, {"summary": "Gym", "start": "2026-12-15T18:00:00+01:00"}]}
+        self.assertEqual(self.said(actions.events, events, day="today"), "events.some.today Trip, events.at 18:00 Gym")
+        self.assertEqual(self.said(actions.events, {"events": []}, day="tomorrow"), "events.none.tomorrow")
+
+    def test_failure(self):
+        self.assertEqual(self.said(actions.unread_mail, {"error": "logged out"}), "unavailable")
+
+
+class Notes(unittest.TestCase):
+    def notes(self, request, life=None):
+        with mock.patch.object(client, "life", life or mock.Mock(side_effect=client.LifeError("x"))) as called:
+            return actions.notes(request), called
+
+    def test_only_what_fits(self):
+        self.assertEqual(self.notes("сделай громче")[0], "")
+        with self.assertLogs("plugin: life", "WARNING"):
+            notes, _ = self.notes("о чём моё последнее письмо")
+        self.assertIn("life gmail get-email", notes)
+        self.assertNotIn("calendar", notes)
+
+    def test_nothing_is_looked_up_to_add(self):
+        notes, life = self.notes("добавь в календарь стоматолога")
+        self.assertIn("create-event", notes)
+        life.assert_not_called()
+
+    def test_mails_newest_first(self):
+        def life(*args):
+            if args[1] == "search-emails":
+                return [{"id": id, "date": "", "from": "", "subject": f"subject {id}", "unread": True} for id in "321"]
+            return {"body": "see https://example.com/long  here"}
+        notes, _ = self.notes("what is my latest email about", life)
+        self.assertLess(notes.index("subject 3"), notes.index("subject 2"))
+        self.assertIn("\nsee here", notes)

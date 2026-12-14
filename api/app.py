@@ -41,6 +41,7 @@ class AppAPI:
       app.action           decorator registering a function as a voice-command action
       app.on_start         decorator registering a function to call once every plugin and command is loaded
       app.request_handler  decorator registering a function offered each request before its commands run
+      app.agent_notes      decorator registering a function that tells the agent what helps with a request
       app.say / say_sync   speak text
       app.play_sound       play a short sound file, without listening to it
       app.lang, app.config, app.lang_utils (number/time helpers for the active language)
@@ -69,6 +70,7 @@ class AppAPI:
         self.actions: dict[str, Callable] = {}
         self.start_hooks: list[Callable] = []
         self.request_handlers: list[Callable] = []
+        self.note_sources: list[Callable] = []
         user_commands = USER_CONFIG_DIR / "commands" / f"{self.lang}.yaml"
         self.user_commands = (load_yaml(str(user_commands)) if user_commands.exists() else None) or {}
 
@@ -97,6 +99,14 @@ class AppAPI:
         starts in free speech mode: the restricted grammar turns every other word into a command's.
         """
         self.request_handlers.append(func)
+        return func
+
+    def agent_notes(self, func: Callable) -> Callable:
+        """
+        Registers `func` to be called with each request an agent is about to get (see plugins/antigravity). It returns
+        what helps with that request, such as the commands to use, or "". It may take its time: the agent waits.
+        """
+        self.note_sources.append(func)
         return func
 
     def add_commands(self, source: str, shared: dict, local: dict):

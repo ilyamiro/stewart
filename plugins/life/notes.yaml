@@ -1,0 +1,65 @@
+# What the agent is told along with a request in which a word begins with one of a topic's `words`: the commands
+# for it. client.py adds an overview of some topics. ~/.config/stewart/life.yaml adds topics or
+# replaces these.
+# Every word costs the agent time: name the command and its options, nothing else.
+mail:
+  words: [почт, письм, писем, имейл, email, mail, inbox, gmail]
+  notes: |
+    Find mail: life gmail search-emails --limit 10 [--unread-only] [--sender X] [--subject X] [--query X]
+    Its text: life gmail get-email --email-id ID
+    Send (confirm first): life gmail send-email --to ADDRESS --subject X --body X
+telegram:
+  words: [телеграм, телег, сообщени, пишут, написал, пишет, напиши, ответь, telegram, message, wrote, texted]
+  notes: |
+    Telegram chats with ids: life telegram get-dialogs --limit 50
+    Read: life telegram get-messages --chat-id ID --limit 10
+    Send (confirm first): life telegram send-message --chat-id ID --text X
+calendar:
+  words: [календар, событи, встреч, запланир, планы, планов, успею, тренировк, calendar, event,
+          meeting, appointment, plans, workout]
+  notes: |
+    Events: life calendar list-events --time-min YYYY-MM-DD --time-max YYYY-MM-DD [--query X]
+    Add: life calendar create-event --summary X --start-time 'YYYY-MM-DD HH:MM' --end-time 'YYYY-MM-DD HH:MM'
+    Change: life calendar update-event --event-id ID --start-time X --end-time X
+    Delete (confirm first): life calendar delete-event --event-id ID
+reminder:
+  words: [напомни, напоминани, remind]
+  notes: |
+    Remind: life telegram schedule-message --send-at 'YYYY-MM-DD HH:MM' --text X
+tasks:
+  words: [задач, todo, task]
+  notes: |
+    Tasks: life calendar tasks-list
+    Add: life calendar tasks-create --title X --due YYYY-MM-DD
+    Done: life calendar tasks-complete --task-id ID
+lessons:
+  words: [школ, урок, расписани, school, lesson, timetable]
+  notes: |
+    Lessons: life studieplus get-schedule --date YYYY-MM-DD [--mode week]
+    School messages: life studieplus get-conversations --limit 5 --with-content
+homework:
+  words: [домашк, домашн, задали, homework, assignment]
+  notes: |
+    Homework: life studieplus get-assignments --status open --days-ahead 14 [--subject X] [--with-details]
+log:
+  words: [съел, поел, выпил, тренировк, запиши, ate, drank, workout]
+  notes: |
+    Log food (estimate the numbers): life log add --kind food --text X --data '{"kcal": N, "protein_g": N}'
+    Log gym: life log gym-log --exercise 'bench press' --sets '[{"reps": N, "weight_kg": N}, ...]'
+    Other kinds: study, habit, sleep, mood. Logged: life log query --start YYYY-MM-DD --summary
+bus:
+  words: [автобус, bus, buses]
+  notes: |
+    Departures (the times it prints are UTC): life maps get-bus-schedule --origin X --destination X [--departure-time 'YYYY-MM-DD HH:MM']
+news:
+  words: [новост, news, headlines]
+  notes: |
+    News: life news get-top-stories --limit 8 [--category world|tech|denmark]
+film:
+  words: [фильм, сериал, кино, film, movie, series]
+  notes: |
+    Play: life streaming open --query 'NAME' (series: 'NAME s01e01')
+memory:
+  words: [вспомни, запомни, помнишь, заметк, remember, note, notes]
+  notes: |
+    Saved facts: life memory search --query X. Save: life memory save --topic notes --content X

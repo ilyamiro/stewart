@@ -1,0 +1,16 @@
+unread_mail:
+  action: unread_mail
+  tts: true
+unread_messages:
+  action: unread_messages
+  tts: true
+lessons:
+  action: lessons
+  tts: true
+  parameter: day
+  links: {today: today, tomorrow: tomorrow}
+events:
+  action: events
+  tts: true
+  parameter: day
+  links: {today: today, tomorrow: tomorrow}

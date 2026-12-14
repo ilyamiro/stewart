@@ -1,0 +1,48 @@
+strings:
+  unavailable: I could not find that out, sir.
+  mail:
+    none: You have no new mail, sir.
+    some: 'New mails: {count}, sir.'
+    many: You have more than {count} new mails, sir.
+  messages:
+    none: You have no new messages, sir.
+    some: 'New messages from {names}.'
+    many: 'New messages from {names} and others.'
+  lessons:
+    none:
+      today: You have no lessons today, sir.
+      tomorrow: You have no lessons tomorrow, sir.
+    some:
+      today: 'Today from {start} to {end}: {subjects}.'
+      tomorrow: 'Tomorrow from {start} to {end}: {subjects}.'
+  events:
+    at: at {time} {name}
+    none:
+      today: Nothing is planned for today, sir.
+      tomorrow: Nothing is planned for tomorrow, sir.
+    some:
+      today: 'Today: {events}.'
+      tomorrow: 'Tomorrow: {events}.'
+commands:
+  unread_mail:
+    phrases: [how many new emails, how many new emails do i have, do i have any new emails, any new emails, check mail, new mail]
+    synonyms:
+      new: [unread]
+      emails: [mails, letters]
+      mail: [email, inbox]
+  unread_messages:
+    phrases: [who wrote me, who texted me, any new messages, do i have any new messages, check telegram]
+    synonyms:
+      new: [unread]
+  lessons:
+    phrases: [what lessons, what lessons do i have, timetable, schedule]
+    synonyms:
+      lessons: [classes]
+    links:
+      today: [today]
+      tomorrow: [tomorrow]
+  events:
+    phrases: [what plans, what plans do i have, what is calendar, what events]
+    links:
+      today: [today]
+      tomorrow: [tomorrow]

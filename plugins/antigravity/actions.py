@@ -163,6 +163,12 @@ def _since_last_request() -> str:
     return f"(Done meanwhile by voice commands: {'; '.join(done)})\n" if done else ""
 
 
+def _notes(request) -> str:
+    """What plugins know that helps with the request."""
+    notes = "\n".join(filter(None, (source(request) for source in app.note_sources)))
+    return f"\n[{notes}]" if notes else ""
+
+
 class _Progress:
     """Shows in the desktop app what the agent is doing: its commands, and its answer while it is being written."""
 
@@ -212,7 +218,7 @@ def _answer(request, typed=False):
     app.events.publish("status", thinking=True)
     try:
         started = time.perf_counter()
-        answer = _session.ask(("(typed) " if typed else "") + _since_last_request() + request,
+        answer = _session.ask(("(typed) " if typed else "") + _since_last_request() + request + _notes(request),
                               settings["timeout-typed" if typed else "timeout"], progress.step)
         log.info(f"'{request}' answered in {time.perf_counter() - started:.1f} s: {answer}")
         app.runtime.write(key, {"id": _session.conversation, "time": time.time()})
