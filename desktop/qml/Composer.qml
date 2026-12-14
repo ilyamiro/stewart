@@ -68,7 +68,7 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 8
 
-            ModelPicker { visible: current !== "" }
+            ModelPicker { visible: models.length > 0 }
             Text {
                 visible: Client.connected && !Client.status.agent
                 Layout.leftMargin: 9
@@ -78,6 +78,11 @@ Rectangle {
             }
             Item { Layout.fillWidth: true }
 
+            Voice {
+                Layout.rightMargin: 6
+                visible: Client.connected && Client.status.mic !== "off"
+                opacity: Client.status.mic === "listening" && !Client.status.speaking ? 1 : 0.5
+            }
             AbstractButton {
                 id: action
                 // Stops the agent, unless the next request has been written already.

@@ -30,7 +30,9 @@ Client::Client(QObject *parent)
     connect(&m_socket, &QLocalSocket::stateChanged, this, [this](QLocalSocket::LocalSocketState state) {
         if (state == QLocalSocket::UnconnectedState) {
             setPartial({});
+            setVoice({});
             setStream({});
+            m_messages.stopRunning();
             m_status.clear();
             emit statusChanged();
             goOffline();
@@ -125,6 +127,8 @@ void Client::receive(const QVariantMap &event)
         m_messages.put(message);
     } else if (type == "partial"_L1) {
         setPartial(event.value(u"text"_s).toString());
+    } else if (type == "voice"_L1) {
+        setVoice(event.value(u"bands"_s).toList());
     } else if (type == "stream"_L1) {
         setStream(event.value(u"text"_s).toString());
     } else if (type == "settings"_L1) {
@@ -172,6 +176,14 @@ void Client::setPartial(const QString &partial)
     if (partial != m_partial) {
         m_partial = partial;
         emit partialChanged();
+    }
+}
+
+void Client::setVoice(const QVariantList &voice)
+{
+    if (voice != m_voice) {
+        m_voice = voice;
+        emit voiceChanged();
     }
 }
 

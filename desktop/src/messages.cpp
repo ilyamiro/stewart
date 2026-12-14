@@ -51,3 +51,14 @@ void Messages::put(const QVariantMap &message)
     endInsertRows();
     emit countChanged();
 }
+
+void Messages::stopRunning()
+{
+    for (qsizetype row = 0; row < m_messages.size(); ++row) {
+        QVariant &state = m_messages[row][u"state"_s];
+        if (state == "running"_L1) {
+            state = u"stopped"_s;
+            emit dataChanged(index(row), index(row));
+        }
+    }
+}

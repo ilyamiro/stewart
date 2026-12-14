@@ -28,6 +28,7 @@ qt_add_qml_module(stewart-desktop
         qml/CommandList.qml
         qml/Composer.qml
         qml/Conversation.qml
+        qml/EffortMenu.qml
         qml/Entry.qml
         qml/Fade.qml
         qml/FilledButton.qml
@@ -50,6 +51,7 @@ qt_add_qml_module(stewart-desktop
         qml/Tip.qml
         qml/Toggle.qml
         qml/ToolCard.qml
+        qml/Voice.qml
     RESOURCES stewart.png
 )
 target_include_directories(stewart-desktop PRIVATE src)

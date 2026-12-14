@@ -158,9 +158,20 @@ Rectangle {
             spacing: 9
 
             Rectangle {
+                id: state
                 width: 8
                 height: 8
                 radius: 4
+
+                Rectangle { // grows with the user's voice
+                    anchors.centerIn: parent
+                    width: 8 + 10 * Math.max(0, ...Client.voice)
+                    height: width
+                    radius: width / 2
+                    color: state.color
+                    opacity: 0.3
+                    Behavior on width { NumberAnimation { duration: 100; easing.type: Easing.OutQuad } }
+                }
                 color: !Client.connected ? Theme.error
                      : Client.status.speaking || Client.status.thinking ? Theme.accent
                      : Client.status.mic === "listening" ? Theme.success : Theme.faint

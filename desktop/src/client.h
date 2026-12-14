@@ -22,6 +22,7 @@ class Client : public QObject
     Q_PROPERTY(QVariantList chats MEMBER m_chats NOTIFY chatsChanged)
     Q_PROPERTY(QString chat MEMBER m_chat NOTIFY chatChanged) // empty for a new one while Stewart is not running
     Q_PROPERTY(QString partial MEMBER m_partial NOTIFY partialChanged)
+    Q_PROPERTY(QVariantList voice MEMBER m_voice NOTIFY voiceChanged) // its loudness by band, while the user speaks
     Q_PROPERTY(QVariantList stream MEMBER m_stream NOTIFY streamChanged)
     Q_PROPERTY(Messages *messages READ messages CONSTANT)
     // The settings as utils/settings.py describes them: what there is (pages, plugins, commands), the value of each by
@@ -58,6 +59,7 @@ signals:
     void chatsChanged();
     void chatChanged();
     void partialChanged();
+    void voiceChanged();
     void streamChanged();
     void settingsChanged();
     void valuesChanged();
@@ -73,6 +75,7 @@ private:
     void receiveSettings(const QVariantMap &event);
     void setSettingsError(const QString &error);
     void setPartial(const QString &partial);
+    void setVoice(const QVariantList &voice);
     void setStream(const QString &text);
 
     QLocalSocket m_socket;
@@ -82,6 +85,7 @@ private:
     QVariantList m_chats;
     QString m_chat;
     QString m_partial;
+    QVariantList m_voice;
     QVariantList m_stream;
     Messages m_messages;
     QProcess m_settingsHelper; // `stewart --settings`, while Stewart itself is not running

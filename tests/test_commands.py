@@ -150,6 +150,8 @@ class FakeStream:
 class FakeSTT:
     """Each chunk is what listen() recognizes in it; silence is b""."""
 
+    hearing = False
+
     def __init__(self, chunks):
         self.stream = FakeStream(chunks)
         self.flush = mock.Mock()

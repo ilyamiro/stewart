@@ -10,6 +10,8 @@ from concurrent.futures import Future
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
+
 from api.conversations import NEW_AFTER, Conversations
 from api.events import EventLogger
 from app.server import Server
@@ -248,7 +250,7 @@ class Listening(unittest.TestCase):
                 return ["открой телеграм"]
             stt.partial.return_value = partial
             return []
-        stt = mock.Mock(backend="vosk", listen=listen)
+        stt = mock.Mock(backend="vosk", listen=listen, hearing=False)
         events = []
         with mock.patch.object(api.events, "_subscribers", [events.append]), mock.patch.object(assistant, "stt", stt), \
                 mock.patch.object(assistant, "process_trigger"), mock.patch.object(assistant, "running", True, create=True), \
@@ -256,6 +258,18 @@ class Listening(unittest.TestCase):
             assistant.recognition()
         self.assertEqual([e.details for e in events if e.type == "status"], [{"mic": "listening"}])
         self.assertEqual([e.details["text"] for e in events if e.type == "partial"], ["открой", "открой телеграм", ""])
+
+
+    def test_voice_is_shown_until_it_ends(self):
+        tone = (np.sin(np.arange(1024) * 2 * np.pi * 500 / 16000) * 8000).astype(np.int16)
+        events = []
+        with mock.patch.object(api.events, "_subscribers", [events.append]):
+            for data, speaking in ((tone, False), (tone, True), (tone // 8, True), (tone, False), (tone, False)):
+                assistant._show_voice(data.tobytes(), speaking)
+        loud, quiet, over = [e.details["bands"] for e in events]
+        self.assertEqual(max(loud), loud[1])  # 500 Hz is in the second band
+        self.assertTrue(loud[1] > quiet[1] > 0, (loud, quiet))
+        self.assertEqual(over, [])
 
 
 class AgentProgress(unittest.TestCase):

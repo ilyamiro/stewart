@@ -1,4 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 // Shows the agent's model and how much it thinks, and switches them.
@@ -49,19 +51,51 @@ RowLayout {
     spacing: 0
 
     PickerButton {
-        options: picker.models.map(model => model.title)
-        currentIndex: picker.modelIndex
-        text: options[currentIndex] ?? picker.current
+        id: modelButton
+        text: picker.models[picker.modelIndex]?.title ?? picker.current
         Accessible.name: "Model: " + text
-        onPicked: index => picker.pickModel(index)
+        menu: PopupMenu {
+            id: modelMenu
+            parent: modelButton
+            y: -height - 6
+            width: 220
+            height: Math.min(list.contentHeight + 12, 380)
+            transformOrigin: Popup.BottomLeft
+            onOpened: list.positionViewAtIndex(Math.max(0, picker.modelIndex), ListView.Center)
+
+            contentItem: ListView {
+                id: list
+                model: picker.models
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                ScrollBar.vertical: Scroll {}
+
+                delegate: MenuOption {
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width
+                    text: modelData.title
+                    current: index === picker.modelIndex
+                    onClicked: {
+                        modelMenu.close()
+                        picker.pickModel(index)
+                    }
+                }
+            }
+        }
     }
     PickerButton {
+        id: effortButton
         visible: picker.variants.length > 1
-        options: picker.variants.map(variant => variant.level)
-        currentIndex: picker.variantIndex
-        menuWidth: 140
-        text: options[currentIndex] ?? ""
-        Accessible.name: "Thinking: " + text
-        onPicked: index => picker.pick(picker.variants[index].value)
+        text: picker.variants[picker.variantIndex]?.level ?? ""
+        Accessible.name: "Effort: " + text
+        menu: EffortMenu {
+            parent: effortButton
+            y: -height - 6
+            transformOrigin: Popup.BottomLeft
+            levels: picker.variants.map(variant => variant.level)
+            currentIndex: picker.variantIndex
+            onPicked: index => picker.pick(picker.variants[index]?.value ?? picker.current)
+        }
     }
 }

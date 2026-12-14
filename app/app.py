@@ -9,6 +9,7 @@ from pathlib import Path
 
 from app.early import EarlyCommands
 from audio.input.corrector import fast_damerau_levenshtein
+from audio.input.loudness import bands
 from utils.constants import DEFAULT_CONFIG_DIR, PROJECT_DIR, USER_DATA_DIR
 from utils.system import load_yaml
 
@@ -25,6 +26,7 @@ class App:
         self.stt = None
         self._action_executor = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="stewart-action")
         self.early = EarlyCommands(self)
+        self._voice_shown = False
 
     def start(self):
         """Loads plugins and the command set; call once before run()."""
@@ -84,6 +86,12 @@ class App:
             except (EOFError, KeyboardInterrupt):
                 self.running = False
 
+    def _show_voice(self, data, speaking):
+        """Shows in the desktop app how loud the user speaks, and once that they have stopped."""
+        if speaking or self._voice_shown:
+            self.api.events.publish("voice", bands=bands(data) if speaking else [])
+        self._voice_shown = speaking
+
     def recognition(self):
         was_speaking = False
         early = self._early_execution_enabled()
@@ -104,6 +112,7 @@ class App:
 
                 if api.is_speaking:
                     was_speaking = True
+                    self._show_voice(data, False)
                     continue
                 elif was_speaking:
                     was_speaking = False
@@ -115,6 +124,7 @@ class App:
                 for word in stt_listen(data):
                     got_transcript = True
                     self.process_trigger(word, early=early_cmds.take())
+                self._show_voice(data, stt.hearing)
                 partial = ""
                 if got_transcript:
                     early_cmds.finish()
@@ -125,6 +135,7 @@ class App:
                     heard = partial
                     api.events.publish("partial", text=partial)
         finally:
+            self._show_voice(b"", False)
             early_cmds.finish()
 
     def wait_for_wake(self) -> str:
@@ -143,6 +154,7 @@ class App:
             if self.api.is_speaking:
                 was_speaking = True
                 buffer = b""
+                self._show_voice(data, False)
             elif was_speaking:
                 was_speaking = False
                 stt.flush()
@@ -150,10 +162,14 @@ class App:
                 for text in stt.listen(data):
                     trigger, request = self.remove_trigger_word(text)
                     if trigger != "blank":
+                        self._show_voice(data, False)
                         return request
+                self._show_voice(data, stt.hearing)
             elif stt.vad(data):
                 buffer += data
+                self._show_voice(data, True)
             else:
+                self._show_voice(data, False)
                 if len(buffer) > 6000 and stt.check_speaker(buffer):
                     return ""
                 buffer = b""

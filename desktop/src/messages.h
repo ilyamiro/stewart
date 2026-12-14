@@ -25,6 +25,8 @@ public:
     void reset(const QVariantList &messages);
     // Adds the message, or replaces the one with its id.
     void put(const QVariantMap &message);
+    // Nothing is running any more: Stewart has ended, perhaps by the last command itself.
+    void stopRunning();
 
 signals:
     void countChanged();

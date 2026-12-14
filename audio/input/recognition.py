@@ -738,6 +738,11 @@ class STT:
                     if len(self.pre_buffer) > max_pre_chunks:
                         self.pre_buffer.pop(0)
 
+    @property
+    def hearing(self) -> bool:
+        """Whether someone was speaking in the latest chunk given to listen()."""
+        return self._gate_open if self.backend == "vosk" else self.is_speaking
+
     def flush(self):
         """
         Drains all pending audio frames from the hardware microphone stream

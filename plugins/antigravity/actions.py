@@ -24,6 +24,7 @@ from .session import Session, SessionError, Stopped
 log = logging.getLogger("plugin: antigravity")
 
 HOME = USER_STATE_DIR / "antigravity"
+MODELS = "antigravity:models"  # where the list of them is stored
 MAX_OUTPUT = 20000  # characters of a command's output shown in the desktop app
 NOT_FOR_ME = "-"  # the agent's answer to overheard speech, see prompt.txt
 # What agy puts before a command's output
@@ -82,7 +83,8 @@ def start():
     _session.start()
     app.events.subscribe(_switch)
     app.events.subscribe(_on_setting)
-    app.events.publish("status", agent=settings["model"])
+    # The models listed last time, so that the desktop app has them at once.
+    app.events.publish("status", agent=settings["model"], models=app.runtime.read(MODELS, []))
     threading.Thread(target=_list_models, daemon=True, name="antigravity-models").start()
     app.request_handler(take_request)
 
@@ -99,7 +101,10 @@ def _list_models():
         log.warning(f"Could not list the models: {e}")
         return
     rows = [line.split("\t") for line in listed.splitlines()]
-    app.events.publish("status", models=[{"value": row[0], "title": row[1]} for row in rows if len(row) == 2])
+    models = [{"value": row[0], "title": row[1]} for row in rows if len(row) == 2]
+    if models and models != app.runtime.read(MODELS):
+        app.runtime.write(MODELS, models)
+        app.events.publish("status", models=models)
 
 
 def _key() -> str:
