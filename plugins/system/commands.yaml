@@ -1,69 +1,85 @@
 battery:
   action: battery
+  show: {icon: battery, doing: Checking the battery, done: Checked the battery}
   tts: true
 brightness_up:
   action: brightness
+  show: {icon: brightness, doing: Turning the brightness up, done: Turned the brightness up}
   parameters:
     command: up
 brightness_down:
   action: brightness
+  show: {icon: brightness, doing: Turning the brightness down, done: Turned the brightness down}
   parameters:
     command: down
 brightness_set:
   action: brightness
+  show: {icon: brightness, doing: Setting the brightness, done: Set the brightness}
   parameters:
     command: set
 backlight_on:
   action: backlight
+  show: {icon: keyboard, doing: Turning the keyboard light on, done: Turned the keyboard light on}
   parameters:
     way: 'on'
 backlight_off:
   action: backlight
+  show: {icon: keyboard, doing: Turning the keyboard light off, done: Turned the keyboard light off}
   parameters:
     way: 'off'
 power_off:
   action: power_off
+  show: {icon: power, doing: Asking to confirm, done: Asked to confirm, detail: shutting down}
   parameters:
     way: 'off'
   tts: true
   exact: true
 power_off_now:
   action: power_off
+  show: {icon: power, doing: Asking to confirm, done: Asked to confirm, detail: shutting down now}
   parameters:
     way: now
   tts: true
   exact: true
 power_off_cancel:
   action: power_off
+  show: {icon: cancel, doing: Cancelling the shutdown, done: Cancelled the shutdown}
   parameters:
     way: cancel
   tts: true
 reboot:
   action: power_reload
+  show: {icon: restart, doing: Asking to confirm, done: Asked to confirm, detail: restarting}
   parameters:
     way: 'off'
   tts: true
   exact: true
 reboot_now:
   action: power_reload
+  show: {icon: restart, doing: Asking to confirm, done: Asked to confirm, detail: restarting now}
   parameters:
     way: now
   tts: true
   exact: true
 reboot_cancel:
   action: power_reload
+  show: {icon: cancel, doing: Cancelling the restart, done: Cancelled the restart}
   parameters:
     way: cancel
   tts: true
 power_confirm:
   action: power_confirm
+  show: {icon: check, doing: Confirming, done: Confirmed}
   tts: true
   exact: true
 battery_health:
   action: battery_health
+  show: {icon: battery-health, doing: Checking the battery's health, done: Checked the battery's health}
   tts: true
 system_status:
   action: system_status
+  show: {icon: chart, doing: Checking the system, done: Checked the system}
   tts: true
 suspend:
   action: suspend
+  show: {icon: sleep, doing: Suspending the computer, done: Suspended the computer}

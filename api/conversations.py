@@ -19,8 +19,8 @@ class Conversations:
     What was said and done, as shown by the desktop app (desktop/). Each conversation is a file of messages, one
     JSON object per line; a changed message is appended again and replaces the earlier one with its `id`.
 
-    Messages have a `type`: user, assistant, tool (`name`, `input`, `output` and `state`: running, done, error or
-    stopped) or unmatched (no command was found in the request).
+    Messages have a `type`: user, assistant, tool (`name`, `input`, `output`, `parts`: the views of what it does, see
+    api/shown.py, and `state`: running, done, error or stopped) or unmatched (no command was found in the request).
 
     Published events: "message" (added or changed), "chat" (another conversation was opened: `id`, `messages`) and
     "chats" (the list of conversations changed).

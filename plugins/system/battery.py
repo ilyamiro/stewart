@@ -39,6 +39,7 @@ def battery(**_):
         return
 
     percentage = int(_read_number(bat / "capacity") or 0)
+    app.show(detail=f"{percentage}%")
     charging = (bat / "status").read_text().strip().lower() == "charging"
     if charging:
         key = "charging." + _band(percentage, [(80, "high"), (50, "mid"), (None, "low")])

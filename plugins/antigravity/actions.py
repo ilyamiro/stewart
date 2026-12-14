@@ -19,6 +19,7 @@ from pathlib import Path
 from api import app
 from utils.constants import USER_STATE_DIR
 
+from . import shown
 from .session import Session, SessionError, Stopped
 
 log = logging.getLogger("plugin: antigravity")
@@ -32,6 +33,7 @@ EXIT_CODE = re.compile(r"Command exited with code (-?\d+)\.\n\n(?:Command output
 settings = app.config["plugins"]["antigravity"]
 
 _requests = ThreadPoolExecutor(max_workers=1, thread_name_prefix="antigravity")  # one at a time, in order
+_lookups = ThreadPoolExecutor(thread_name_prefix="antigravity-shown")
 _session = None
 _answered = 0.0  # when the last answer ended
 _asked = False  # whether it was a question
@@ -187,7 +189,8 @@ class _Progress:
             if index not in self.commands:
                 command = tool["parameters"].get("CommandLine") or json.dumps(tool["parameters"], ensure_ascii=False)
                 self.commands[index] = app.conversations.add(
-                    "tool", name=tool.get("name", "run_command"), title=command, input=command, output="", state="running")
+                    "tool", name=tool.get("name", "run_command"), title=command, input=command, output="", state="running",
+                    parts=shown.views(command))
             if step["state"] == "DONE":
                 error = tool.get("error")
                 output = (tool.get("output") or "").replace("\r\n", "\n")
@@ -198,7 +201,10 @@ class _Progress:
                 if error:
                     output = "\n".join(filter(None, (output, error.get("message"))))
                 failed = error or exited and exited[1] != "0"
-                app.conversations.update(self.commands.pop(index), state="error" if failed else "done", output=output)
+                message = self.commands.pop(index)
+                app.conversations.update(message, state="error" if failed else "done", output=output)
+                if not failed:
+                    _lookups.submit(shown.complete, message)
 
     def end(self):
         for message in self.commands.values():

@@ -25,6 +25,10 @@ def _degrees(value: float) -> str:
     return app.lang_utils.count(round(value), "degree")
 
 
+def _show(condition: str, text: str):
+    app.show(icon=f"weather-{condition}", detail=text)
+
+
 def _wind(day: dict) -> str:
     return app.lang_utils.count(round(day["wind"]), "meters_per_second")
 
@@ -35,6 +39,7 @@ def generate_weather_sentence():
         return _t("unavailable")
 
     temperature, kind, today = data["temperature"], data["condition"], data["days"][0]
+    _show(kind, f"{temperature:.0f}°")
     band = next(name for bound, name in BANDS[kind] if bound is None or temperature > bound)
     return _t(f"report.{kind}.{band}", temperature=_degrees(temperature),
               feels_like=_degrees(today["feels_like"]), wind=_wind(today))
@@ -52,6 +57,7 @@ def temperature(**_):
         app.say(_t("unavailable"))
         return
     value = data["temperature"]
+    app.show(detail=f"{value:.0f}°")
     category = next(name for bound, name in TEMPERATURE_CATEGORIES if bound is None or value <= bound)
     app.say(_t(f"temperature.{category}", temperature=_degrees(value)))
 
@@ -63,6 +69,7 @@ def forecast(**_):
         app.say(_t("unavailable"))
         return
     day = data["days"][1]
+    _show(day["condition"], f"{day['min']:.0f}° to {day['max']:.0f}°")
     text = _t("forecast.tomorrow", condition=_t(f"forecast.condition.{day['condition']}"),
               max=_degrees(day["max"]), min=_degrees(day["min"]), wind=_wind(day))
     if day["pop"] >= PRECIPITATION_THRESHOLD:

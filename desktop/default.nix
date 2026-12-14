@@ -22,12 +22,13 @@ pkgs.stdenv.mkDerivation {
     qt6.qtbase
     qt6.qtdeclarative
     qt6.qtshadertools
+    qt6.qtsvg
     qt6.qtwayland
     kdePackages.syntax-highlighting
   ];
 
   cmakeFlags = [
-    "-DFONT_FILES=${pkgs.inter}/share/fonts/truetype/Inter.ttc;${pkgs.jetbrains-mono}/share/fonts/truetype/JetBrainsMono-Regular.ttf"
+    "-DFONT_FILES=${pkgs.inter}/share/fonts/truetype/Inter.ttc;${pkgs.jetbrains-mono}/share/fonts/truetype/JetBrainsMono-Regular.ttf;${pkgs.nerd-fonts.symbols-only}/share/fonts/truetype/NerdFonts/Symbols/SymbolsNerdFont-Regular.ttf"
   ];
 
   doCheck = true;

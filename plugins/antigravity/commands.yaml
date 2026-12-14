@@ -1,4 +1,6 @@
 agent_stop:
   action: agent_stop
+  show: {icon: stop, doing: Stopping the agent, done: Stopped the agent}
 agent_forget:
   action: agent_forget
+  show: {icon: chat, doing: Starting a new conversation, done: Started a new conversation}

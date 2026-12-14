@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Controls
 
 // The button that starts Stewart, shown while there is none to talk to: in the middle of an empty chat, or `docked` in
-// the upper right corner beside a conversation. It is drawn by shaders/orb.frag.
+// the upper right corner beside a conversation. Its light lies on the whole chat, and once Stewart is there the button
+// dissolves in it and it sinks to where one writes. Drawn by shaders/orb.frag and shaders/glow.frag.
 Item {
     id: launcher
 
@@ -13,28 +14,53 @@ Item {
     signal clicked()
 
     readonly property real dockedWidth: dockedLabel.implicitWidth + 64 // of what it covers of the header
+    readonly property real presence: 1 - phase(0, 0.5) // of the button
+    readonly property real arrival: phase(0.4, 0.9) // of what takes its place
 
     property real dock: docked ? 1 : 0
-    property real presence: Client.connected ? 0 : 1
+    property real gone: Client.connected ? 1 : 0
     readonly property bool underway: starting || Client.connected // also while it disappears
     readonly property string label: underway ? "Starting Stewart…" : "Start Stewart"
 
-    visible: presence > 0
+    // How far `gone` is between two points, with a soft start and end
+    function phase(from: real, to: real): real {
+        const part = Math.max(0, Math.min(1, (gone - from) / (to - from)))
+        return part * part * (3 - 2 * part)
+    }
+
+    visible: gone < 1
     enabled: !Client.connected
 
     Behavior on dock { NumberAnimation { duration: 620; easing.type: Easing.InOutCubic } }
-    Behavior on presence {
-        SequentialAnimation {
-            PauseAnimation { duration: Client.connected ? 260 : 0 } // it lights up before it goes
-            NumberAnimation { duration: 520; easing.type: Easing.OutCubic }
-        }
-    }
+    Behavior on gone { NumberAnimation { duration: Client.connected ? 1500 : 700 } }
 
-    Connections {
-        target: Client
-        function onConnectedChanged() {
-            if (Client.connected)
-                burst.restart()
+    ShaderEffect {
+        id: glow
+
+        readonly property real breath: orb.power * (0.5 - 0.5 * Math.cos(orb.time * 2.1))
+
+        readonly property vector2d size: Qt.vector2d(width, height)
+        readonly property vector2d source: Qt.vector2d(button.x + button.width / 2,
+                                                       button.y + button.height / 2 + button.sunk)
+        readonly property real reach: Math.max(width * 0.55, height * 0.75) * (1 - 0.45 * launcher.dock)
+                                      * (1 + 0.5 * button.sink + 0.06 * breath)
+        property real strength: (0.2 + 0.04 * orb.hover + 0.04 * orb.flood + 0.03 * breath) * (1 - 0.6 * launcher.dock)
+                                * (1 - launcher.phase(0.45, 1))
+        property real swell: 0
+        readonly property color accent: Theme.accent
+        readonly property color warm: Theme.warm
+        readonly property color cool: Theme.cool
+
+        anchors.fill: parent
+        fragmentShader: "shaders/glow.frag.qsb"
+
+        NumberAnimation on swell {
+            id: wave
+            running: false
+            from: 0
+            to: 1
+            duration: 1500
+            easing.type: Easing.OutSine
         }
     }
 
@@ -43,67 +69,55 @@ Item {
 
         // Where the logo is that takes its place, or a little higher
         readonly property real rest: launcher.middle - 21 - 21 * launcher.presence
-        property real diameter: 132 + (30 - 132) * launcher.dock
+        readonly property real sink: launcher.phase(0.05, 1)
+        readonly property real sunk: (launcher.height - y) * sink * (1 - launcher.dock) // how far its light has gone down
+        property real diameter: 92 + (30 - 92) * launcher.dock
         // In an arc from one place to the other
-        x: launcher.width / 2 + (launcher.width - 37 - launcher.width / 2) * launcher.dock - width / 2 + lean.x
-        y: rest + (26 - rest) * launcher.dock * launcher.dock - height / 2 + lean.y
+        x: launcher.width / 2 + (launcher.width / 2 - 37) * launcher.dock - width / 2
+        y: rest + (26 - rest) * launcher.dock * launcher.dock - height / 2
         width: diameter
         height: diameter
-        scale: (down ? 0.93 : 1) * (0.45 + 0.55 * launcher.presence)
-        opacity: launcher.presence
+        scale: down ? 0.88 : 1
         text: launcher.label
         Accessible.name: text
-        onClicked: if (!launcher.starting) launcher.clicked()
-        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
-
-        HoverHandler {
-            id: near
-            margin: button.diameter / 2 // it notices the pointer before it is there
-            cursorShape: button.hovered ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onPressed: orb.touch = Qt.vector2d(pressX / width * 2 - 1, 1 - pressY / height * 2)
+        onClicked: {
+            if (launcher.starting)
+                return
+            wave.restart()
+            launcher.clicked()
         }
+        Behavior on scale { SpringAnimation { spring: 5; damping: 0.28; epsilon: 0.001 } }
 
-        QtObject { // it leans towards the pointer
-            id: lean
-            readonly property real reach: near.hovered ? 0.09 * (1 - launcher.dock) : 0
-            property real x: (near.point.position.x - button.width / 2) * reach
-            property real y: (near.point.position.y - button.height / 2) * reach
-            Behavior on x { SpringAnimation { spring: 3; damping: 0.22; epsilon: 0.05 } }
-            Behavior on y { SpringAnimation { spring: 3; damping: 0.22; epsilon: 0.05 } }
-        }
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
 
         background: Item {
             ShaderEffect {
                 id: orb
                 anchors.centerIn: parent
+                anchors.verticalCenterOffset: button.sunk
                 width: button.diameter * 3
                 height: width
 
                 readonly property real pixel: 6 / (width * Screen.devicePixelRatio)
-                readonly property vector2d pointer: Qt.vector2d(lean.x, -lean.y).times(11 / button.diameter * 2)
+                readonly property real melt: launcher.phase(0, 0.6)
+                property vector2d touch
+                readonly property color base: Theme.background
                 readonly property color accent: Theme.accent
-                readonly property color warm: Theme.warm
-                readonly property color cool: Theme.cool
                 property real time: 0
-                property real hover: button.hovered || button.visualFocus ? 1 : near.hovered ? 0.45 : 0
+                property real hover: button.hovered || button.visualFocus ? 1 : 0
+                property real flood: button.down || launcher.underway ? 1 : 0
                 property real power: launcher.underway ? 1 : 0
-                property real burst: 0
 
+                scale: 1 + 0.9 * melt
                 fragmentShader: "shaders/orb.frag.qsb"
 
-                Behavior on hover { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
-                Behavior on power { NumberAnimation { duration: 900; easing.type: Easing.InOutCubic } }
-                NumberAnimation on burst {
-                    id: burst
-                    running: false
-                    from: 0.001
-                    to: 1
-                    duration: 780
-                    easing.type: Easing.OutCubic
-                    onFinished: orb.burst = 0
-                }
+                Behavior on hover { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                Behavior on flood { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+                Behavior on power { NumberAnimation { duration: 800; easing.type: Easing.InOutCubic } }
                 FrameAnimation {
-                    running: launcher.visible
-                    onTriggered: orb.time += Math.min(frameTime, 0.05) * (0.5 + 0.8 * orb.hover + 2.2 * orb.power)
+                    running: launcher.visible && orb.power > 0
+                    onTriggered: orb.time += Math.min(frameTime, 0.05)
                 }
             }
         }
@@ -111,15 +125,15 @@ Item {
 
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: launcher.middle + 74
-        spacing: 8
+        y: launcher.middle + 46
+        spacing: 7
         opacity: Math.max(0, 2 * launcher.presence - 1) * Math.max(0, 1 - 3 * launcher.dock)
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: launcher.label
             color: Theme.text
-            font.pixelSize: 22
+            font.pixelSize: 18
             font.weight: Font.DemiBold
         }
         Text {

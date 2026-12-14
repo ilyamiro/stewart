@@ -21,6 +21,7 @@ QtObject {
     readonly property color error: "#f0827f"
 
     readonly property string mono: "JetBrains Mono"
+    readonly property string icons: "Symbols Nerd Font" // of what was done, see api/shown.py
     readonly property int radius: 16 // of cards
     readonly property int controlRadius: 10
     readonly property int windowRadius: 20 // of the settings

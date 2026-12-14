@@ -12,6 +12,8 @@ def system_status(**_):
     except (OSError, sp.SubprocessError, ValueError):
         app.say(app.locales.translate("system", "status.unavailable"))
         return
+    app.show(detail=f"processor {info['cpu']:.0f}%, memory {info['ramPercent']:.0f}%, {info['temp']:.0f}°, "
+                    f"disk {info['diskPercent']:.0f}%")
     count = app.lang_utils.count
     app.say(app.locales.translate(
         "system", "status.report",

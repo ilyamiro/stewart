@@ -1,15 +1,19 @@
 find_video:
   action: find_video
+  show: {icon: youtube, doing: Looking for a video, done: Opened YouTube video}
   continues: true
 find:
   action: find
+  show: {icon: search, doing: Searching the web, done: Searched the web}
   tts: true
   continues: true
 find_link:
   action: find_open
+  show: {icon: web, doing: Looking for a site, done: Opened site}
   continues: true
 open_site:
   action: browser
+  show: {icon: web, doing: Opening site, done: Opened site}
   parameter: url
   links:
     facebook: https://www.facebook.com

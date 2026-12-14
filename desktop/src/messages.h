@@ -14,7 +14,7 @@ class Messages : public QAbstractListModel
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 
 public:
-    enum Role { Type = Qt::UserRole, Text, Blocks, Name, Title, Input, Output, State };
+    enum Role { Type = Qt::UserRole, Text, Blocks, Name, Title, Input, Output, State, Parts };
 
     using QAbstractListModel::QAbstractListModel;
 

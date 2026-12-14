@@ -1,50 +1,65 @@
 chill_stream:
   action: stream
+  show: {icon: radio, doing: Starting the radio, done: Started the radio, detail: Chillhop}
   parameters:
     link: https://fluxfm.streamabc.net/flx-chillhop-mp3-128-8581707?sABC=6825027p%230%233n1o17opo5312o497o69212842qq72s8%23fgernzf.syhksz.qr&aw_0_1st.playerid=streams.fluxfm.de&amsparams=playerid:streams.fluxfm.de;skey:1747255932
   tts: true
 play_pause:
   action: media_control
+  show: {icon: play-pause, doing: Switching playback, done: Paused or resumed playback}
   parameters:
     control: play-pause
 next_track:
   action: media_control
+  show: {icon: skip-next, doing: Skipping to the next one, done: Skipped to the next one}
   parameters:
     control: next
 previous_track:
   action: media_control
+  show: {icon: skip-previous, doing: Going back to the previous one, done: Went back to the previous one}
   parameters:
     control: previous
 music_stop:
   action: kill_audio
+  show: {icon: stop, doing: Stopping the music, done: Stopped the music}
 music_pause:
   action: pause_audio
+  show: {icon: pause, doing: Pausing the music, done: Paused the music}
 music_resume:
   action: resume_audio
+  show: {icon: play, doing: Resuming the music, done: Resumed the music}
 volume_up:
   action: volume
+  show: {icon: volume-up, doing: Turning the volume up, done: Turned the volume up}
   parameters:
     command: up
 volume_down:
   action: volume
+  show: {icon: volume-down, doing: Turning the volume down, done: Turned the volume down}
   parameters:
     command: down
 volume_set:
   action: volume
+  show: {icon: volume, doing: Setting the volume, done: Set the volume}
   parameters:
     command: set
 mute:
   action: mute_volume
+  show: {icon: volume-off, doing: Muting the sound, done: Muted the sound}
   parameters:
     command: mute
 unmute:
   action: mute_volume
+  show: {icon: volume, doing: Unmuting the sound, done: Unmuted the sound}
   parameters:
     command: unmute
 bass_boost:
   action: boost_bass
+  show: {icon: equalizer, doing: Boosting the bass, done: Boosted the bass}
 sound_normal:
   action: normalize_sound
+  show: {icon: equalizer, doing: Resetting the equalizer, done: Reset the equalizer}
 play_song:
   action: play_song
+  show: {icon: music, doing: Looking for a song, done: Played a song}
   continues: true

@@ -67,7 +67,7 @@ app.app.print = lambda *args, **kwargs: None  # it reports commands as run and a
 
 
 class Trial(App):
-    def do(self, command, request=""):
+    def do(self, command, request="", shown=None):
         command, context = command[0], command[1] or request
         print(f"  → command {command.action}({command.parameters or ''}), known as '{' '.join(command.keywords)}', "
               f"context '{context}'")

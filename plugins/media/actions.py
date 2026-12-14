@@ -4,7 +4,7 @@ import os
 import shutil
 import subprocess
 
-from api import app
+from api import app, shown
 from utils.system import notify, sanitize_filename
 
 log = logging.getLogger("plugin: media")
@@ -63,6 +63,8 @@ def volume(command, context="", **_):
     num = numbers[0] if numbers else None
     cmd = command.parameters.get("command", "set")
     step = num if num is not None else 25
+    if cmd in ("up", "down") or num is not None:
+        app.show(detail={"up": f"+{step}%", "down": f"−{step}%"}.get(cmd, f"{num}%"))
 
     if shutil.which("wpctl"):
         target = {"up": f"{step}%+", "down": f"{step}%-"}.get(cmd, f"{num}%" if num is not None else None)
@@ -136,6 +138,7 @@ def _fetch_song(href: str, title: str):
 @app.action
 def play_song(context="", **_):
     log.info(f"Searching music sources for {context}")
+    app.show(detail=context)
     for result in _get_ytmusic().search(context, filter="videos"):
         if not result or not result.get("videoId"):
             continue
@@ -147,6 +150,7 @@ def play_song(context="", **_):
             log.error(f"Failed to fetch song {title}: {e}")
             continue
         if song:
+            app.show(**shown.video(result["videoId"], result["title"], artist))
             notify(title, app.locales.translate("media", "song.playing"), 8)
             if song.startswith("http"):
                 app.audio.stream(song)

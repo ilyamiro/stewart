@@ -158,6 +158,7 @@ api/                 AppAPI (`from api import app`) and its services
   plugins.py         plugin loader
   speech.py          TTS with on-disk phrase cache
   locales.py         per-plugin translated strings
+  shown.py           what the desktop app shows of what was done: "Opened app: Telegram", its icon and a preview
   events.py          session event history, and live events for the desktop app
   conversations.py   the conversations the desktop app shows, kept on disk
   runtime.py         persistent key/value store + cache directories
@@ -212,6 +213,7 @@ A voice command has an id. `commands.yaml` says what each command does, once for
 ```yaml
 weather:
   action: say_weather
+  show: {icon: weather, doing: Checking the weather, done: Checked the weather}  # in the desktop app
   parameters: {}       # optional, passed as command.parameters
   tts: true            # the action speaks itself; otherwise a `responses` entry is said
   exact: true          # optional: no fuzzy word matches, ignored after "not" (shutdown, reboot)
@@ -220,6 +222,11 @@ open_site:             # one command per link: parameters[parameter] = the link'
   parameter: url
   links: {youtube: https://youtube.com}
 ```
+
+`show` is the command's view in the desktop app, in English like the rest of it: an icon of `config/icons.yaml` (or any
+character of the Nerd Font), what it says meanwhile and afterwards, and a `detail` after a colon. The action adds what it
+finds out with `app.show(detail="21°")`, also a preview of what it opened; everything a view can have is in `api/shown.py`.
+It knows the installed programs by their desktop entries, and what addresses lead to.
 
 A locale file holds the plugin's strings (`app.locales.translate("<plugin>", "<dotted.key>")`;
 a list value picks a random variant) and how each command is said in that language. Every language
@@ -296,6 +303,8 @@ plugins:
 - What was done by voice commands since the last request is passed along, so "put it back" works for those too.
 - Commands run unsandboxed as the user. `deny` lists those refused by their first words; it guards against misheard
   requests and is not a security boundary (`sh -c "rm …"` passes).
+- `shown.py` and `shown.yaml` turn the agent's commands into what the desktop app shows ("Looked for emails: invoice"). What
+  they do not know, and scripts, are shown as they were run, so that nothing the agent does is hidden.
 - With the wake word disabled, speech reaches the agent only if it contains the wake word or follows an answer within
   `follow-up` seconds, unless `without-wake-word` is on: then everything that is no command does.
 - Each conversation of the desktop app (section 8) has its own agent conversation. Requests written there begin with
@@ -309,9 +318,10 @@ the agent (`plugins.life.enabled: true`).
 
 - What takes no understanding ("how many new emails") is a voice command in `actions.py` and never reaches the agent.
 - For the rest the agent's prompt says nothing about `life`. Words in the request choose topics of `notes.yaml`, and
-  only those topics' commands go along with it, with an overview from `client.py` (the newest mails, the week's events
-  with their ids, the homework written at each lesson, ...), so that most questions are answered without running anything.
-  Requests that only add something get no overview, except the Telegram chats' ids.
+  only those topics' commands go along with it, with an overview from `client.py`, shown in the desktop app as it is
+  looked up (the newest mails, the week's events with their ids, the homework written at each lesson, ...), so that most
+  questions are answered without running anything. Requests that only add something get no overview, except the Telegram
+  chats' ids.
 - `~/.config/stewart/life.yaml` adds topics or replaces them, in the format of `notes.yaml`.
 - Measured with 11 requests on gemini-4-hydrogen-low, median seconds to the answer: commands and overview 4.5, commands
   only 5.6, every command in the system prompt 6.0, only the names of the services there 8.3 (it then looks the
@@ -349,7 +359,9 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   in the background, and only shown when it is opened.
 - `src/client.cpp` holds the connection and the state, `src/messages.cpp` the messages of the open conversation,
   `src/blocks.cpp` splits markdown into prose and code, `src/prose.cpp` styles the prose. Everything visible is in
-  `qml/`; colours are in `qml/Theme.qml`. The Start button (`qml/Launcher.qml`) and the voice visualizer
+  `qml/`; colours are in `qml/Theme.qml`. What was done is shown by `qml/ToolCard.qml` with the symbols-only Nerd Font, which
+  is installed with the app, or the program's icon (`image://icon/NAME`, in `src/main.cpp`); pictures of videos and films
+  are loaded by `qml/Preview.qml` from YouTube and IMDb. The Start button (`qml/Launcher.qml`) and the voice visualizer
   (`qml/Voice.qml`) are drawn by the fragment shaders in `shaders/`, whose uniforms are the properties of the same name
   (only `real`s, vectors and colours: a `bool` does not arrive). Elevation is
   shown by lighter surfaces; there are no outlines or dividing lines.

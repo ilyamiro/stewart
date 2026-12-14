@@ -6,6 +6,8 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
+from api import app, shown
+
 log = logging.getLogger("plugin: life")
 
 MAILS = 5
@@ -104,15 +106,29 @@ OVERVIEWS = {"mail": _mail, "telegram": _telegram, "calendar": _calendar, "tasks
              "homework": _homework}
 # For requests that only add something there is less to know.
 OVERVIEWS_TO_ADD = {"telegram": _chats}
+# How the desktop app shows that they are looked up
+VIEWS = {
+    "mail": shown.view("email", "Looking through the newest emails", "Looked through the newest emails"),
+    "telegram": shown.view("telegram", "Looking through Telegram", "Looked through Telegram"),
+    "calendar": shown.view("calendar", "Checking the calendar", "Checked the calendar"),
+    "tasks": shown.view("tasks", "Checking the tasks", "Checked the tasks"),
+    "lessons": shown.view("school", "Checking the timetable", "Checked the timetable"),
+    "homework": shown.view("book", "Checking the homework", "Checked the homework"),
+}
 
 
 def overviews(topics, adding: bool) -> list[str]:
     """Those of `topics` that have one, all looked up at the same time; what fails or lasts is left to the agent."""
     known = OVERVIEWS_TO_ADD if adding else OVERVIEWS
     found = []
-    for topic, lookup in [(topic, _pool.submit(known[topic])) for topic in topics if topic in known]:
+    for topic, lookup, message in [
+            (topic, _pool.submit(known[topic]), app.conversations.add(
+                "tool", name=topic, title="", input="", output="", state="running", parts=[VIEWS[topic]]))
+            for topic in topics if topic in known]:
         try:
             found.append(lookup.result(MAX_WAIT))
+            app.conversations.update(message, state="done", output=found[-1])
         except Exception as e:
             log.warning(f"No overview of {topic}: {e!r}")
+            app.conversations.update(message, state="error", output=str(e) or "It took too long")
     return found

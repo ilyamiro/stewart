@@ -1,16 +1,20 @@
 unread_mail:
   action: unread_mail
+  show: {icon: email, doing: Looking for new emails, done: Looked for new emails}
   tts: true
 unread_messages:
   action: unread_messages
+  show: {icon: telegram, doing: Looking for new messages, done: Looked for new messages}
   tts: true
 lessons:
   action: lessons
+  show: {icon: school, doing: Checking the timetable, done: Checked the timetable}
   tts: true
   parameter: day
   links: {today: today, tomorrow: tomorrow}
 events:
   action: events
+  show: {icon: calendar, doing: Checking the calendar, done: Checked the calendar}
   tts: true
   parameter: day
   links: {today: today, tomorrow: tomorrow}

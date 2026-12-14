@@ -40,6 +40,7 @@ qt_add_qml_module(stewart-desktop
         qml/NumberBox.qml
         qml/PickerButton.qml
         qml/PluginCard.qml
+        qml/Preview.qml
         qml/PopupMenu.qml
         qml/Scroll.qml
         qml/SettingGroup.qml
@@ -57,7 +58,7 @@ qt_add_qml_module(stewart-desktop
 )
 qt_add_shaders(stewart-desktop shaders
     PREFIX /qt/qml/Stewart/qml
-    FILES shaders/orb.frag shaders/voice.frag
+    FILES shaders/glow.frag shaders/orb.frag shaders/voice.frag
 )
 target_include_directories(stewart-desktop PRIVATE src)
 target_link_libraries(stewart-desktop PRIVATE Qt6::Network Qt6::Quick Qt6::QuickControls2)

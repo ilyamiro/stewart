@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 
+from api.shown import Shown
 from app.early import EarlyCommands
 from app.patience import Held
 from audio.input.corrector import fast_damerau_levenshtein
@@ -30,6 +31,7 @@ class App:
         self.stt = None
         self._action_executor = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="stewart-action")
         self.early = EarlyCommands(self)
+        self._shown_early = {}  # command run early -> its Shown
         self._voice_shown = False
 
     def start(self):
@@ -220,6 +222,8 @@ class App:
             {"request": request}
         ))
         self.api.conversations.add("user", text=request.strip())
+        for command, _ in early:
+            (self._shown_early.pop(command, None) or Shown(self.api.conversations, command)).add("done")
 
         manager = self.api.manager
         tokens, matches = manager.match(request)
@@ -245,12 +249,11 @@ class App:
         if commands:
             self.last_time = time.time()
 
-            for command, _ in early:
-                self._show_command(command, "done")
             for command in remaining:
                 print(f"✓ ⚡ Executing: {command[0].action} ({' '.join(command[0].keywords)})")
-                shown = self._show_command(command[0], "running")
-                self._show_result(shown, self.do(command, request=command[2]))
+                shown = Shown(self.api.conversations, command[0])
+                message = shown.add("running")
+                self._show_result(message, self.do(command, request=command[2], shown=shown))
 
             if len(commands) == 1:
                 cmd_obj = commands[0][0]
@@ -302,21 +305,15 @@ class App:
         wake_words = {word.lower() for word in self.config["settings"]["trigger"].get("triggers") or []}
         return [t for t in tokens if t.clean not in wake_words]
 
-    def _show_command(self, command, state):
-        """Shows a command run for the request in the desktop app."""
-        parameters = ", ".join(f"{key}={value!r}" for key, value in (command.parameters or {}).items())
-        return self.api.conversations.add("tool", name=command.action, title=" ".join(command.keywords),
-                                          input=f"{command.action}({parameters})", output="", state=state)
-
-    def _show_result(self, shown, future):
+    def _show_result(self, message, future):
         """Shows how the action started by do() ended."""
         if future is None:
-            self.api.conversations.update(shown, state="error", output="There is no such action")
+            self.api.conversations.update(message, state="error", output="There is no such action")
             return
 
         def finished(future):
             error = future.exception()
-            self.api.conversations.update(shown, state="error" if error else "done", output=str(error or ""))
+            self.api.conversations.update(message, state="error" if error else "done", output=str(error or ""))
         future.add_done_callback(finished)
 
     def _taken_over(self, request, tokens, matches, early, addressed, typed) -> bool:
@@ -431,11 +428,11 @@ class App:
     def trigger_change(self):
         self.trigger_timed_needed = True
 
-    def do(self, command, request=""):
+    def do(self, command, request="", shown=None):
         """
         Runs the action of a matched (command, context) pair in the action thread pool. An action without a
         context gets `request`, the words the command was said in ("ten percent louder"). Returns its future, or
-        None if there is no such action.
+        None if there is no such action. `shown` is how the desktop app shows it; without, it is run early.
         """
         cmd_obj = command[0]
         ctx = command[1] if (len(command) > 1 and command[1]) else request
@@ -443,7 +440,10 @@ class App:
         if not action:
             log.warning(f"Action '{cmd_obj.action}' not found")
             return None
-        future = self._action_executor.submit(action, command=cmd_obj, context=ctx, history=self.api.events.history)
+        if shown is None:
+            shown = self._shown_early[cmd_obj] = Shown(self.api.conversations, cmd_obj)
+        future = self._action_executor.submit(shown.shown_by(action), command=cmd_obj, context=ctx,
+                                              history=self.api.events.history)
         future.add_done_callback(self._log_action_error)
         return future
 

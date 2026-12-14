@@ -15,6 +15,7 @@ from .plugins import load_plugins
 from .runtime import Runtime
 from .services.audio import AudioService
 from .services.desktop import DesktopService
+from .shown import change_current
 from .speech import Speech
 
 log = logging.getLogger("API: app")
@@ -43,6 +44,7 @@ class AppAPI:
       app.request_handler  decorator registering a function offered each request before its commands run
       app.agent_notes      decorator registering a function that tells the agent what helps with a request
       app.say / say_sync   speak text
+      app.show             called by an action: what the desktop app shows of the command, see api/shown.py
       app.play_sound       play a short sound file, without listening to it
       app.lang, app.config, app.lang_utils (number/time helpers for the active language)
       app.locales          per-plugin strings (app.locales.translate(plugin, key, **kwargs))
@@ -136,6 +138,11 @@ class AppAPI:
 
     def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True):
         self.speech.say_sync(text, no_audio=no_audio, prosody=prosody, speaker=speaker, cache=cache)
+
+    @staticmethod
+    def show(**view):
+        """Changes the view of the command whose action this is called from, e.g. detail="Telegram" (see api/shown.py)."""
+        change_current(**view)
 
     def play_sound(self, path: str):
         self.speech.play_sound(path)

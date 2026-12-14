@@ -1,15 +1,20 @@
 free_mode_on:
   action: grammar_restrict
+  show: {icon: microphone, doing: Turning free speech on, done: Turned free speech on}
   parameters:
     way: 'on'
 free_mode_off:
   action: grammar_restrict
+  show: {icon: microphone, doing: Turning free speech off, done: Turned free speech off}
   parameters:
     way: 'off'
   tts: true
 repeat:
   action: repeat
+  show: {icon: repeat, doing: Repeating the last request, done: Repeated the last request}
 stop:
   action: stop
+  show: {icon: power, doing: Closing Stewart, done: Closed Stewart}
 sleep:
   action: sleep
+  show: {icon: sleep, doing: Going to sleep, done: Went to sleep}

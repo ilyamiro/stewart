@@ -32,6 +32,7 @@ def brightness(command, context="", **_):
         if num is None:
             log.warning("Brightness 'set' without a target value; keeping current brightness.")
         else:
+            app.show(detail=f"{num}%")
             _set_brightness(num)
         return
 
@@ -41,6 +42,7 @@ def brightness(command, context="", **_):
         return
     current = int(current)
     step = num if num is not None else 25
+    app.show(detail=f"+{step}%" if mode == "up" else f"−{step}%")
     _set_brightness(current + step if mode == "up" else current - step)
 
 

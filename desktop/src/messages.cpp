@@ -12,7 +12,7 @@ int Messages::rowCount(const QModelIndex &parent) const
 QHash<int, QByteArray> Messages::roleNames() const
 {
     return {{Type, "type"}, {Text, "text"}, {Blocks, "blocks"}, {Name, "name"},
-            {Title, "title"}, {Input, "input"}, {Output, "output"}, {State, "state"}};
+            {Title, "title"}, {Input, "input"}, {Output, "output"}, {State, "state"}, {Parts, "parts"}};
 }
 
 QVariant Messages::data(const QModelIndex &index, int role) const
@@ -22,6 +22,8 @@ QVariant Messages::data(const QModelIndex &index, int role) const
     const QVariantMap &message = m_messages.at(index.row());
     if (role == Blocks)
         return splitBlocks(message.value(u"text"_s).toString());
+    if (role == Parts)
+        return message.value(u"parts"_s).toList();
     // A string even when the message has no such field: that is what the delegates' properties take.
     return message.value(QString::fromLatin1(roleNames().value(role))).toString();
 }

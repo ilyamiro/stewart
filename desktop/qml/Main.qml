@@ -183,7 +183,7 @@ ApplicationWindow {
                         anchors.centerIn: parent
                         width: Math.min(parent.width - 48, 440)
                         visible: opacity > 0 && Client.messages.count === 0 && Client.partial === ""
-                        opacity: Math.max(0, 1 - 2 * launcher.presence)
+                        opacity: launcher.arrival
                         spacing: 14
 
                         Image {

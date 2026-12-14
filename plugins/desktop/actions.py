@@ -1,17 +1,32 @@
 """Applications, windows, workspaces and the desktop shell."""
 import json
 import logging
+import time
+from pathlib import Path
 
-from api import app
+from api import app, shown
 
 log = logging.getLogger("plugin: desktop")
+
+SCREENSHOTS = "~/Pictures/Screenshots"  # where Serpantinum saves them by default
 
 
 @app.action
 def launch_app(command, context="", **_):
     cmd = command.parameters.get("command") or context
-    if cmd:
-        app.desktop.launch_app(cmd)
+    if not cmd:
+        return
+    words = cmd if isinstance(cmd, list) else cmd.split()
+    view = shown.opened(words)
+    if view:
+        app.show(**view)
+    elif not command.show:
+        app.show(icon="application", doing="Starting", done="Started", detail=words[0])
+    if not app.desktop.launch_app(cmd):
+        raise RuntimeError(f"{words[0]} could not be started")
+    address = next((word for word in words if word.startswith("http")), None)
+    if address:
+        app.show(**shown.look_up(address))
 
 
 def _check(done):
@@ -47,7 +62,10 @@ def _workspace(command, context) -> str:
 
 @app.action
 def switch_workspace(command, context="", **_):
-    _check(app.desktop.switch_workspace(_workspace(command, context)))
+    workspace = _workspace(command, context)
+    if workspace.isdigit():
+        app.show(detail=workspace)
+    _check(app.desktop.switch_workspace(workspace))
 
 
 @app.action
@@ -62,7 +80,13 @@ def serp_reload(**_):
 
 @app.action
 def screenshot(command, **_):
+    started = time.time()
     app.desktop.screenshot(command.parameters.get("mode", "area"))
+    folder = Path(app.desktop.serp_output("config", "get", "screenshotDir") or SCREENSHOTS).expanduser()
+    taken = [path for path in folder.glob("*.png") if path.stat().st_mtime >= started]
+    if taken:
+        app.show(preview={"title": taken[-1].name, "subtitle": str(folder), "url": taken[-1].as_uri(),
+                          "image": taken[-1].as_uri()})
 
 
 @app.action
@@ -83,6 +107,8 @@ def night_light(command, context="", **_):
     numbers = app.lang_utils.find_num(context)
     strength = max(0, min(100, numbers[0])) if numbers else None
     enabled = strength is not None or _switch(command) == "on"
+    if strength is not None:
+        app.show(detail=f"{strength}%")
 
     # Unreadable settings must not be mistaken for empty ones: they are written back as a whole below.
     try:

@@ -68,7 +68,7 @@ def _fast_levenshtein(s1: str, s2: str, max_dist: int = 2) -> int:
 class Command:
     def __init__(self, keywords: List[str], action: str, synonyms: Dict[str, List[str]] = None, responses: List = None,
                  parameters: Dict = None, continues: bool = False, equivalents: List = None, tts: bool = False,
-                 exact: bool = False):
+                 exact: bool = False, show: Dict = None):
         if synonyms is None:
             synonyms = {}
         if parameters is None:
@@ -87,6 +87,7 @@ class Command:
         self.equivalents = equivalents
         self.tts = tts
         self.exact = exact  # no fuzzy word matches and no negation before it (shutdown and the like)
+        self.show = show  # how the desktop app shows it, see api/shown.py
         self._action_callable = None
 
         self._all_words_set = set(self.keywords)
@@ -104,7 +105,7 @@ class Command:
 
     def copy(self, keywords):
         return Command(keywords, self.action, self.synonyms, self.responses, self.parameters, self.continues,
-                       tts=self.tts, exact=self.exact)
+                       tts=self.tts, exact=self.exact, show=self.show)
 
 
 class Token:
@@ -237,8 +238,8 @@ class Manager:
 
     def add_from_config(self, shared: Optional[Dict[str, Any]], local: Optional[Dict[str, Any]], source: str = ""):
         """
-        Adds the commands of a commands.yaml (`shared`: id -> action, parameters, tts, continues, exact and, for a
-        command per link, `parameter` + `links` id -> value) said with the phrases of a language file
+        Adds the commands of a commands.yaml (`shared`: id -> action, show, parameters, tts, continues, exact and, for
+        a command per link, `parameter` + `links` id -> value) said with the phrases of a language file
         (`local`: id -> phrases, synonyms, responses, links id -> phrase(s)).
         `phrases` lists the command and its equivalents; with `links` each phrase is followed by each link
         phrase, and the link's value becomes parameters[<parameter>]. A `local` entry with its own `action`
@@ -258,7 +259,7 @@ class Manager:
             params = dict(entry.get("parameters") or {})
             options = dict(responses=entry.get("responses") or [], synonyms=entry.get("synonyms") or {},
                            tts=entry.get("tts", False), continues=entry.get("continues", False),
-                           exact=entry.get("exact", False))
+                           exact=entry.get("exact", False), show=entry.get("show"))
             if "parameter" not in entry:
                 built.append(Command(phrases[0], entry["action"], parameters=params, equivalents=phrases[1:],
                                      **options))

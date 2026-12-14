@@ -1,21 +1,27 @@
 stopwatch_off:
   action: stopwatch
+  show: {icon: timer, doing: Stopping the stopwatch, done: Stopped the stopwatch}
   parameters:
     way: 'off'
   tts: true
 stopwatch_on:
   action: stopwatch
+  show: {icon: timer, doing: Starting the stopwatch, done: Started the stopwatch}
   parameters:
     way: 'on'
 timer:
   action: timer
+  show: {icon: timer, doing: Setting a timer, done: Set a timer}
   tts: true
 tell_time:
   action: tell_time
+  show: {icon: clock, doing: Checking the time, done: Checked the time}
   tts: true
 tell_day:
   action: tell_day
+  show: {icon: calendar, doing: Checking the date, done: Checked the date}
   tts: true
 tell_month:
   action: tell_month
+  show: {icon: calendar, doing: Checking the date, done: Checked the date}
   tts: true

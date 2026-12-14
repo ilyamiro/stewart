@@ -2,7 +2,7 @@
 import re
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from num2words import num2words
 
@@ -19,6 +19,7 @@ def _t(key: str, **kwargs) -> str:
 @app.action
 def tell_time(**_):
     now = datetime.now()
+    app.show(detail=f"{now:%H:%M}")
     if now.minute == 0:
         app.say(_t("tell_time_on_the_hour", hour_words=num2words(now.hour, lang=app.lang),
                    hours=app.lang_utils.count(now.hour, "hour")))
@@ -33,12 +34,14 @@ def tell_time(**_):
 
 @app.action
 def tell_day(**_):
+    app.show(detail=f"{datetime.now():%A, %-d %B}")
     day = _t(f"tell_day.mapping.{datetime.now().strftime('%A')}")
     app.say(_t("tell_day.variants", day_of_week=day))
 
 
 @app.action
 def tell_month(**_):
+    app.show(detail=f"{datetime.now():%B}")
     month = _t(f"tell_month.mapping.{datetime.now().strftime('%B')}")
     app.say(_t("tell_month.variants", month=month))
 
@@ -66,6 +69,7 @@ def timer(context="", **_):
         app.say(_t("timer.no_duration"))
         return
 
+    app.show(detail=str(timedelta(seconds=total)))
     app.say(_t("timer.started", duration=app.lang_utils.seconds_readable(total, accusative=True)))
 
     def countdown():
@@ -85,6 +89,8 @@ def stopwatch(command, **_):
     elif _stopwatch_started_at is None:
         app.say(_t("stopwatch.not_started"))
     else:
-        elapsed = app.lang_utils.seconds_readable(int(time.time() - _stopwatch_started_at))
+        seconds = int(time.time() - _stopwatch_started_at)
+        app.show(detail=str(timedelta(seconds=seconds)))
+        elapsed = app.lang_utils.seconds_readable(seconds)
         app.say(_t("stopwatch.elapsed", duration=elapsed))
         _stopwatch_started_at = None

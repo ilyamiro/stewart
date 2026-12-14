@@ -39,6 +39,7 @@ def _life(*args):
 @app.action
 def unread_mail(**_):
     count = len(_life("gmail", "search-emails", "--unread-only", "--limit", str(MOST_MAILS)))
+    app.show(detail=f"{count} found" if count else "none found")
     key = "none" if not count else "many" if count == MOST_MAILS else "some"
     app.say(_t(f"mail.{key}", count=count))
 
@@ -48,6 +49,7 @@ def unread_messages(**_):
     """Names who wrote; channels and bots, whose usernames always end in "bot", do not count."""
     names = [chat["title"] for chat in _life("telegram", "get-dialogs", "--unread-only", "--limit", "50")["dialogs"]
              if chat["type"] != "channel" and not (chat["username"] or "").lower().endswith("bot")]
+    app.show(detail=f"{len(names)} chats" if names else "none found")
     key = "none" if not names else "many" if len(names) > MOST_NAMES else "some"
     app.say(_t(f"messages.{key}", names=", ".join(names[:MOST_NAMES])))
 
@@ -55,6 +57,7 @@ def unread_messages(**_):
 @app.action
 def lessons(command, **_):
     day = command.parameters["day"]
+    app.show(detail=day)
     found = [lesson for lesson in _life("studieplus", "get-schedule", "--date", day)["lessons"]
              if not lesson["is_cancelled"]]
     if found:
@@ -68,6 +71,7 @@ def lessons(command, **_):
 @app.action
 def events(command, **_):
     day = command.parameters["day"]
+    app.show(detail=day)
     on = str(date.today() + timedelta(days=day == "tomorrow"))
     # An event of the whole day has a date only.
     found = [_t("events.at", time=event["start"][11:16], name=event["summary"]) if "T" in event["start"]
