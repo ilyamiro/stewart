@@ -62,6 +62,11 @@ def find_num(text):
     return numbers
 
 
+def is_quantity(word: str) -> bool:
+    """Whether `word` is a number or a unit: "twenty", "minutes", "percent"."""
+    return bool(find_num(word)) or word.removesuffix("s") in UNITS
+
+
 def format_time_passed(seconds):
     if seconds < 60:
         return f"{int(seconds)} seconds"

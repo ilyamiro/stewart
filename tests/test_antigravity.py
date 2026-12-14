@@ -1,0 +1,208 @@
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from api.plugins import load_plugin
+from tests.helpers import api, assistant, manager
+from utils.constants import DEFAULT_PLUGINS_DIR
+from utils.lang import en, ru
+
+PLUGIN = DEFAULT_PLUGINS_DIR / "antigravity"
+
+
+class Understood(unittest.TestCase):
+    def check(self, lang, helpers, expected, phrases):
+        commands = manager(lang)
+        for phrase in phrases:
+            with self.subTest(phrase):
+                self.assertEqual(commands.understood(*commands.match(phrase), helpers.is_quantity), expected)
+
+    def test_commands(self):
+        self.check("ru", ru, True, (
+            "открой телеграм", "сделай чуть громче", "сделай громче на двадцать процентов", "открой ютуб и сделай громче",
+            "поставь таймер на двадцать пять минут", "включи песню группа крови на рукаве", "открой мне браузер пожалуйста"))
+        self.check("en", en, True, ("open telegram", "set a timer for twenty five minutes", "please open the browser"))
+
+    def test_more_than_commands(self):
+        self.check("ru", ru, False, (
+            "не открывай телеграм", "открой телеграм и напиши маме", "открой файлы где я писал про физику",
+            "сколько будет два на два", "создай файл идеи", "если громко то сделай тише", ""))
+        self.check("en", en, False, ("don't open telegram", "open telegram and write to mom", "what is in my downloads"))
+
+
+class RequestHandlers(unittest.TestCase):
+    def setUp(self):
+        self.handler = mock.Mock(return_value=True)
+        for patcher in (mock.patch.object(api, "request_handlers", [self.handler]), mock.patch.object(api, "say"),
+                        mock.patch.object(assistant, "do")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        assistant.last_time = 0
+
+    def test_taken_over(self):
+        assistant.handle("стюарт открой телеграм и напиши маме")
+        self.assertEqual(self.handler.call_args.args, ("открой телеграм и напиши маме",))
+        self.assertFalse(self.handler.call_args.kwargs["understood"])
+        self.assertTrue(self.handler.call_args.kwargs["addressed"])
+        assistant.do.assert_not_called()
+
+    def test_declined(self):
+        self.handler.return_value = False
+        assistant.handle("открой телеграм")
+        self.assertTrue(self.handler.call_args.kwargs["understood"])
+        assistant.do.assert_called_once()
+
+    def test_commands_run_early_are_left_out(self):
+        command = api.manager.find("сделай громче")[0][0]
+        assistant.handle("сделай громче и открой телеграм для мамы", [(command, "")])
+        self.assertEqual(self.handler.call_args.args, ("открой телеграм для мамы",))
+        self.handler.reset_mock()
+        assistant.handle("сделай громче", [(command, "")])
+        self.handler.assert_not_called()
+
+    def test_addressed(self):
+        with mock.patch.object(assistant, "trigger_timed_needed", False), \
+                mock.patch.dict(api.config["settings"]["trigger"], {"trigger-mode": "disabled"}):
+            for said, addressed in (("приходи завтра", False), ("стюарт что там завтра", True)):
+                assistant.process_trigger(said)
+                self.assertEqual(self.handler.call_args.kwargs["addressed"], addressed)
+
+    def test_free_speech(self):
+        stt = mock.Mock(backend="vosk")
+        with mock.patch.dict(api.config["settings"], {"text-mode": False}), \
+                mock.patch.dict(api.config["audio"]["stt"], {"speech-mode-restricted": True}), \
+                mock.patch.object(assistant, "recognition"):
+            assistant.run(stt)
+            assistant.grammar_restrict(command=api.Command(["x"], "x", parameters={"way": "off"}, responses=["restricted"]))
+        stt.switch_to_unrestricted.assert_called_once()
+        stt.switch_to_restricted.assert_not_called()
+        self.assertIn(api.say.call_args.args[0], api.config["answers"]["stt_free_only"])
+
+    def test_restricted_speech_without_handlers(self):
+        stt = mock.Mock(backend="vosk")
+        with mock.patch.dict(api.config["settings"], {"text-mode": False}), mock.patch.object(api, "request_handlers", []), \
+                mock.patch.dict(api.config["audio"]["stt"]), mock.patch.object(assistant, "stt", stt):
+            assistant.grammar_restrict(command=api.Command(["x"], "x", parameters={"way": "off"}, responses=["restricted"]))
+        stt.switch_to_restricted.assert_called_once()
+        api.say.assert_called_once_with("restricted")
+
+
+class PluginLoading(unittest.TestCase):
+    def load(self, config):
+        app = SimpleNamespace(config={"plugins": config}, lang="en", locales=mock.Mock(), add_commands=mock.Mock())
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            (directory / "manifest.yaml").write_text("name: sample\nenabled: false\nsettings: {a: 1, b: 2}\n")
+            (directory / "actions.py").write_text("from .other import VALUE\n")
+            (directory / "other.py").write_text("VALUE = 5\n")
+            load_plugin(app, directory)
+        return app
+
+    def test_disabled_by_default(self):
+        self.load({}).add_commands.assert_not_called()
+        self.assertNotIn("antigravity", [c.action for c in api.manager.commands])
+
+    def test_enabled(self):
+        app = self.load({"sample": {"enabled": True, "b": 3}})
+        app.add_commands.assert_called_once()
+        self.assertEqual(app.config["plugins"]["sample"], {"enabled": True, "a": 1, "b": 3})
+        self.assertEqual(sys.modules["plugins.sample.actions"].VALUE, 5)
+
+
+# Stands in for agy: answers with the number of the message, its arguments, or fails as the message says.
+FAKE_AGY = '''
+import json, sys, time
+def out(**event): print(json.dumps(event), flush=True)
+def tool(): out(event="step_update", step_update={"step_type": "tool", "state": "ACTIVE", "tool_info": {"parameters": {}}})
+if "lost" in sys.argv: sys.exit(1)
+out(event="init", conversation_id="c1")
+for number, line in enumerate(sys.stdin, 1):
+    text = json.loads(line)["message"]["content"]
+    if text == "hang": time.sleep(60)
+    if text == "crash" and "c1" not in sys.argv: sys.exit(1)
+    if text == "act and crash": tool(); open("acted", "a").write("x"); sys.exit(1)
+    out(event="result", result={"status": "SUCCESS", "response": f"{number} {' '.join(sys.argv[5:])}"})
+'''
+
+
+def load_antigravity():
+    with mock.patch.dict(api.config["plugins"], {"antigravity": {"enabled": True}}), \
+            mock.patch.object(api, "start_hooks", []), mock.patch.object(api, "add_commands"), \
+            mock.patch.dict(api.actions):
+        load_plugin(api, PLUGIN)
+    return sys.modules["plugins.antigravity.actions"], sys.modules["plugins.antigravity.session"]
+
+
+class SessionTest(unittest.TestCase):
+    def setUp(self):
+        _, self.module = load_antigravity()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.cwd = Path(directory.name)
+        (self.cwd / "agy.py").write_text(FAKE_AGY)
+
+    def session(self, **kwargs):
+        session = self.module.Session([sys.executable, "agy.py"], self.cwd, **kwargs)
+        self.addCleanup(session.stop)
+        return session
+
+    def test_one_process_answers_every_message(self):
+        session = self.session()
+        self.assertEqual([session.ask("a", 5), session.ask("b", 5)], ["1", "2"])
+        self.assertEqual(session.conversation, "c1")
+
+    def test_asked_again_after_a_crash(self):
+        session = self.session()
+        self.assertEqual(session.ask("crash", 5), "1 --conversation c1")
+
+    def test_not_asked_again_once_it_acted(self):
+        with self.assertRaises(self.module.SessionError):
+            self.session().ask("act and crash", 5)
+        self.assertEqual((self.cwd / "acted").read_text(), "x")
+
+    def test_lost_conversation(self):
+        self.assertEqual(self.session(conversation="lost").ask("a", 5), "1")
+
+    def test_timeout(self):
+        session = self.session()
+        with self.assertRaises(self.module.SessionError):
+            session.ask("hang", 0.5)
+        self.assertIn("c1", session.ask("a", 5))
+
+    def test_stopped(self):
+        session = self.session()
+        threading.Timer(0.5, lambda: (session.stop(), session.start())).start()
+        with self.assertRaises(self.module.Stopped):
+            session.ask("hang", 30)
+        self.assertIn("c1", session.ask("a", 5))
+
+
+class Routing(unittest.TestCase):
+    def setUp(self):
+        self.actions, _ = load_antigravity()
+        patcher = mock.patch.object(self.actions, "_requests")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def takes(self, understood=False, addressed=True, action="volume"):
+        return self.actions.take_request("x", [SimpleNamespace(action=action)], understood, addressed)
+
+    def test_takes_what_is_not_understood(self):
+        self.assertTrue(self.takes())
+        self.assertFalse(self.takes(understood=True))
+        self.assertTrue(self.takes(understood=True, action="find"))
+
+    def test_overheard_speech(self):
+        self.assertFalse(self.takes(addressed=False))
+        with mock.patch.object(self.actions, "_answered", time.time()):
+            self.assertTrue(self.takes(addressed=False))
+
+    def test_answer_to_its_question(self):
+        with mock.patch.object(self.actions, "_answered", time.time()), mock.patch.object(self.actions, "_asked", True):
+            self.assertTrue(self.takes(understood=True, addressed=False))
+            self.assertFalse(self.takes(understood=True, action="agent_stop"))

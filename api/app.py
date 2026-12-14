@@ -38,6 +38,8 @@ class AppAPI:
 
     Plugin-facing surface:
       app.action           decorator registering a function as a voice-command action
+      app.on_start         decorator registering a function to call once every plugin and command is loaded
+      app.request_handler  decorator registering a function offered each request before its commands run
       app.say / say_sync   speak text
       app.play_sound       play a short sound file, without listening to it
       app.lang, app.config, app.lang_utils (number/time helpers for the active language)
@@ -62,12 +64,35 @@ class AppAPI:
         self.speech = Speech(self.config, self.lang, self.runtime)
 
         self.actions: dict[str, Callable] = {}
+        self.start_hooks: list[Callable] = []
+        self.request_handlers: list[Callable] = []
         user_commands = USER_CONFIG_DIR / "commands" / f"{self.lang}.yaml"
         self.user_commands = (load_yaml(str(user_commands)) if user_commands.exists() else None) or {}
 
     def action(self, func: Callable) -> Callable:
         """Registers `func` as the action named after it. Actions are called as func(command=, context=, history=)."""
         self.actions[func.__name__] = func
+        return func
+
+    def on_start(self, func: Callable) -> Callable:
+        """Registers `func` to be called without arguments once every plugin and command is loaded."""
+        self.start_hooks.append(func)
+        return func
+
+    def request_handler(self, func: Callable) -> Callable:
+        """
+        Registers `func` to be offered each request before the voice commands found in it run. It is called as
+        func(request, commands=, understood=, addressed=) and returns True to take the request over, in which
+        case none of `commands` run:
+          request     what was said, without the wake word and without commands already run early
+          commands    the voice commands found in it
+          understood  whether those commands account for everything that was said
+          addressed   whether the user was certainly talking to the assistant (False: no wake word is required
+                      and none was said)
+        It is called on the listening thread, so it must return at once. With a handler registered, Vosk always
+        starts in free speech mode: the restricted grammar turns every other word into a command's.
+        """
+        self.request_handlers.append(func)
         return func
 
     def add_commands(self, source: str, shared: dict, local: dict):
@@ -95,8 +120,8 @@ class AppAPI:
     def say(self, text: str, no_audio=False, prosody=94, speaker=None):
         self.speech.say(text, no_audio=no_audio, prosody=prosody, speaker=speaker)
 
-    def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None):
-        self.speech.say_sync(text, no_audio=no_audio, prosody=prosody, speaker=speaker)
+    def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True):
+        self.speech.say_sync(text, no_audio=no_audio, prosody=prosody, speaker=speaker, cache=cache)
 
     def play_sound(self, path: str):
         self.speech.play_sound(path)

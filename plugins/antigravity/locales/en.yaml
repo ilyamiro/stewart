@@ -1,0 +1,11 @@
+strings:
+  failed:
+  - Antigravity did not answer, sir.
+  - That did not work, sir. Antigravity is unavailable.
+commands:
+  agent_stop:
+    phrases: [stop agent, stop the agent, cancel request]
+    responses: ['Stopped it, sir', 'Cancelled, sir']
+  agent_forget:
+    phrases: [new conversation, forget conversation, start new conversation]
+    responses: ['Starting over, sir', 'Forgotten, sir']

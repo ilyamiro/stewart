@@ -15,6 +15,13 @@ COMMON_NOISE = {
     "сейчас", "прямо", "пожалуйста", "спасибо", "большое"
 }
 
+# Words that add nothing to a command they are said with ("сделай мне чуть потише"). Others may change what
+# is meant, see Manager.understood().
+FILLERS = CONNECTORS | COMMON_NOISE | {
+    "to", "by", "at", "on", "in", "of", "me", "my", "it", "this", "is", "bit", "little", "can", "could",
+    "на", "в", "до", "с", "к", "по", "мне", "мой", "мою", "это", "этот", "эту", "ка", "ну", "же", "чуть", "немного",
+}
+
 # Said shortly before a command marked `exact`, these mean it is not being requested ("don" is how
 # "don't" is tokenized).
 NEGATIONS = {"not", "dont", "don", "never", "не", "ни"}
@@ -444,6 +451,24 @@ class Manager:
     def _is_exact_request(match: CandidateMatch, tokens: List[Token]) -> bool:
         before = tokens[max(0, match.start - NEGATION_REACH):match.end + 1]
         return match.exact_count == match.k_len and not any(t.clean in NEGATIONS for t in before)
+
+    def understood(self, tokens: List[Token], matches: List[Tuple[CandidateMatch, str]], is_quantity) -> bool:
+        """
+        Whether the commands of match() account for everything said: what is left are fillers, quantities
+        (`is_quantity(word)`) and the free text of `continues` commands. Anything else ("open the files *where I
+        wrote about physics*", "*don't* open telegram") means the request is not, or not only, those commands.
+        A one-word command must have been said exactly.
+        """
+        if not matches:
+            return False
+        explained = set()
+        for i, (match, _) in enumerate(matches):
+            if match.k_len == 1 and not match.exact_count:
+                return False
+            explained.update(match.matched_indices)
+            if match.command.continues:
+                explained.update(range(match.end + 1, matches[i + 1][0].start if i + 1 < len(matches) else len(tokens)))
+        return all(t.index in explained or t.clean in FILLERS or is_quantity(t.clean) for t in tokens)
 
     @staticmethod
     def said(request: str, tokens: List[Token], start: int, next_start: int) -> str:

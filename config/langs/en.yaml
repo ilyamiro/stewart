@@ -125,6 +125,7 @@ answers:
   - How can I help, sir?
   - Ready when you are, sir.
   - Just as before, sir. What's next?
+  stt_free_only: ['Free speech stays on while a plugin takes free requests, sir.']
   stt_inactive: ['Voice recognition is not active, sir.']
   under_hour:
   - What can I help you with, sir?

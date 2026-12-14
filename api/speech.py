@@ -83,8 +83,8 @@ class Speech:
         self.runtime.write(f"tts:{key}", phrase_hash)
         return str(self.runtime.mkdir_cache("tts") / sanitize_filename(f"{phrase_hash}.wav"))
 
-    def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None):
-        """Synthesizes and plays `text`, returning when playback has finished."""
+    def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True):
+        """Synthesizes and plays `text`, returning when playback has finished. `cache=False`: a one-off text."""
         if not text:
             return
         self._released.wait()
@@ -95,7 +95,7 @@ class Speech:
             return
 
         with self._speaking():
-            if not self._caching:
+            if not (cache and self._caching):
                 self.tts.say(text=text, no_audio=no_audio, prosody=prosody, speaker=speaker)
                 return
             key = self._cache_key(text, prosody, speaker)

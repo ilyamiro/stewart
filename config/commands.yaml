@@ -6,6 +6,7 @@ free_mode_off:
   action: grammar_restrict
   parameters:
     way: 'off'
+  tts: true
 repeat:
   action: repeat
 stop:

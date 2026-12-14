@@ -1,0 +1,4 @@
+agent_stop:
+  action: agent_stop
+agent_forget:
+  action: agent_forget

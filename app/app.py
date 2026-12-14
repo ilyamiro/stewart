@@ -33,6 +33,8 @@ class App:
         for builtin in (self.protocol, self.stop, self.repeat, self.grammar_restrict, self.sleep):
             self.api.action(builtin)
         self.trigger_timed_needed = self.config["settings"]["trigger"]["trigger-mode"] != "disabled"
+        for hook in self.api.start_hooks:
+            hook()
 
     def run(self, stt=None, last_time=None):
         self.running = True
@@ -41,7 +43,11 @@ class App:
             self.stt = stt
             self.last_time = time.time()
 
-            if self.config.get("audio", {}).get("stt", {}).get("speech-mode-restricted", False) and getattr(self.stt, "backend", "vosk") == "vosk":
+            stt_config = self.config.setdefault("audio", {}).setdefault("stt", {})
+            if stt_config.get("speech-mode-restricted", False) and self.api.request_handlers:
+                stt_config["speech-mode-restricted"] = False
+                self.stt.switch_to_unrestricted()
+            if stt_config.get("speech-mode-restricted", False) and getattr(self.stt, "backend", "vosk") == "vosk":
                 grammar_path = self.get_or_create_grammar_file()
                 self.stt.switch_to_restricted(str(grammar_path))
                 log.info(f"Initialized Vosk STT in restricted grammar mode from: {grammar_path}")
@@ -155,8 +161,11 @@ class App:
             return None if result == "blank" else result
         return text
 
-    def handle(self, request, early=None):
-        """Runs the commands in `request`; `early` lists (command, context) pairs of it already run."""
+    def handle(self, request, early=None, addressed=True):
+        """
+        Runs the commands in `request`, unless a request handler takes it over; `early` lists (command, context)
+        pairs of it already run, `addressed` tells whether the user was certainly talking to the assistant.
+        """
         early = early or []
         if not request and not early:
             if self.config["settings"]["trigger"]["trigger-mode"] != "disabled":
@@ -176,6 +185,11 @@ class App:
 
         manager = self.api.manager
         tokens, matches = manager.match(request)
+        if self._taken_over(request, tokens, matches, early, addressed):
+            self.last_time = time.time()
+            self.api.events.trim(self.config["settings"]["max-history-length"])
+            return
+
         remaining = []  # (command, context, the part of the request it was said in)
         for i, (match, context) in enumerate(matches):
             next_start = matches[i + 1][0].start if i + 1 < len(matches) else len(tokens)
@@ -228,6 +242,25 @@ class App:
 
         self.api.events.trim(self.config["settings"]["max-history-length"])
 
+    def _taken_over(self, request, tokens, matches, early, addressed) -> bool:
+        """Offers the request, without the wake word and the commands run early, to the request handlers."""
+        if not self.api.request_handlers:
+            return False
+        wake_words = {word.lower() for word in self.config["settings"]["trigger"].get("triggers") or []}
+        tokens = [t for t in tokens if t.clean not in wake_words]
+        if early:
+            for command, _ in early:
+                if matches and matches[0][0].command is command:
+                    matches = matches[1:]
+            tokens = [t for t in tokens if matches and t.index >= matches[0][0].start]
+        if not tokens:
+            return False
+        understood = self.api.manager.understood(tokens, matches, self.api.lang_utils.is_quantity)
+        rest = " ".join(t.text for t in tokens)
+        commands = [match.command for match, _ in matches]
+        return any(handler(rest, commands=commands, understood=understood, addressed=addressed)
+                   for handler in self.api.request_handlers)
+
     def process_trigger(self, request, early=None):
         if self.trigger_timed_needed:
             trigger, result = self.remove_trigger_word(request)
@@ -247,7 +280,8 @@ class App:
                 set_user_text(request.strip())
             except Exception:
                 pass
-            self.handle(request, early)
+            timed = self.config["settings"]["trigger"]["trigger-mode"] == "timed"  # the wake word was said before
+            self.handle(request, early, addressed=timed or self.remove_trigger_word(request)[0] != "blank")
 
     def process_trigger_no_voice(self, request):
         trigger, result = self.remove_trigger_word(request)
@@ -378,12 +412,16 @@ class App:
                         self.stt.switch_to_unrestricted()
                         self.config.setdefault("audio", {}).setdefault("stt", {})["speech-mode-restricted"] = False
                         log.info("Switched Vosk STT to unrestricted free speech mode")
+                    case "off" if self.api.request_handlers:
+                        self.api.say(random.choice(self.config["answers"]["stt_free_only"]))
                     case "off":
                         # Disable free speech / enable restricted mode
                         grammar_path = self.get_or_create_grammar_file()
                         self.stt.switch_to_restricted(str(grammar_path))
                         self.config.setdefault("audio", {}).setdefault("stt", {})["speech-mode-restricted"] = True
                         log.info(f"Switched Vosk STT to restricted mode with grammar: {grammar_path}")
+                        if cmd.responses:
+                            self.api.say(random.choice(cmd.responses))
             else:
                 log.info(f"STT backend '{getattr(self.stt, 'backend', 'unknown')}' is already unrestricted")
         else:

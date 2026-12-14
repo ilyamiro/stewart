@@ -108,6 +108,12 @@ def find_num(text):
     return numbers
 
 
+def is_quantity(word: str) -> bool:
+    """Whether `word` is a number or a unit, in any form: "двадцать", "минуту", "процентов"."""
+    return bool(find_num(word)) or any(word == form or len(word) > 4 and word[:5] == form[:5]
+                                       for *forms, _ in UNITS.values() for form in forms)
+
+
 def get_part_of_day():
     hour = datetime.now().hour
     if hour <= 3:
