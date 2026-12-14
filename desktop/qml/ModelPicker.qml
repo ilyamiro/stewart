@@ -1,72 +1,67 @@
-pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
-// Shows the agent's model and switches it.
-AbstractButton {
+// Shows the agent's model and how much it thinks, and switches them.
+// The agent lists each model once per thinking level, named in its title: "Gemini 4 Neon (High)".
+RowLayout {
     id: picker
 
-    readonly property var models: Client.status.models ?? []
     readonly property string current: Client.status.agent ?? ""
-
-    implicitWidth: row.implicitWidth + 24
-    implicitHeight: 32
-    enabled: models.length > 0
-    text: models.find(model => model.value === current)?.title ?? current
-    Accessible.name: "Model: " + text
-    onClicked: popup.visible ? popup.close() : popup.open()
-
-    background: ButtonSurface {
-        button: picker
-        radius: height / 2
-        color: popup.visible ? Theme.raised : "transparent"
-    }
-    contentItem: Item {
-        RowLayout {
-            id: row
-            anchors.centerIn: parent
-            spacing: 5
-            Text {
-                text: picker.text
-                color: Theme.muted
-                font.pixelSize: 13
-            }
-            Icon {
-                visible: picker.enabled
-                name: "chevron-down"
-                size: 13
-                color: Theme.faint
-            }
+    readonly property var levels: ["minimal", "low", "medium", "high", "xhigh", "max"]
+    // [{title, variants: [{value, level}]}], with the variants from the least thinking to the most
+    readonly property var models: {
+        const grouped = []
+        for (const { value, title } of Client.status.models ?? []) {
+            const parts = title.match(/^(.+) \((\w+)\)$/)
+            const levelled = parts !== null && levels.includes(parts[2].toLowerCase())
+            const name = levelled ? parts[1] : title
+            let model = grouped.find(model => model.title === name)
+            if (!model)
+                grouped.push(model = { title: name, variants: [] })
+            model.variants.push({ value: value, level: levelled ? parts[2] : "Default" })
         }
+        for (const model of grouped)
+            model.variants.sort((a, b) => rank(a) - rank(b))
+        return grouped
+    }
+    readonly property int modelIndex: models.findIndex(model => model.variants.some(variant => variant.value === current))
+    readonly property var variants: models[modelIndex]?.variants ?? []
+    readonly property int variantIndex: variants.findIndex(variant => variant.value === current)
+
+    function rank(variant) {
+        return levels.indexOf(variant.level.toLowerCase())
     }
 
-    PopupMenu {
-        id: popup
-        y: -height - 6
-        width: 270
-        height: Math.min(list.contentHeight + 12, 380)
-        transformOrigin: Popup.BottomLeft
-        onOpened: list.positionViewAtIndex(Math.max(0, list.currentIndex), ListView.Center)
+    // Keeps the thinking level, or takes the nearest one the model has.
+    function pickModel(index) {
+        const wanted = variantIndex < 0 ? -1 : rank(variants[variantIndex])
+        const level = wanted < 0 ? levels.indexOf("medium") : wanted
+        const nearest = models[index].variants.reduce((best, variant) =>
+            Math.abs(rank(variant) - level) < Math.abs(rank(best) - level) ? variant : best)
+        pick(nearest.value)
+    }
 
-        contentItem: ListView {
-            id: list
-            model: picker.models
-            currentIndex: picker.models.findIndex(model => model.value === picker.current)
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            ScrollBar.vertical: Scroll {}
+    function pick(value) {
+        if (value !== current)
+            Client.setValue("plugins.antigravity.model", value)
+    }
 
-            delegate: MenuOption {
-                required property var modelData
-                width: ListView.view.width
-                text: modelData.title
-                current: modelData.value === picker.current
-                onClicked: {
-                    Client.setValue("plugins.antigravity.model", modelData.value)
-                    popup.close()
-                }
-            }
-        }
+    spacing: 0
+
+    PickerButton {
+        options: picker.models.map(model => model.title)
+        currentIndex: picker.modelIndex
+        text: options[currentIndex] ?? picker.current
+        Accessible.name: "Model: " + text
+        onPicked: index => picker.pickModel(index)
+    }
+    PickerButton {
+        visible: picker.variants.length > 1
+        options: picker.variants.map(variant => variant.level)
+        currentIndex: picker.variantIndex
+        menuWidth: 140
+        text: options[currentIndex] ?? ""
+        Accessible.name: "Thinking: " + text
+        onPicked: index => picker.pick(picker.variants[index].value)
     }
 }

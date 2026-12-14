@@ -36,6 +36,7 @@ qt_add_qml_module(stewart-desktop
         qml/MenuOption.qml
         qml/ModelPicker.qml
         qml/NumberBox.qml
+        qml/PickerButton.qml
         qml/PluginCard.qml
         qml/PopupMenu.qml
         qml/Scroll.qml
