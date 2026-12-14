@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(FONT_FILES "" CACHE STRING "Font files installed with the app and loaded at startup")
 
-find_package(Qt6 6.9 REQUIRED COMPONENTS Network Quick QuickControls2 Test)
+find_package(Qt6 6.9 REQUIRED COMPONENTS Network Quick QuickControls2 ShaderTools Test)
 qt_standard_project_setup(REQUIRES 6.9)
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -34,6 +34,7 @@ qt_add_qml_module(stewart-desktop
         qml/FilledButton.qml
         qml/Icon.qml
         qml/IconButton.qml
+        qml/Launcher.qml
         qml/MenuOption.qml
         qml/ModelPicker.qml
         qml/NumberBox.qml
@@ -53,6 +54,10 @@ qt_add_qml_module(stewart-desktop
         qml/ToolCard.qml
         qml/Voice.qml
     RESOURCES stewart.png
+)
+qt_add_shaders(stewart-desktop shaders
+    PREFIX /qt/qml/Stewart/qml
+    FILES shaders/orb.frag shaders/voice.frag
 )
 target_include_directories(stewart-desktop PRIVATE src)
 target_link_libraries(stewart-desktop PRIVATE Qt6::Network Qt6::Quick Qt6::QuickControls2)

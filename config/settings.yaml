@@ -65,6 +65,17 @@
         settings.text-mode:
           title: Text mode
           description: No microphone. Stewart only takes what is typed here or in its terminal.
+    - title: Voice visualizer
+      fields:
+        desktop.visualizer:
+          title: Shape
+          description: How your voice is shown while you speak.
+          options: {bars: Bars, wave: Continuous wave}
+          live: true
+        desktop.visualizer-wide:
+          title: Across the whole chat
+          description: Large, with a glow, along the bottom of the chat instead of in the text field.
+          live: true
 
 - id: listening
   title: Listening

@@ -345,9 +345,12 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   `live`; for the rest it counts as waiting for a restart until the values are those it started with, and `restart`
   replaces the process by a new one with the same arguments and conversation. While Stewart is not running, the app
   starts `stewart --settings`, which answers the same messages on its standard input. The app knows no setting
-  itself, except the key of the agent's model.
+  itself, except the key of the agent's model and those of its voice visualizer (`desktop.*`). Their window is built once,
+  in the background, and only shown when it is opened.
 - `src/client.cpp` holds the connection and the state, `src/messages.cpp` the messages of the open conversation,
   `src/blocks.cpp` splits markdown into prose and code, `src/prose.cpp` styles the prose. Everything visible is in
-  `qml/`; colours are in `qml/Theme.qml`. Elevation is
+  `qml/`; colours are in `qml/Theme.qml`. The Start button (`qml/Launcher.qml`) and the voice visualizer
+  (`qml/Voice.qml`) are drawn by the fragment shaders in `shaders/`, whose uniforms are the properties of the same name
+  (only `real`s, vectors and colours: a `bool` does not arrive). Elevation is
   shown by lighter surfaces; there are no outlines or dividing lines.
 - `STEWART_SOCKET` sets another socket path for both programs, to try changes next to a running Stewart.

@@ -21,6 +21,7 @@ pkgs.stdenv.mkDerivation {
   buildInputs = with pkgs; [
     qt6.qtbase
     qt6.qtdeclarative
+    qt6.qtshadertools
     qt6.qtwayland
     kdePackages.syntax-highlighting
   ];

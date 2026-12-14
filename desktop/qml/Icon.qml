@@ -10,7 +10,6 @@ Item {
     property int size: 16
 
     readonly property var paths: ({
-        "arrow-left": "M12 19l-7-7 7-7M19 12H5",
         "arrow-up": "M5 12l7-7 7 7M12 19V5",
         "blocks": "M15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1zM10 21V8a1 1 0 0 0 -1 -1H4a1 1 0 0 0 -1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1 -1v-5a1 1 0 0 0 -1 -1H3",
         "check": "M20 6L9 17l-5-5",

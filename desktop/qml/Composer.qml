@@ -80,7 +80,7 @@ Rectangle {
 
             Voice {
                 Layout.rightMargin: 6
-                visible: Client.connected && Client.status.mic !== "off"
+                visible: Client.connected && Client.status.mic !== "off" && Client.values["desktop.visualizer-wide"] !== true
                 opacity: Client.status.mic === "listening" && !Client.status.speaking ? 1 : 0.5
             }
             AbstractButton {

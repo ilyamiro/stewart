@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The settings screen: pages of settings, the plugins and the voice commands.
+// What is in the settings window: pages of settings, the plugins and the voice commands.
 Rectangle {
     id: settings
 
@@ -12,7 +12,8 @@ Rectangle {
     readonly property var pages: Client.settings.pages ?? []
     readonly property bool narrow: width < 720
     readonly property int margin: narrow ? 16 : 32
-    readonly property real columnWidth: Math.min(720, width - (narrow ? 56 : 260) - 2 * margin)
+    readonly property int navWidth: narrow ? 56 : 220
+    readonly property real columnWidth: Math.min(720, width - navWidth - 2 * margin)
     readonly property bool loaded: Client.settings.pages !== undefined
 
     property string page: "" // an id of a page, "plugins" or "commands"; "" = the first
@@ -37,11 +38,25 @@ Rectangle {
             Client.loadSettings() // without the error
     }
 
+    function opened() {
+        forceActiveFocus()
+        Client.loadSettings() // the files may have been edited since
+    }
+
+    radius: Theme.windowRadius
     color: Theme.background
     focus: true
-    Component.onCompleted: {
-        Client.loadSettings()
-        forceActiveFocus()
+    Component.onCompleted: Client.loadSettings()
+
+    Timer {
+        interval: 60000
+        running: settings.restarting
+        onTriggered: settings.restarting = false // it did not come back
+    }
+    Shortcut {
+        sequences: ["Ctrl+,"]
+        enabled: settings.visible
+        onActivated: settings.closed()
     }
 
     Connections {
@@ -73,7 +88,9 @@ Rectangle {
 
         Rectangle {
             Layout.fillHeight: true
-            Layout.preferredWidth: settings.narrow ? 56 : 260
+            Layout.preferredWidth: settings.navWidth
+            topLeftRadius: settings.radius
+            bottomLeftRadius: settings.radius
             color: Theme.sidebar
             clip: true
 
@@ -83,12 +100,15 @@ Rectangle {
                 anchors.topMargin: 0
                 spacing: 2
 
-                NavButton {
-                    Layout.preferredHeight: 52
-                    Layout.topMargin: 0
-                    label: "Back"
-                    iconName: "arrow-left"
-                    onClicked: settings.closed()
+                Text {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 58
+                    Layout.leftMargin: 10
+                    verticalAlignment: Text.AlignVCenter
+                    text: settings.narrow ? "" : "Settings"
+                    color: Theme.text
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
                 }
 
                 Repeater {
@@ -126,6 +146,22 @@ Rectangle {
             Layout.fillHeight: true
             spacing: 0
 
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: flick.x + pageColumn.x
+                Layout.rightMargin: 14
+                Layout.topMargin: 14
+                Layout.bottomMargin: 2
+
+                PageTitle { Layout.topMargin: 6 }
+                IconButton {
+                    Layout.alignment: Qt.AlignTop
+                    iconName: "x"
+                    text: "Close (Esc)"
+                    onClicked: settings.closed()
+                }
+            }
+
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -143,19 +179,17 @@ Rectangle {
                     anchors.fill: parent
                     visible: settings.loaded && !settings.onCommands
                     contentWidth: width
-                    contentHeight: pageColumn.implicitHeight + 2 * settings.margin
+                    contentHeight: pageColumn.implicitHeight + 20 + settings.margin
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
-                    ScrollBar.vertical: Scroll {}
+                    ScrollBar.vertical: Scroll { bottomPadding: settings.radius }
 
                     ColumnLayout {
                         id: pageColumn
                         x: Math.max(0, (flick.width - width) / 2)
-                        y: settings.margin
+                        y: 20
                         width: settings.columnWidth
                         spacing: 28
-
-                        PageTitle {}
 
                         Repeater {
                             model: settings.current === "plugins" || !settings.currentPage ? [] : settings.currentPage.groups
@@ -188,18 +222,16 @@ Rectangle {
                 ColumnLayout {
                     visible: settings.loaded && settings.onCommands
                     x: Math.max(0, (parent.width - width) / 2)
-                    y: settings.margin
+                    y: 20
                     width: settings.columnWidth
-                    height: parent.height - settings.margin
-                    spacing: 16
-
-                    PageTitle {}
+                    height: parent.height - 20
                     CommandList {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         plugin: settings.commandsPlugin
                     }
                 }
+                Fade { visible: !settings.onCommands }
             }
 
             Item {

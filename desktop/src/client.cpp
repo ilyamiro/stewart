@@ -36,11 +36,14 @@ Client::Client(QObject *parent)
             m_status.clear();
             emit statusChanged();
             goOffline();
-        } else if (state == QLocalSocket::ConnectedState) {
-            m_settingsHelper.closeWriteChannel(); // it ends by itself
         }
+    });
+    // Not from stateChanged: it also comes for every attempt, and before anything can be written.
+    connect(&m_socket, &QLocalSocket::connected, this, [this] {
+        m_settingsHelper.closeWriteChannel(); // it ends by itself
         emit connectedChanged();
     });
+    connect(&m_socket, &QLocalSocket::disconnected, this, &Client::connectedChanged);
     connect(&m_socket, &QLocalSocket::readyRead, this, [this] {
         while (m_socket.canReadLine())
             receive(QJsonDocument::fromJson(m_socket.readLine()).object().toVariantMap());
@@ -62,6 +65,7 @@ Client::Client(QObject *parent)
 
 Client::~Client()
 {
+    m_socket.disconnect(this);
     m_settingsHelper.disconnect(this);
     m_settingsHelper.closeWriteChannel();
     m_settingsHelper.waitForFinished(1000);

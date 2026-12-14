@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 
 ApplicationWindow {
@@ -7,7 +8,8 @@ ApplicationWindow {
 
     readonly property bool narrow: width < 720
     property bool sidebarOpen: true
-    property bool settingsOpen: false
+    property alias settingsOpen: settings.visible
+    property bool starting: false
 
     width: 1120
     height: 780
@@ -19,10 +21,26 @@ ApplicationWindow {
     onNarrowChanged: sidebarOpen = !narrow
     Component.onCompleted: composer.focusInput()
 
+    Connections {
+        target: Client
+        function onConnectedChanged() {
+            window.starting = false
+            launcher.problem = ""
+        }
+    }
+    Timer {
+        interval: 60000
+        running: window.starting
+        onTriggered: {
+            window.starting = false
+            launcher.problem = "Stewart did not start."
+        }
+    }
+
     Shortcut {
         sequences: ["Ctrl+N"]
         onActivated: {
-            window.settingsOpen = false
+            settings.close()
             Client.newChat()
         }
     }
@@ -38,23 +56,56 @@ ApplicationWindow {
 
     Shortcut {
         sequences: ["Ctrl+,"]
-        onActivated: window.settingsOpen = !window.settingsOpen
+        enabled: !window.settingsOpen
+        onActivated: settings.open()
     }
 
-    Loader {
-        anchors.fill: parent
-        active: window.settingsOpen
-        sourceComponent: Settings {
-            onClosed: {
-                window.settingsOpen = false
-                composer.focusInput()
+    Popup {
+        id: settings
+
+        readonly property int space: Math.max(12, Math.min(48, window.width * 0.04))
+
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * space, 980)
+        height: Math.min(parent.height - 2 * space, 740)
+        padding: 0
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnPressOutside // Settings takes Escape
+        onOpened: page.item.opened()
+        onClosed: composer.focusInput()
+
+        Overlay.modal: Rectangle {
+            color: "#a608070b"
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+        }
+        enter: Transition {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 160; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "scale"; from: 0.96; to: 1; duration: 240; easing.type: Easing.OutCubic }
+        }
+        exit: Transition {
+            NumberAnimation { property: "opacity"; to: 0; duration: 120 }
+            NumberAnimation { property: "scale"; to: 0.98; duration: 120 }
+        }
+        background: Item {
+            RectangularShadow {
+                anchors.fill: parent
+                radius: Theme.windowRadius
+                blur: 60
+                offset.y: 18
+                color: "#a0000000"
             }
+        }
+        contentItem: Loader { // built once, while nobody waits for it
+            id: page
+            asynchronous: !settings.visible
+            sourceComponent: Settings { onClosed: settings.close() }
         }
     }
 
     RowLayout {
         anchors.fill: parent
-        visible: !window.settingsOpen
         spacing: 0
 
         Sidebar {
@@ -62,7 +113,7 @@ ApplicationWindow {
             Layout.preferredWidth: window.sidebarOpen ? 260 : 0
             visible: Layout.preferredWidth > 0
             onCollapse: window.sidebarOpen = false
-            onSettings: window.settingsOpen = true
+            onSettings: settings.open()
             onChosen: {
                 if (window.narrow)
                     window.sidebarOpen = false
@@ -73,109 +124,108 @@ ApplicationWindow {
             }
         }
 
-        ColumnLayout {
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 0
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: window.sidebarOpen ? 24 : 10
-                Layout.rightMargin: 24
-                Layout.preferredHeight: 52
-                spacing: 8
-
-                IconButton {
-                    visible: !window.sidebarOpen
-                    iconName: "panel"
-                    text: "Show sidebar (Ctrl+B)"
-                    onClicked: window.sidebarOpen = true
-                }
-                Text {
-                    Layout.fillWidth: true
-                    text: Client.chats.find(chat => chat.id === Client.chat)?.title ?? ""
-                    textFormat: Text.PlainText
-                    color: Theme.muted
-                    elide: Text.ElideRight
-                    font.pixelSize: 14
-                }
+            Voice {
+                id: wideVoice
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: ground + Math.min(220, parent.height * 0.3)
+                wide: true
+                ground: composer.height + 18
+                active: Client.values["desktop.visualizer-wide"] === true
             }
 
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-
-                Conversation { anchors.fill: parent }
-                Fade { anchors.top: parent.top }
-                Fade {
-                    anchors.bottom: parent.bottom
-                    rotation: 180
-                }
-
-                ColumnLayout {
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width - 48, 440)
-                    visible: Client.messages.count === 0 && Client.partial === ""
-                    spacing: 14
-
-                    Image {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 56
-                        Layout.preferredHeight: 56
-                        source: "../stewart.png"
-                        sourceSize: Qt.size(112, 112)
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: "What can I do for you?"
-                        color: Theme.text
-                        wrapMode: Text.Wrap
-                        font.pixelSize: 24
-                        font.weight: Font.DemiBold
-                    }
-                }
-            }
-
-            Rectangle { // shown while there is no Stewart to talk to
-                id: offline
-                property string note: "Stewart is not running."
-
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: composer.width
-                Layout.bottomMargin: 10
-                visible: !Client.connected
-                implicitHeight: 48
-                radius: Theme.radius
-                color: Theme.surface
-                onVisibleChanged: note = "Stewart is not running."
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 0
 
                 RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 8
+                    Layout.fillWidth: true
+                    Layout.leftMargin: window.sidebarOpen ? 24 : 10
+                    Layout.rightMargin: 24 + launcher.dockedWidth * launcher.presence * launcher.dock
+                    Layout.preferredHeight: 52
+                    spacing: 8
+
+                    IconButton {
+                        visible: !window.sidebarOpen
+                        iconName: "panel"
+                        text: "Show sidebar (Ctrl+B)"
+                        onClicked: window.sidebarOpen = true
+                    }
                     Text {
                         Layout.fillWidth: true
-                        text: offline.note
+                        text: Client.chats.find(chat => chat.id === Client.chat)?.title ?? ""
+                        textFormat: Text.PlainText
                         color: Theme.muted
                         elide: Text.ElideRight
-                        font.pixelSize: 13
+                        font.pixelSize: 14
                     }
-                    FilledButton {
-                        text: "Start"
-                        onClicked: offline.note = Client.startStewart() ? "Starting Stewart…" : "The stewart command was not found."
+                }
+
+                Item {
+                    id: chat
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    Conversation { anchors.fill: parent }
+                    Fade { anchors.top: parent.top }
+                    Fade {
+                        anchors.bottom: parent.bottom
+                        rotation: 180
+                        opacity: 1 - wideVoice.speaking
                     }
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width - 48, 440)
+                        visible: opacity > 0 && Client.messages.count === 0 && Client.partial === ""
+                        opacity: Math.max(0, 1 - 2 * launcher.presence)
+                        spacing: 14
+
+                        Image {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: 56
+                            Layout.preferredHeight: 56
+                            source: "../stewart.png"
+                            sourceSize: Qt.size(112, 112)
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "What can I do for you?"
+                            color: Theme.text
+                            wrapMode: Text.Wrap
+                            font.pixelSize: 24
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+
+                Composer {
+                    id: composer
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: Theme.column + 24
+                    Layout.leftMargin: 18
+                    Layout.rightMargin: 18
+                    Layout.bottomMargin: 18
                 }
             }
 
-            Composer {
-                id: composer
-                Layout.alignment: Qt.AlignHCenter
-                Layout.fillWidth: true
-                Layout.maximumWidth: Theme.column + 24
-                Layout.leftMargin: 18
-                Layout.rightMargin: 18
-                Layout.bottomMargin: 18
+            Launcher {
+                id: launcher
+                anchors.fill: parent
+                docked: Client.messages.count > 0
+                middle: 52 + chat.height / 2
+                starting: window.starting || (page.item?.restarting ?? false)
+                onClicked: {
+                    window.starting = Client.startStewart()
+                    problem = window.starting ? "" : "The stewart command was not found."
+                }
             }
         }
     }

@@ -14,6 +14,8 @@ QtObject {
     readonly property color muted: "#a5a2b0"
     readonly property color faint: "#827f8f"
     readonly property color accent: "#a78bfa" // the purple of Stewart's logo
+    readonly property color warm: "#f39ad6" // beside the accent, in what glows
+    readonly property color cool: "#7fb2ff"
     readonly property color accentText: "#17151d"
     readonly property color success: "#7cc99b"
     readonly property color error: "#f0827f"
@@ -21,5 +23,6 @@ QtObject {
     readonly property string mono: "JetBrains Mono"
     readonly property int radius: 16 // of cards
     readonly property int controlRadius: 10
+    readonly property int windowRadius: 20 // of the settings
     readonly property int column: 760 // the widest a conversation gets
 }
