@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 import unittest
 from unittest import mock
 
@@ -69,6 +71,46 @@ class NightLight(unittest.TestCase):
         run = self.switch('{"scale": 2, "monitors": {}}')
         self.assertEqual(json.loads(run.call_args.args[3]),
                          {"scale": 2, "monitors": {"eDP-1": {"enabled": True}}})
+
+
+class Compositor(unittest.TestCase):
+    def run_action(self, environment, *results, action="close_window", **parameters):
+        results = [subprocess.CompletedProcess([], code, output, "") for code, output in results]
+        with mock.patch.dict(os.environ, environment, clear=True), \
+                mock.patch("api.services.desktop.sp.run", side_effect=results) as run:
+            try:
+                getattr(plugin("desktop.actions"), action)(command=command(**parameters))
+            finally:
+                self.commands = [" ".join(call.args[0]) for call in run.call_args_list]
+
+    def test_each_compositor(self):
+        for variable, expected in (("NIRI_SOCKET", "niri msg action close-window"), ("SWAYSOCK", "swaymsg kill"),
+                                   ("MANGO_INSTANCE_SIGNATURE", "mmsg dispatch killclient"),
+                                   ("UMBRIEL_SOCKET", "umbriel msg window-close"),
+                                   ("HYPRLAND_INSTANCE_SIGNATURE", "hyprctl dispatch hl.dsp.window.close()")):
+            with self.subTest(variable):
+                self.run_action({variable: "x"}, (0, "ok\n"))
+                self.assertEqual(self.commands, [expected])
+
+    def test_hyprland_without_lua(self):
+        self.run_action({"XDG_CURRENT_DESKTOP": "Hyprland"}, (0, "Invalid dispatcher\n"), (0, "ok\n"))
+        self.assertEqual(self.commands[1:], ["hyprctl dispatch killactive"])
+
+    def test_workspaces(self):
+        for variable, expected in (("NIRI_SOCKET", ["focus-workspace 3", "focus-workspace-down"]),
+                                   ("SWAYSOCK", ["workspace number 3", "workspace next"]),
+                                   ("MANGO_INSTANCE_SIGNATURE", ["view,3", "viewtoright,0"]),
+                                   ("UMBRIEL_SOCKET", ["workspace-switch --index 3", "workspace-next"]),
+                                   ("HYPRLAND_INSTANCE_SIGNATURE", ['hl.dsp.focus({ workspace = "3" })',
+                                                                    'hl.dsp.focus({ workspace = "+1" })'])):
+            for workspace, action in zip(("3", "+1"), expected):
+                with self.subTest(variable, workspace=workspace):
+                    self.run_action({variable: "x"}, (0, "ok"), action="switch_workspace", workspace=workspace)
+                    self.assertTrue(self.commands[0].endswith(" " + action), self.commands)
+
+    def test_failure_is_reported(self):
+        with self.assertLogs("service: desktop", "WARNING"), self.assertRaises(RuntimeError):
+            self.run_action({"SWAYSOCK": "x"}, (2, ""))
 
 
 class Timer(unittest.TestCase):

@@ -14,25 +14,97 @@ SERP_DISPATCH_PATHS = [
     Path.home() / ".config/niri/serp-dispatch.sh",
 ]
 
+# The variable each compositor sets in its session. Hyprland is last: another one nested in it inherits its variable.
+COMPOSITORS = {
+    "niri": "NIRI_SOCKET",
+    "mango": "MANGO_INSTANCE_SIGNATURE",
+    "umbriel": "UMBRIEL_SOCKET",
+    "sway": "SWAYSOCK",
+    "hyprland": "HYPRLAND_INSTANCE_SIGNATURE",
+}
+
+# What each compositor calls an action, given to its command below.
+# Hyprland with a Lua config takes the first form, older versions the second.
+COMPOSITOR_ACTIONS = {
+    "close": {
+        "hyprland": ["hl.dsp.window.close()", "killactive"],
+        "niri": ["close-window"],
+        "sway": ["kill"],
+        "mango": ["killclient"],
+        "umbriel": ["window-close"],
+    },
+    "floating": {
+        "hyprland": ['hl.dsp.window.float({ action = "toggle" })', "togglefloating"],
+        "niri": ["toggle-window-floating"],
+        "sway": ["floating toggle"],
+        "mango": ["togglefloating"],
+        "umbriel": ["window-toggle-floating"],
+    },
+    "fullscreen": {
+        "hyprland": ['hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })', "fullscreen 1"],
+        "niri": ["fullscreen-window"],
+        "sway": ["fullscreen toggle"],
+        "mango": ["togglefullscreen"],
+        "umbriel": ["window-toggle-fullscreen"],
+    },
+    "monitor-next": {
+        "hyprland": ['hl.dsp.window.move({ monitor = "+1" })', "movewindow mon:+1"],
+        "niri": ["move-window-to-monitor-next"],
+        "sway": ["move container to output right"],
+        "mango": ["tagmon,right"],
+        "umbriel": ["window-move-to-output-next"],
+    },
+    "monitor-previous": {
+        "hyprland": ['hl.dsp.window.move({ monitor = "-1" })', "movewindow mon:-1"],
+        "niri": ["move-window-to-monitor-previous"],
+        "sway": ["move container to output left"],
+        "mango": ["tagmon,left"],
+        "umbriel": ["window-move-to-output-previous"],
+    },
+    "workspace-next": {
+        "hyprland": ['hl.dsp.focus({ workspace = "+1" })', "workspace +1"],
+        "niri": ["focus-workspace-down"],
+        "sway": ["workspace next"],
+        "mango": ["viewtoright,0"],
+        "umbriel": ["workspace-next"],
+    },
+    "workspace-previous": {
+        "hyprland": ['hl.dsp.focus({ workspace = "-1" })', "workspace -1"],
+        "niri": ["focus-workspace-up"],
+        "sway": ["workspace prev"],
+        "mango": ["viewtoleft,0"],
+        "umbriel": ["workspace-previous"],
+    },
+    "workspace": {
+        "hyprland": ['hl.dsp.focus({ workspace = "%s" })', "workspace %s"],
+        "niri": ["focus-workspace %s"],
+        "sway": ["workspace number %s"],
+        "mango": ["view,%s"],
+        "umbriel": ["workspace-switch --index %s"],
+    },
+}
+COMPOSITOR_COMMANDS = {
+    "hyprland": ["hyprctl", "dispatch"],
+    "niri": ["niri", "msg", "action"],
+    "sway": ["swaymsg"],
+    "mango": ["mmsg", "dispatch"],
+    "umbriel": ["umbriel", "msg"],
+}
+
 
 class DesktopService:
     """
     Hardware and Desktop Compatibility Layer for Stewart.
-    Decouples user intent from specific Wayland compositors (Hyprland, Niri)
+    Decouples user intent from specific Wayland compositors (Hyprland, Niri, Sway, Mango, Umbriel)
     and the Serpantinum shell.
     """
 
     def get_compositor(self) -> str:
         """Identifies active Wayland compositor or desktop environment."""
-        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-            return "hyprland"
         desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
-        if "hyprland" in desktop:
-            return "hyprland"
-        if "niri" in desktop:
-            return "niri"
-        if "sway" in desktop:
-            return "sway"
+        for compositor, variable in COMPOSITORS.items():
+            if os.environ.get(variable) or compositor in desktop:
+                return compositor
         if shutil.which("hyprctl"):
             return "hyprland"
         if shutil.which("niri"):
@@ -99,65 +171,43 @@ class DesktopService:
 
         return "+1"
 
+    def _ask_compositor(self, action: str, value: str = "") -> bool:
+        """Has the compositor do one of COMPOSITOR_ACTIONS; False when it could not."""
+        comp = self.get_compositor()
+        for form in COMPOSITOR_ACTIONS[action].get(comp, []):
+            form = form.replace("%s", value)
+            command = COMPOSITOR_COMMANDS[comp] + ([form] if form.startswith("hl.") else form.split())
+            try:
+                res = sp.run(command, capture_output=True, text=True, timeout=5)
+            except (OSError, sp.SubprocessError) as e:
+                log.error(f"Failed to run {command}: {e}")
+                return False
+            # hyprctl may exit with 0 after an error, but says "ok" only when it worked.
+            if res.returncode == 0 and (comp != "hyprland" or res.stdout.strip() == "ok"):
+                return True
+            log.warning(f"{' '.join(command)}: {(res.stderr or res.stdout).strip()}")
+        return False
+
     def close_active_window(self) -> bool:
         """Closes the currently focused active window."""
-        comp = self.get_compositor()
-        if comp == "hyprland" and shutil.which("hyprctl"):
-            sp.run(["hyprctl", "dispatch", "killactive"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        if comp == "niri" and shutil.which("niri"):
-            sp.run(["niri", "msg", "action", "close-window"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        return False
+        return self._ask_compositor("close")
 
     def toggle_floating(self) -> bool:
         """Toggles floating state for the active window."""
-        comp = self.get_compositor()
-        if comp == "hyprland" and shutil.which("hyprctl"):
-            sp.run(["hyprctl", "dispatch", "togglefloating"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        if comp == "niri" and shutil.which("niri"):
-            sp.run(["niri", "msg", "action", "toggle-window-floating"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        return False
+        return self._ask_compositor("floating")
 
     def toggle_fullscreen(self) -> bool:
         """Toggles fullscreen state for the active window."""
-        comp = self.get_compositor()
-        if comp == "hyprland" and shutil.which("hyprctl"):
-            sp.run(["hyprctl", "dispatch", "fullscreen", "1"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        if comp == "niri" and shutil.which("niri"):
-            sp.run(["niri", "msg", "action", "fullscreen-window"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        return False
+        return self._ask_compositor("fullscreen")
 
     def move_window_to_monitor(self, direction: str = "next") -> bool:
         """Moves active window to next/previous monitor."""
-        comp = self.get_compositor()
-        is_right = direction.lower() in ["next", "right"]
-        if comp == "hyprland" and shutil.which("hyprctl"):
-            target = "mon:+1" if is_right else "mon:-1"
-            sp.run(["hyprctl", "dispatch", "movewindow", target], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        if comp == "niri" and shutil.which("niri"):
-            action = "move-window-to-monitor-right" if is_right else "move-window-to-monitor-left"
-            sp.run(["niri", "msg", "action", action], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        return False
+        return self._ask_compositor("monitor-next" if direction.lower() in ["next", "right"] else "monitor-previous")
 
     def switch_workspace(self, workspace: str) -> bool:
-        """Switches desktop viewport to given workspace."""
-        if self.run_serp("msg", "workspace", str(workspace)):
-            return True
-        comp = self.get_compositor()
-        if comp == "hyprland" and shutil.which("hyprctl"):
-            sp.run(["hyprctl", "dispatch", "workspace", str(workspace)], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        if comp == "niri" and shutil.which("niri"):
-            sp.run(["niri", "msg", "action", "focus-workspace", str(workspace)], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
-            return True
-        return False
+        """Switches desktop viewport to given workspace: its number, "+1" or "-1"."""
+        action = {"+1": "workspace-next", "-1": "workspace-previous"}.get(workspace, "workspace")
+        return self._ask_compositor(action, workspace) or self.run_serp("msg", "workspace", workspace)
 
     def toggle_widget(self, widget: str = "launcher") -> bool:
         """Toggles a shell widget (e.g. launcher, clipboard, music, calendar)."""
