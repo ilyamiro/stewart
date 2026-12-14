@@ -1,7 +1,10 @@
 """Applications, windows, workspaces and the desktop shell."""
 import json
+import logging
 
 from api import app
+
+log = logging.getLogger("plugin: desktop")
 
 
 @app.action
@@ -75,7 +78,14 @@ def night_light(command, context="", **_):
     strength = max(0, min(100, numbers[0])) if numbers else None
     enabled = strength is not None or _switch(command) == "on"
 
-    display = json.loads(app.desktop.serp_output("config", "get", "display", "{}") or "{}")
+    # Unreadable settings must not be mistaken for empty ones: they are written back as a whole below.
+    try:
+        display = json.loads(app.desktop.serp_output("config", "get", "display", "{}"))
+    except ValueError:
+        display = None
+    if not isinstance(display, dict):
+        log.error("Could not read Serpantinum's display settings; the night light is left as it is")
+        return
     monitors = display.setdefault("monitors", {})
     for name in set(monitors) | set(app.desktop.serp_output("info", "monitors").split()):
         monitors.setdefault(name, {})["enabled"] = enabled

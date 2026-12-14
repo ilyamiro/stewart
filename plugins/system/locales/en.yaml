@@ -2,15 +2,18 @@ strings:
   status:
     report: The processor is at {cpu}, memory at {ram}, the temperature is {temperature}, and the disk is {disk} full.
     unavailable: I couldn't read the system status, sir.
+  nothing_to_confirm: There is nothing to confirm, sir.
   power_reload:
     x_minutes: The computer will be restarted in {minutes}, sir.
     one_minute: The system will be restarted in a minute, sir.
     now: Restarting the system immediately, sir.
+    confirm: Restart the computer, sir? Say "confirm".
     cancel: System restart was cancelled.
   power_off:
     x_minutes: The system will shut down in {minutes}, sir.
     one_minute: The system will shut down in a minute, sir.
     now: Shutting down immediately, sir.
+    confirm: Shut down the computer, sir? Say "confirm".
     cancel: Shutdown was cancelled.
   battery:
     not_found: No battery detected or unable to read battery information.
@@ -215,6 +218,8 @@ commands:
     - Stopped the reload, sir
     - Yes, the reload was stopped
     - Computer is not going to be shut down
+  power_confirm:
+    phrases: [confirm]
   battery_health:
     phrases: [check battery]
     synonyms:

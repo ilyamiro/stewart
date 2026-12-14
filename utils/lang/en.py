@@ -21,25 +21,44 @@ def count(n, unit: str, accusative: bool = False) -> str:
     return f"{num2words(n)} {one if abs(n) == 1 else many}"
 
 
+_WORD_NUMBERS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+
+
 def find_num(text):
-    word_to_num = {
-        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
-        "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
-        "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
-        "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
-        "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100
-    }
-
+    """The numbers in `text`, in order: "one hour twenty five minutes" -> [1, 25]."""
     numbers = []
-
-    matches = re.findall(r'\b(' + '|'.join(word_to_num.keys()) + r')\b', text, re.IGNORECASE)
-    for match in matches:
-        numbers.append(word_to_num[match.lower()])
-
-    matches = re.findall(r'\b([1-9][0-9]?)\b', text)
-    for match in matches:
-        numbers.append(int(match))
-
+    current = None  # the number being read, e.g. 20 after "twenty"
+    words = re.findall(r"[a-z]+|\d+", (text or "").lower())
+    for i, word in enumerate(words):
+        value = _WORD_NUMBERS.get(word)
+        if word == "hundred":
+            if current is not None and 1 <= current <= 9:
+                current *= 100
+                continue
+            value = 100
+        elif word == "and" and current and current % 100 == 0 and words[i + 1:i + 2] and words[i + 1] in _WORD_NUMBERS:
+            continue  # "one hundred and twenty"
+        if value is None:
+            if current is not None:
+                numbers.append(current)
+                current = None
+            if word.isdigit():
+                numbers.append(int(word))
+        elif current and 0 < value and (
+                (current % 100 == 0 and value < 100) or (current % 100 >= 20 and current % 10 == 0 and value < 10)):
+            current += value
+        else:
+            if current is not None:
+                numbers.append(current)
+            current = value
+    if current is not None:
+        numbers.append(current)
     return numbers
 
 
@@ -56,7 +75,7 @@ def format_time_passed(seconds):
 
 def get_part_of_day():
     hour = datetime.now().hour
-    if 0 < hour <= 3:
+    if hour <= 3:
         return "night"
     elif 3 < hour <= 12:
         return "morning"

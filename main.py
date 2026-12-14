@@ -106,18 +106,7 @@ def trigger_startup_feedback(api, config):
         if voice_enable:
             answers = startup_cfg.get("answers", [])
             if answers:
-                # Resolve templates such as [get_weather_description] once: the cache lookup and the
-                # synthesis below then use the same text (resolving again would rerun them).
-                chosen = api.speech.tts.parse_config_answers(random.choice(answers))
-                cached_wav = api.get_cached_audio_path(chosen)
-                if cached_wav and os.path.exists(cached_wav):
-                    api.is_speaking = True
-                    try:
-                        play_audio(cached_wav)
-                    finally:
-                        api.is_speaking = False
-                else:
-                    api.say_sync(chosen)
+                api.say_sync(random.choice(answers))
     except Exception as e:
         log.error(f"Error during startup feedback: {e}")
     finally:
@@ -194,33 +183,26 @@ def main():
             app.run(stt, None)
 
             last_time = time.time()
-            buffer = b""
             while True:
-                data = stt.stream.read(512, exception_on_overflow=False)
-                if stt.vad(data):
-                    buffer += data
+                request = app.wait_for_wake()
+                elapsed_time = time.time() - last_time
+                if request:
+                    app.handle(request)
+                elif elapsed_time < 600:
+                    app.api.say(random.choice(config["answers"]["default"]))
+                elif elapsed_time < 3600:
+                    app.api.say(random.choice(config["answers"]["short_away"]))
+                elif elapsed_time < 7200:
+                    app.api.say(random.choice(config["answers"]["under_hour"]))
+                elif elapsed_time < 21600:
+                    app.api.say(random.choice(config["answers"]["over_hour"]))
+                elif elapsed_time < 43200:
+                    app.api.say(random.choice(config["answers"]["multiple_hours"]))
                 else:
-                    if len(buffer) > 6000:
-                        result = stt.check_speaker(buffer)
-                        if result:
-                            elapsed_time = time.time() - last_time
-                            if elapsed_time < 600:
-                                app.api.say(random.choice(config["answers"]["default"]))
-                            elif elapsed_time < 3600:
-                                app.api.say(random.choice(config["answers"]["short_away"]))
-                            elif elapsed_time < 7200:
-                                app.api.say(random.choice(config["answers"]["under_hour"]))
-                            elif elapsed_time < 21600:
-                                app.api.say(random.choice(config["answers"]["over_hour"]))
-                            elif elapsed_time < 43200:
-                                app.api.say(random.choice(config["answers"]["multiple_hours"]))
-                            else:
-                                app.api.say(random.choice(config["answers"]["half_day"]))
+                    app.api.say(random.choice(config["answers"]["half_day"]))
 
-                            app.run(stt, last_time)
-                            last_time = time.time()
-
-                    buffer = b""
+                app.run(stt, last_time)
+                last_time = time.time()
 
     except Exception as e:
         log.error(f"App loop ended with error: {e}: \n{traceback.format_exc()}")

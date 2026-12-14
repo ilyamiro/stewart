@@ -1,0 +1,97 @@
+import json
+import unittest
+from unittest import mock
+
+from tests.helpers import api, plugin
+from utils.lang import en
+
+
+def command(**parameters):
+    return api.Command(["x"], "x", parameters=parameters)
+
+
+class PowerConfirmation(unittest.TestCase):
+    def setUp(self):
+        self.power = plugin("system.power")
+        self.power._pending = None
+        for target, name in ((self.power, "_run"), (self.power.threading, "Timer"), (api, "say")):
+            patcher = mock.patch.object(target, name)
+            setattr(self, name.strip("_").lower(), patcher.start())
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(self.power.shutil, "which", return_value="/bin/shutdown")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_nothing_happens_until_confirmed(self):
+        self.power.power_off(command(way="off"), "через десять минут")
+        self.power.power_reload(command(way="now"))
+        self.run.assert_not_called()
+        self.timer.assert_not_called()
+
+    def test_confirmed(self):
+        self.power.power_off(command(way="off"), "через десять минут")
+        self.power.power_confirm()
+        self.run.assert_called_once_with("shutdown", "-h", "+10")
+        self.power.power_confirm()  # only once
+        self.run.assert_called_once()
+
+    def test_confirmed_now(self):
+        self.power.power_reload(command(way="now"))
+        self.power.power_confirm()
+        self.timer.assert_called_once_with(2.5, self.power._run, ("serpantinum", "reboot"))
+
+    def test_expired(self):
+        self.power.power_off(command(way="off"))
+        with mock.patch.object(self.power.time, "monotonic", return_value=self.power._pending[3] + 31):
+            self.power.power_confirm()
+        self.run.assert_not_called()
+
+    def test_cancelled(self):
+        self.power.power_off(command(way="off"))
+        self.power.power_off(command(way="cancel"))
+        self.power.power_confirm()
+        self.run.assert_called_once_with("shutdown", "-c")
+
+
+class NightLight(unittest.TestCase):
+    def switch(self, config):
+        with mock.patch.object(api.desktop, "run_serp") as run, \
+                mock.patch.object(api.desktop, "serp_output", lambda *a: config if a[0] == "config" else "eDP-1"):
+            plugin("desktop.actions").night_light(command(way="on"))
+        return run
+
+    def test_unreadable_settings_are_not_overwritten(self):
+        for config in ("", "error: no daemon", "null"):
+            with self.subTest(config):
+                self.switch(config).assert_not_called()
+
+    def test_other_settings_are_kept(self):
+        run = self.switch('{"scale": 2, "monitors": {}}')
+        self.assertEqual(json.loads(run.call_args.args[3]),
+                         {"scale": 2, "monitors": {"eDP-1": {"enabled": True}}})
+
+
+class Timer(unittest.TestCase):
+    def test_duration(self):
+        clock = plugin("clock.actions")
+        for text, seconds in (("на двадцать пять минут", 1500), ("на пять", 300), ("на тридцать секунд", 30),
+                              ("один час двадцать минут", 4800)):
+            with self.subTest(text):
+                self.assertEqual(clock._parse_duration(text), seconds)
+        with mock.patch.object(api, "lang_utils", en):
+            self.assertEqual(clock._parse_duration("for twenty five minutes"), 1500)
+            self.assertEqual(clock._parse_duration("one hour twenty five minutes"), 5100)
+
+    def test_zero_is_not_started(self):
+        clock = plugin("clock.actions")
+        with mock.patch.object(clock.threading, "Thread") as thread, mock.patch.object(api, "say"):
+            clock.timer("на ноль минут")
+        thread.assert_not_called()
+
+    def test_beeps_after_the_announcement(self):
+        clock = plugin("clock.actions")
+        with mock.patch.object(clock.threading, "Thread") as thread, mock.patch.object(clock.time, "sleep"), \
+                mock.patch.object(api, "say"), mock.patch.object(api, "speech") as speech:
+            clock.timer("на пять минут")
+            thread.call_args.kwargs["target"]()
+        self.assertEqual([c[0] for c in speech.method_calls], ["say_sync"] + ["play_sound"] * 6)

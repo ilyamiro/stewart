@@ -26,11 +26,13 @@ power_off:
   parameters:
     way: 'off'
   tts: true
+  exact: true
 power_off_now:
   action: power_off
   parameters:
     way: now
   tts: true
+  exact: true
 power_off_cancel:
   action: power_off
   parameters:
@@ -40,16 +42,23 @@ reboot:
   action: power_reload
   parameters:
     way: 'off'
+  tts: true
+  exact: true
 reboot_now:
   action: power_reload
   parameters:
     way: now
   tts: true
+  exact: true
 reboot_cancel:
   action: power_reload
   parameters:
     way: cancel
   tts: true
+power_confirm:
+  action: power_confirm
+  tts: true
+  exact: true
 battery_health:
   action: battery_health
   tts: true

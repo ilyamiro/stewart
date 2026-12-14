@@ -60,6 +60,8 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 - New Python dependency: add it to `pyproject.toml` `dependencies` and to `propagatedBuildInputs` in `default.nix`.
   New system tool: add it to `runtimeDeps` in `default.nix`.
 
+- Tests: `python -m unittest` in `nix-shell` (they use temporary config and cache directories and run no system commands).
+
 ---
 
 ## 3. Speech Subsystems
@@ -192,6 +194,7 @@ weather:
   action: say_weather
   parameters: {}       # optional, passed as command.parameters
   tts: true            # the action speaks itself; otherwise a `responses` entry is said
+  exact: true          # optional: no fuzzy word matches, ignored after "not" (shutdown, reboot)
 open_site:             # one command per link: parameters[parameter] = the link's value
   action: browser
   parameter: url

@@ -1,9 +1,14 @@
-"""Shutdown, reboot and suspend."""
+"""Shutdown, reboot and suspend. Shutdown and reboot are carried out once confirmed by voice."""
 import shutil
 import subprocess as sp
 import threading
+import time
 
 from api import app
+
+CONFIRMATION_TIME = 30  # seconds to answer, including the question itself
+
+_pending = None  # (kind, way, minutes or None, time asked) awaiting confirmation
 
 
 def _t(key: str, **kwargs) -> str:
@@ -16,30 +21,44 @@ def _run(*args):
 
 def _power(kind: str, command, context: str):
     """kind: 'power_off' or 'power_reload'. Parameter `way`: 'off' (delayed), 'now', anything else cancels."""
-    flag, systemd_verb = ("-h", "poweroff") if kind == "power_off" else ("-r", "reboot")
+    global _pending
     way = command.parameters["way"]
 
-    if way == "off":
+    if way in ("off", "now"):
         numbers = app.lang_utils.find_num(context)
-        minutes = numbers[0] if numbers else 1
-        if numbers:
+        _pending = (kind, way, numbers[0] if numbers else None, time.monotonic())
+        app.say(_t(f"{kind}.confirm"))
+    else:
+        _pending = None
+        app.say(_t(f"{kind}.cancel"))
+        if shutil.which("shutdown"):
+            _run("shutdown", "-c")
+
+
+@app.action
+def power_confirm(**_):
+    global _pending
+    pending, _pending = _pending, None
+    if pending is None or time.monotonic() - pending[3] > CONFIRMATION_TIME:
+        app.say(_t("nothing_to_confirm"))
+        return
+    kind, way, minutes, _asked = pending
+    flag, systemd_verb = ("-h", "poweroff") if kind == "power_off" else ("-r", "reboot")
+
+    if way == "off":
+        if minutes is not None:
             app.say(_t(f"{kind}.x_minutes", minutes=app.lang_utils.count(minutes, "minute", accusative=True)))
         else:
+            minutes = 1
             app.say(_t(f"{kind}.one_minute"))
         if shutil.which("shutdown"):
             _run("shutdown", flag, f"+{minutes}")
         elif shutil.which("systemctl"):
             _run("systemctl", systemd_verb)
-
-    elif way == "now":
+    else:
         app.say(_t(f"{kind}.now"))
         # Serpantinum's scripts also clean up its daemon before going down; the delay lets the answer finish.
         threading.Timer(2.5, _run, ("serpantinum", systemd_verb)).start()
-
-    else:
-        app.say(_t(f"{kind}.cancel"))
-        if shutil.which("shutdown"):
-            _run("shutdown", "-c")
 
 
 @app.action

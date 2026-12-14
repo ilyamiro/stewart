@@ -44,7 +44,7 @@ def tell_month(**_):
 
 
 def _parse_duration(context: str) -> int:
-    """Seconds described by e.g. "1 hour 20 minutes" / "30 seconds"."""
+    """Seconds described by e.g. "1 hour 20 minutes" / "30 seconds"; a number without a unit is minutes."""
     values = app.lang_utils.find_num(context)
     lowered = context.lower()
     hours = minutes = seconds = 0
@@ -54,24 +54,25 @@ def _parse_duration(context: str) -> int:
         minutes = values[1] if hours and len(values) > 1 else (values[0] if not hours else 0)
     if re.search(r"\b(second|секунд)", lowered):
         seconds = values[-1] if (hours or minutes) and len(values) > 1 else (values[0] if not (hours or minutes) else 0)
+    if values and not re.search(r"\b(hour|час|minute|минут|second|секунд)", lowered):
+        minutes = values[0]
     return hours * 3600 + minutes * 60 + seconds
 
 
 @app.action
 def timer(context="", **_):
-    if not app.lang_utils.find_num(context):
+    total = _parse_duration(context) if app.lang_utils.find_num(context) else 0
+    if not total:
         app.say(_t("timer.no_duration"))
         return
 
-    total = _parse_duration(context)
     app.say(_t("timer.started", duration=app.lang_utils.seconds_readable(total, accusative=True)))
 
     def countdown():
         time.sleep(total)
-        app.say(_t("timer.finished", duration=app.lang_utils.seconds_readable(total, accusative=True)))
+        app.say_sync(_t("timer.finished", duration=app.lang_utils.seconds_readable(total, accusative=True)))
         for _ in range(6):
-            app.audio.play(str(BEEP_SOUND))
-            app.audio.player.wait_for_playback()
+            app.play_sound(str(BEEP_SOUND))
 
     threading.Thread(target=countdown, daemon=True, name="timer").start()
 

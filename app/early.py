@@ -25,7 +25,7 @@ class EarlyCommands:
     def __init__(self, app):
         self.app = app
         self.executed = []  # [(Command, context)] run early during the current utterance
-        self._pending = None  # (Command, context) decided on the previous partial transcript
+        self._pending = None  # (Command, context, said, evidence) decided on the previous partial transcript
         self._last_partial = ""
 
     def update(self, partial):
@@ -42,7 +42,7 @@ class EarlyCommands:
         pending, self._pending = self._pending, decision
         if decision is not None and pending is not None and decision[0] is pending[0] and decision[1:] == pending[1:]:
             self._pending = None
-            self._run(*decision)
+            self._run(*decision[:3])
 
     def take(self):
         """The commands run early in the utterance that just ended; the final transcript skips them."""
@@ -75,6 +75,7 @@ class EarlyCommands:
         if match.command.continues:
             return None
         if done + 1 < len(matches):
+            start = matches[done + 1][0].start
             evidence_end = matches[done + 1][0].end
         else:
             start = manager.command_start_after(tokens, match.end)
@@ -82,9 +83,10 @@ class EarlyCommands:
                 return None
             context = manager.context(match.command, tokens, match.end, start, True)
             evidence_end = start + 1
-        # An action given no context gets the request instead (see App.do); give it the request only up to
-        # the words that justified running it, not the newest words, which Vosk may still revise.
-        return match.command, context, request[:tokens[evidence_end].end_char]
+        # The last item, the request up to the words that justified running the command, only serves to
+        # compare decisions: those words too must be repeated.
+        said = manager.said(request, tokens, match.start if done else 0, start)
+        return match.command, context, said, request[:tokens[evidence_end].end_char]
 
     def _run(self, command, context, request):
         self.app.api.speech.hold()

@@ -39,6 +39,7 @@ class AppAPI:
     Plugin-facing surface:
       app.action           decorator registering a function as a voice-command action
       app.say / say_sync   speak text
+      app.play_sound       play a short sound file, without listening to it
       app.lang, app.config, app.lang_utils (number/time helpers for the active language)
       app.locales          per-plugin strings (app.locales.translate(plugin, key, **kwargs))
       app.desktop, app.audio, app.runtime, app.manager, app.Command, app.events
@@ -97,8 +98,8 @@ class AppAPI:
     def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None):
         self.speech.say_sync(text, no_audio=no_audio, prosody=prosody, speaker=speaker)
 
-    def get_cached_audio_path(self, text: str, prosody=94, speaker=None):
-        return self.speech.get_cached_audio_path(text, prosody=prosody, speaker=speaker)
+    def play_sound(self, path: str):
+        self.speech.play_sound(path)
 
     def acknowledge(self):
         """Answers being called without a recognised command ("Yes, sir?")."""

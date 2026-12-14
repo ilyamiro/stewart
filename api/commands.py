@@ -15,6 +15,11 @@ COMMON_NOISE = {
     "сейчас", "прямо", "пожалуйста", "спасибо", "большое"
 }
 
+# Said shortly before a command marked `exact`, these mean it is not being requested ("don" is how
+# "don't" is tokenized).
+NEGATIONS = {"not", "dont", "don", "never", "не", "ни"}
+NEGATION_REACH = 3
+
 _PUNCT_TABLE = str.maketrans(
     ",.!?;:()[]{}\"'`~*¿¡",
     "                   "
@@ -50,7 +55,8 @@ def _fast_levenshtein(s1: str, s2: str, max_dist: int = 2) -> int:
 
 class Command:
     def __init__(self, keywords: List[str], action: str, synonyms: Dict[str, List[str]] = None, responses: List = None,
-                 parameters: Dict = None, continues: bool = False, equivalents: List = None, tts: bool = False):
+                 parameters: Dict = None, continues: bool = False, equivalents: List = None, tts: bool = False,
+                 exact: bool = False):
         if synonyms is None:
             synonyms = {}
         if parameters is None:
@@ -68,6 +74,7 @@ class Command:
         self.continues = continues
         self.equivalents = equivalents
         self.tts = tts
+        self.exact = exact  # no fuzzy word matches and no negation before it (shutdown and the like)
         self._action_callable = None
 
         self._all_words_set = set(self.keywords)
@@ -85,7 +92,7 @@ class Command:
 
     def copy(self, keywords):
         return Command(keywords, self.action, self.synonyms, self.responses, self.parameters, self.continues,
-                       tts=self.tts)
+                       tts=self.tts, exact=self.exact)
 
 
 class Token:
@@ -203,7 +210,7 @@ class Manager:
 
     def add_from_config(self, shared: Optional[Dict[str, Any]], local: Optional[Dict[str, Any]], source: str = ""):
         """
-        Adds the commands of a commands.yaml (`shared`: id -> action, parameters, tts, continues and, for a
+        Adds the commands of a commands.yaml (`shared`: id -> action, parameters, tts, continues, exact and, for a
         command per link, `parameter` + `links` id -> value) said with the phrases of a language file
         (`local`: id -> phrases, synonyms, responses, links id -> phrase(s)).
         `phrases` lists the command and its equivalents; with `links` each phrase is followed by each link
@@ -223,7 +230,8 @@ class Manager:
             phrases = [p.split() for p in entry.get("phrases") or []]
             params = dict(entry.get("parameters") or {})
             options = dict(responses=entry.get("responses") or [], synonyms=entry.get("synonyms") or {},
-                           tts=entry.get("tts", False), continues=entry.get("continues", False))
+                           tts=entry.get("tts", False), continues=entry.get("continues", False),
+                           exact=entry.get("exact", False))
             if "parameter" not in entry:
                 built.append(Command(phrases[0], entry["action"], parameters=params, equivalents=phrases[1:],
                                      **options))
@@ -382,6 +390,7 @@ class Manager:
 
                 search_comb(0, [])
 
+        candidates = [c for c in candidates if not c.command.exact or self._is_exact_request(c, tokens)]
         if not candidates:
             return tokens, []
 
@@ -430,6 +439,19 @@ class Manager:
             next_start = selected[i + 1].start if i + 1 < m else len(tokens)
             matches.append((match, self.context(match.command, tokens, match.end, next_start, i + 1 < m)))
         return tokens, matches
+
+    @staticmethod
+    def _is_exact_request(match: CandidateMatch, tokens: List[Token]) -> bool:
+        before = tokens[max(0, match.start - NEGATION_REACH):match.end + 1]
+        return match.exact_count == match.k_len and not any(t.clean in NEGATIONS for t in before)
+
+    @staticmethod
+    def said(request: str, tokens: List[Token], start: int, next_start: int) -> str:
+        """
+        The part of `request` that belongs to a command matched from token `start`, up to the next command
+        (at `next_start`); the first command (`start` 0) also gets the words before it.
+        """
+        return request[tokens[start].start_char:tokens[next_start - 1].end_char]
 
     @staticmethod
     def context(cmd: Command, tokens: List[Token], end: int, next_start: int, has_next: bool) -> str:

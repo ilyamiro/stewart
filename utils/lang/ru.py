@@ -84,7 +84,9 @@ def find_num(text):
         if w in word_to_num:
             val = word_to_num[w]
             if in_acc:
-                if val < 10 and current_acc >= 10:
+                if current_acc == 100 and 10 <= val < 100:
+                    current_acc += val  # "сто двадцать", perhaps followed by "пять"
+                elif val < 10 and current_acc >= 10:
                     current_acc += val
                     numbers.append(current_acc)
                     in_acc = False
@@ -108,7 +110,7 @@ def find_num(text):
 
 def get_part_of_day():
     hour = datetime.now().hour
-    if 0 < hour <= 3:
+    if hour <= 3:
         return "доброй ночи"
     elif 3 < hour <= 12:
         return "доброе утро"

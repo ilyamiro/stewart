@@ -110,6 +110,36 @@ class App:
         finally:
             early_cmds.finish()
 
+    def wait_for_wake(self) -> str:
+        """
+        After run() ended by inactivity or "sleep": listens until the user calls, and returns the request said
+        along with the wake word ("" if none). With the wake word disabled, any speech is a call.
+        """
+        stt = self.stt
+        need_wake_word = self.config["settings"]["trigger"]["trigger-mode"] != "disabled"
+        was_speaking = False
+        buffer = b""
+        stt.flush()
+        while True:
+            data = stt.stream.read(1024 if need_wake_word else 512, exception_on_overflow=False)
+            if self.api.is_speaking:
+                was_speaking = True
+                buffer = b""
+            elif was_speaking:
+                was_speaking = False
+                stt.flush()
+            elif need_wake_word:
+                for text in stt.listen(data):
+                    trigger, request = self.remove_trigger_word(text)
+                    if trigger != "blank":
+                        return request
+            elif stt.vad(data):
+                buffer += data
+            else:
+                if len(buffer) > 6000 and stt.check_speaker(buffer):
+                    return ""
+                buffer = b""
+
     def _early_execution_enabled(self) -> bool:
         """Running commands before the utterance ends needs Vosk's partial transcripts, and no speaker
         check (only the final transcript carries the speaker)."""
@@ -144,10 +174,15 @@ class App:
             {"request": request}
         ))
 
-        result = self.api.manager.find(request) if request else []
-        remaining = list(result)
+        manager = self.api.manager
+        tokens, matches = manager.match(request)
+        remaining = []  # (command, context, the part of the request it was said in)
+        for i, (match, context) in enumerate(matches):
+            next_start = matches[i + 1][0].start if i + 1 < len(matches) else len(tokens)
+            said = manager.said(request, tokens, match.start if i else 0, next_start)
+            remaining.append((match.command, context, said))
         for command, context in early:
-            for i, (cmd, ctx) in enumerate(remaining):
+            for i, (cmd, ctx, _) in enumerate(remaining):
                 if cmd is command:
                     if ctx != context:
                         log.warning(f"'{cmd.action}' ran early with context '{context}'; the full transcript gives '{ctx}'")
@@ -160,7 +195,7 @@ class App:
 
             for command in remaining:
                 print(f"✓ ⚡ Executing: {command[0].action} ({' '.join(command[0].keywords)})")
-                self.do(command, request=request)
+                self.do(command, request=command[2])
 
             if len(commands) == 1:
                 cmd_obj = commands[0][0]
@@ -287,7 +322,10 @@ class App:
         self.trigger_timed_needed = True
 
     def do(self, command, request=""):
-        """Runs the action of a matched (command, context) pair in the action thread pool."""
+        """
+        Runs the action of a matched (command, context) pair in the action thread pool. An action without a
+        context gets `request`, the words the command was said in ("ten percent louder").
+        """
         cmd_obj = command[0]
         ctx = command[1] if (len(command) > 1 and command[1]) else request
         action = self.api.actions.get(cmd_obj.action)
