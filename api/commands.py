@@ -21,6 +21,7 @@ FILLERS = CONNECTORS | COMMON_NOISE | {
     "to", "by", "at", "on", "in", "of", "me", "my", "it", "this", "is", "bit", "little", "can", "could",
     "на", "в", "до", "с", "к", "по", "мне", "меня", "у", "ли", "мой", "мою", "это", "этот", "эту", "ка", "ну", "же",
     "чуть", "немного",
+    "привет", "слушай", "понял", "а", "я", "ты", "можешь",  # "понял, а ты можешь открыть ..."
 }
 
 # Said shortly before a command marked `exact`, these mean it is not being requested ("don" is how

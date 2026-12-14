@@ -33,14 +33,14 @@ tasks:
     Add: life calendar tasks-create --title X --due YYYY-MM-DD
     Done: life calendar tasks-complete --task-id ID
 lessons:
-  words: [школ, урок, расписани, school, lesson, timetable]
+  words: [школ, урок, расписани, студи, studie, school, lesson, timetable]
   notes: |
     Lessons: life studieplus get-schedule --date YYYY-MM-DD [--mode week]
     School messages: life studieplus get-conversations --limit 5 --with-content
 homework:
   words: [домашк, домашн, задали, homework, assignment]
   notes: |
-    Homework: life studieplus get-assignments --status open --days-ahead 14 [--subject X] [--with-details]
+    Assignments: life studieplus get-assignments --status open --days-ahead 14 [--subject X] [--with-details]
 log:
   words: [съел, поел, выпил, тренировк, запиши, ate, drank, workout]
   notes: |

@@ -231,6 +231,9 @@ exactly is preferred when two commands differ only in it. Left out are one-word 
 four letters, and verb forms that mean something else than the order ("выключись", "выключен", "выключил" for
 "выключи"). English `stem()` changes nothing.
 
+A request that is a command only when read in the other keyboard layout runs it: "cnjg" is "стоп" (`other_layout()` of
+`utils/lang/ru.py`).
+
 ```yaml
 strings:
   report: "It's {temp} outside, sir."
@@ -307,8 +310,8 @@ the agent (`plugins.life.enabled: true`).
 - What takes no understanding ("how many new emails") is a voice command in `actions.py` and never reaches the agent.
 - For the rest the agent's prompt says nothing about `life`. Words in the request choose topics of `notes.yaml`, and
   only those topics' commands go along with it, with an overview from `client.py` (the newest mails, the week's events
-  with their ids, ...), so that most questions are answered without running anything. Requests that only add something
-  get no overview, except the Telegram chats' ids.
+  with their ids, the homework written at each lesson, ...), so that most questions are answered without running anything.
+  Requests that only add something get no overview, except the Telegram chats' ids.
 - `~/.config/stewart/life.yaml` adds topics or replaces them, in the format of `notes.yaml`.
 - Measured with 11 requests on gemini-4-hydrogen-low, median seconds to the answer: commands and overview 4.5, commands
   only 5.6, every command in the system prompt 6.0, only the names of the services there 8.3 (it then looks the

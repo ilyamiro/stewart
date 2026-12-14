@@ -109,3 +109,20 @@ class Notes(unittest.TestCase):
         notes, _ = self.notes("what is my latest email about", life)
         self.assertLess(notes.index("subject 3"), notes.index("subject 2"))
         self.assertIn("\nsee here", notes)
+
+    def test_homework_is_written_at_the_lesson(self):
+        day = client.date.today() + client.timedelta(days=1)
+        lesson = {"date": str(day), "time": "10:00-11:00", "subject": "History", "room": "1", "note": None,
+                  "homework": "read page 5", "is_cancelled": False}
+        past = {**lesson, "date": str(day - client.timedelta(days=2)), "homework": "read page 1"}
+
+        def life(*args):
+            if args[1] == "get-assignments":
+                return [{"subject": "Maths", "title": "Essay", "due_date": "2026-12-20"}]
+            return {"days": [{"lessons": [past, lesson] if args[-1] == str(client.date.today()) else []}]}
+        for request in ("какая домашка по истории", "посмотри на студии"):
+            with self.subTest(request):
+                self.assertIn("read page 5", self.notes(request, life)[0])
+        notes, _ = self.notes("какая домашка по истории", life)
+        self.assertIn("Maths: Essay", notes)
+        self.assertNotIn("read page 1", notes)

@@ -207,6 +207,7 @@ class App:
             if self.config["settings"]["trigger"]["trigger-mode"] != "disabled":
                 self.api.acknowledge()
             return
+        request = self._in_right_layout(request)
 
         try:
             from gui.animation import set_user_text
@@ -284,6 +285,23 @@ class App:
 
         self.api.events.trim(self.config["settings"]["max-history-length"])
 
+    def _in_right_layout(self, request) -> str:
+        """`request`, or what it reads in the other keyboard layout if only that is a command ("cnjg" is "стоп")."""
+        other_layout = getattr(self.api.lang_utils, "other_layout", None)
+        if other_layout and not self._understood(request):
+            other = other_layout(request)
+            if other != request and self._understood(other):
+                return other
+        return request
+
+    def _understood(self, request) -> bool:
+        tokens, matches = self.api.manager.match(request)
+        return self.api.manager.understood(self._without_wake_words(tokens), matches, self.api.lang_utils.is_quantity)
+
+    def _without_wake_words(self, tokens) -> list:
+        wake_words = {word.lower() for word in self.config["settings"]["trigger"].get("triggers") or []}
+        return [t for t in tokens if t.clean not in wake_words]
+
     def _show_command(self, command, state):
         """Shows a command run for the request in the desktop app."""
         parameters = ", ".join(f"{key}={value!r}" for key, value in (command.parameters or {}).items())
@@ -305,8 +323,7 @@ class App:
         """Offers the request, without the wake word and the commands run early, to the request handlers."""
         if not self.api.request_handlers:
             return False
-        wake_words = {word.lower() for word in self.config["settings"]["trigger"].get("triggers") or []}
-        tokens = [t for t in tokens if t.clean not in wake_words]
+        tokens = self._without_wake_words(tokens)
         if early:
             for command, _ in early:
                 if matches and matches[0][0].command is command:

@@ -25,13 +25,15 @@ class Understood(unittest.TestCase):
     def test_commands(self):
         self.check("ru", ru, True, (
             "открой телеграм", "сделай чуть громче", "сделай громче на двадцать процентов", "открой ютуб и сделай громче",
-            "поставь таймер на двадцать пять минут", "включи песню группа крови на рукаве", "открой мне браузер пожалуйста"))
+            "поставь таймер на двадцать пять минут", "включи песню группа крови на рукаве", "открой мне браузер пожалуйста",
+            "привет открой файлы", "понял а слушай ты можешь найти видео про котов"))
         self.check("en", en, True, ("open telegram", "set a timer for twenty five minutes", "please open the browser"))
 
     def test_more_than_commands(self):
         self.check("ru", ru, False, (
             "не открывай телеграм", "открой телеграм и напиши маме", "открой файлы где я писал про физику",
-            "сколько будет два на два", "создай файл идеи", "если громко то сделай тише", ""))
+            "сколько будет два на два", "создай файл идеи", "если громко то сделай тише", "",
+            "привет", "а ты можешь", "понял а почему ты не можешь открыть файлы"))
         self.check("en", en, False, ("don't open telegram", "open telegram and write to mom", "what is in my downloads"))
 
 
@@ -211,3 +213,4 @@ class Routing(unittest.TestCase):
         with mock.patch.object(self.actions, "_answered", time.time()), mock.patch.object(self.actions, "_asked", True):
             self.assertTrue(self.takes(understood=True, addressed=False))
             self.assertFalse(self.takes(understood=True, action="agent_stop"))
+            self.assertFalse(self.takes(understood=True, action="stop"))

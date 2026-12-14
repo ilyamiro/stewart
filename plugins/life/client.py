@@ -10,6 +10,7 @@ log = logging.getLogger("plugin: life")
 
 MAILS = 5
 MAX_TEXT = 1200  # characters of a mail
+MAX_HOMEWORK = 500  # characters of the homework for a lesson
 MAX_WAIT = 8  # seconds
 _pool = ThreadPoolExecutor(thread_name_prefix="life")
 
@@ -68,18 +69,35 @@ def _tasks() -> str:
                                        for task in life("calendar", "tasks-list")["tasks"])
 
 
+def _week(day) -> list:
+    """The lessons of the week that `day` is in."""
+    days = life("studieplus", "get-schedule", "--mode", "week", "--date", str(day))["days"]
+    return [lesson for day in days for lesson in day["lessons"]]
+
+
+def _preparation(lesson) -> str:
+    """The homework for a lesson, which the teacher writes there and not among the assignments."""
+    return f" Homework for it: {lesson['homework'][:MAX_HOMEWORK]}" if lesson.get("homework") else ""
+
+
 def _lessons() -> str:
-    days = life("studieplus", "get-schedule", "--mode", "week")["days"]
     return "Lessons this week:\n" + "\n".join(
         f"{lesson['date']} {lesson['time']} {lesson['subject']}, {lesson['room']}"
-        f"{', CANCELLED' if lesson['is_cancelled'] else ''}. {lesson.get('note', '')[:200]}"
-        for day in days for lesson in day["lessons"])
+        f"{', CANCELLED' if lesson['is_cancelled'] else ''}. {(lesson.get('note') or '')[:200]}{_preparation(lesson)}"
+        for lesson in _week(date.today()))
 
 
 def _homework() -> str:
-    return "Open homework:\n" + "\n".join(
-        f"{task['subject']}: {task['title']}, due {task['due_date']}"
-        for task in life("studieplus", "get-assignments", "--status", "open", "--days-ahead", "14"))
+    today = date.today()
+    with ThreadPoolExecutor(3) as pool:
+        tasks = pool.submit(life, "studieplus", "get-assignments", "--status", "open", "--days-ahead", "14")
+        weeks = pool.map(_week, (today, today + timedelta(days=7)))
+        lessons = [lesson for week in weeks for lesson in week if lesson["date"] >= str(today) and lesson.get("homework")]
+        return "\n".join([
+            "Homework for the next lessons:",
+            *(f"{lesson['date']} {lesson['subject']}.{_preparation(lesson)}" for lesson in lessons),
+            "Open assignments:",
+            *(f"{task['subject']}: {task['title']}, due {task['due_date']}" for task in tasks.result())])
 
 
 OVERVIEWS = {"mail": _mail, "telegram": _telegram, "calendar": _calendar, "tasks": _tasks, "lessons": _lessons,

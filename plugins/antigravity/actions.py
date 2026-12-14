@@ -147,7 +147,7 @@ def take_request(request, commands, understood, addressed, typed=False) -> bool:
     if not (addressed or in_conversation or settings["without-wake-word"]):
         return False
     actions = {command.action for command in commands}
-    if understood and (actions & {"agent_stop", "agent_forget"}
+    if understood and (actions & {"agent_stop", "agent_forget", "stop"}
                        or not (_asked and in_conversation or actions & set(settings["take-over"]))):
         return False
     print(f"→ Antigravity: {request}")

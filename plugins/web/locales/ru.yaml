@@ -4,6 +4,8 @@ strings:
 commands:
   find_video:
     phrases: [найди видео]
+    synonyms:
+      найди: [найти]
     responses: ['Ищу это, сэр']
   find:
     phrases: [найди]

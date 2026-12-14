@@ -133,6 +133,13 @@ class Handle(unittest.TestCase):
         self.run_request("перезагрузи компьютер")
         self.say.assert_not_called()  # the action speaks itself
 
+    def test_wrong_keyboard_layout(self):
+        for request, action in (("cnjg", "stop"), ("Cn.fhn? pfrhjq jryj", "close_window"), ("plhfdcndeq", None),
+                                ("cnjg pfdnhf", None), ("make it stop", None)):
+            with self.subTest(request), mock.patch.object(assistant, "do") as do:
+                assistant.handle(request)
+                self.assertEqual([call.args[0][0].action for call in do.call_args_list], [action] if action else [])
+
     def test_other_ending(self):
         self.assertEqual(self.run_request("включи свободной режим"), [("grammar_restrict", "включи свободной режим")])
 

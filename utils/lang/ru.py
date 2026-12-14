@@ -22,6 +22,15 @@ UNITS = {
     "meters_per_second": ("метр в секунду", "метра в секунду", "метров в секунду", "m"),
 }
 
+_LATIN_KEYS = "`qwertyuiop[]asdfghjkl;'zxcvbnm,."
+_RUSSIAN_KEYS = "ёйцукенгшщзхъфывапролджэячсмитьбю"
+_LAYOUT = str.maketrans(_LATIN_KEYS + _LATIN_KEYS.upper(), _RUSSIAN_KEYS + _RUSSIAN_KEYS.upper())
+
+
+def other_layout(text: str) -> str:
+    """`text` typed with the English keyboard layout as it would read with the Russian one: "cnjg" -> "стоп"."""
+    return text.translate(_LAYOUT)
+
 
 _ACCUSATIVE = {"одна": "одну", "минута": "минуту", "секунда": "секунду"}
 
