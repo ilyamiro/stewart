@@ -59,7 +59,7 @@ Item {
                         width: Math.max(1, option.width)
                         height: 104
                         active: visible && (option.hovered || drawn < 2)
-                        rate: 0
+                        rate: 60
                         layer.enabled: !option.hovered && drawn >= 2
                         onWidthChanged: {
                             if (Math.abs(width - lastWidth) > 1 && drawn >= 2)

@@ -40,16 +40,20 @@ Item {
         width: Math.max(0, row.width - 32)
         spacing: 10
 
-        RowLayout {
+        Item {
             width: column.width
-            spacing: 12
+            height: Math.max(labels.height, controls.height)
 
-            ColumnLayout {
-                Layout.fillWidth: true
+            Column {
+                id: labels
+                anchors.left: parent.left
+                anchors.right: controls.left
+                anchors.rightMargin: controls.width > 0 ? 12 : 0
+                anchors.verticalCenter: parent.verticalCenter
                 spacing: 3
 
                 Text {
-                    Layout.fillWidth: true
+                    width: parent.width
                     text: row.field.title
                     textFormat: Text.PlainText
                     color: Theme.text
@@ -57,7 +61,7 @@ Item {
                     wrapMode: Text.Wrap
                 }
                 Text {
-                    Layout.fillWidth: true
+                    width: parent.width
                     visible: text !== ""
                     text: row.field.description ?? ""
                     textFormat: Text.PlainText
@@ -68,29 +72,36 @@ Item {
                 }
             }
 
-            IconButton {
-                id: resetButton
-                Layout.alignment: Qt.AlignVCenter
-                iconName: "reset"
-                iconSize: 14
-                implicitWidth: 26
-                implicitHeight: 26
-                text: "Reset to default"
-                visible: row.modified
-                opacity: row.active ? 1 : 0
-                enabled: row.modified
-                onClicked: row.set(Client.defaults[row.field.key])
-            }
+            Row {
+                id: controls
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 12
 
-            Loader {
-                Layout.alignment: Qt.AlignVCenter
-                active: !row.isList && !row.isFigure
-                sourceComponent: {
-                    switch (row.field.type) {
-                    case "switch": return toggle
-                    case "choice": return choice
-                    case "number": return number
-                    default: return entry
+                IconButton {
+                    id: resetButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "reset"
+                    iconSize: 14
+                    implicitWidth: 26
+                    implicitHeight: 26
+                    text: "Reset to default"
+                    visible: row.modified
+                    opacity: row.active ? 1 : 0
+                    enabled: row.modified
+                    onClicked: row.set(Client.defaults[row.field.key])
+                }
+
+                Loader {
+                    anchors.verticalCenter: parent.verticalCenter
+                    active: !row.isList && !row.isFigure
+                    sourceComponent: {
+                        switch (row.field.type) {
+                        case "switch": return toggle
+                        case "choice": return choice
+                        case "number": return number
+                        default: return entry
+                        }
                     }
                 }
             }

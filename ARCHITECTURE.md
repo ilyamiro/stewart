@@ -404,8 +404,10 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
     `shaders/visi.*` from its source with `visi/qt.patch`; these are not edited by hand. `src/visicanvas.cpp` draws it.
   - The engine skips per-frame allocations and precomputes 16-bit outline slopes in `(B, A)` of `uOutline` so each
     raymarch step uses a single texture fetch with no width `sqrt`s; a tight 3D bounding ellipsoid and head-before-body
-    occlusion skip empty and occluded pixels. `src/visicanvas.cpp` ticks on Qt's vsync-locked animation driver and stops
-    whenever the window is hidden or covered by settings; `FigurePicker.qml` caches unhovered portraits in a layer.
+    occlusion skip empty and occluded pixels. `src/visicanvas.cpp` schedules frames on a drift-compensated timer snapped
+    to an integer divisor of the monitor's refresh rate (so Qt's render thread sleeps between frames), tracks pointer
+    motion in C++ without per-event QML overhead, and stops whenever the window is hidden or covered by settings;
+    `FigurePicker.qml` caches unhovered portraits in a layer.
   - A shader that does not compile is tried again at every repaint, so all of them must be valid for OpenGL ES 2 too
     (no array constructors), which Qt uses on Wayland.
   - Qt's engine silently skips calls of the form `a?.b[c]()`.

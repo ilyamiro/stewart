@@ -18,12 +18,6 @@ VisiCanvas {
     property var levels: [] // how loud the sound that is playing is, every `step` milliseconds since `began`
     property real step: 40
     property real began: 0
-
-    // Coalesce high-frequency pointer events so high-polling mice only update once per rendered frame.
-    property bool pointerDirty: false
-    property bool pointerAway: false
-    property real pointerX: 0
-    property real pointerY: 0
     property real lastWidth: -1
     property real lastHeight: -1
     property real lastRatio: -1
@@ -52,12 +46,15 @@ VisiCanvas {
     width: (breadth + 0.16) * height // with room to sway
     opacity: !ready ? 0 : Client.connected ? 1 : 0.5
     active: visible && !paused
+    trackPointer: true
     Accessible.role: Accessible.Graphic
     Accessible.name: "Stewart"
 
-    // Driven by Qt's vsync-locked animation driver: native vsync (0) while moving or acting, exact vsync divisor at rest.
-    rate: lively.running || activity !== "idle" ? 0
-        : Window.active ? 72 : 30
+    // Snapped by VisiCanvas to an exact integer divisor of the monitor's refresh rate (e.g. 72/24/12 Hz on 144 Hz,
+    // 60/30/12 Hz on 60 Hz) so Qt's render thread sleeps between frames while motion stays smooth.
+    rate: lively.running || activity === "speak" || activity === "listen" ? 60
+        : activity !== "idle" ? 36 : Window.active ? 24 : 12
+    livelyRate: 60
 
     Component.onCompleted: {
         engine = Engine.create({ figure }, (width, height, bytes) => visi.setOutline(width, height, bytes))
@@ -74,6 +71,8 @@ VisiCanvas {
             engine.visi[activity]()
         lively.restart()
     }
+    onPointerMoved: (x, y) => engine?.pointer(x, y)
+    onPointerLeft: engine?.pointerLeft()
     onFrame: now => {
         if (!engine)
             return
@@ -83,13 +82,6 @@ VisiCanvas {
             lastHeight = height
             lastRatio = dpr
             engine.resize(width, height, dpr)
-        }
-        if (pointerDirty) {
-            pointerDirty = false
-            if (pointerAway)
-                engine.pointerLeft()
-            else
-                engine.pointer(pointerX, pointerY)
         }
         if (activity === "speak")
             engine.visi.voice(levels[Math.floor((Date.now() - began) / step)] ?? 0)
@@ -106,26 +98,6 @@ VisiCanvas {
         onTriggered: {
             visi.typing = false
             visi.engine?.lookAround()
-        }
-    }
-
-    HoverHandler {
-        parent: visi.Window.contentItem
-        enabled: !visi.paused
-        onPointChanged: {
-            const at = visi.mapFromItem(parent, point.position)
-            visi.pointerX = at.x
-            visi.pointerY = at.y
-            visi.pointerAway = false
-            visi.pointerDirty = true
-            if (!lively.running)
-                lively.start()
-            else
-                lively.restart()
-        }
-        onHoveredChanged: if (!hovered) {
-            visi.pointerAway = true
-            visi.pointerDirty = true
         }
     }
 

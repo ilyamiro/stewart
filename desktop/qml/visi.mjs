@@ -2371,27 +2371,51 @@ function newMind() {
     openRight: 1
   };
 }
+var TICK_WANT = { x: 0, y: 0 };
+var TICK_TARGET = { x: 0, y: 0 };
+var TICK_LOOK = { x: 0, y: 0 };
 function tick(mind, seen, t, lids, pace, dt, target) {
-  const moved = seen && mind.seen ? { x: (seen.x - mind.seen.x) / dt, y: (seen.y - mind.seen.y) / dt } : { x: 0, y: 0 };
-  mind.drift.x = approach(mind.drift.x, moved.x, dt, 18);
-  mind.drift.y = approach(mind.drift.y, moved.y, dt, 18);
-  mind.seen = seen ? __spreadValues({}, seen) : null;
+  let mx = 0, my = 0;
+  if (seen && mind.seen) {
+    mx = (seen.x - mind.seen.x) / dt;
+    my = (seen.y - mind.seen.y) / dt;
+  }
+  mind.drift.x = approach(mind.drift.x, mx, dt, 18);
+  mind.drift.y = approach(mind.drift.y, my, dt, 18);
+  if (seen) {
+    if (!mind.seen) mind.seen = { x: seen.x, y: seen.y };
+    else {
+      mind.seen.x = seen.x;
+      mind.seen.y = seen.y;
+    }
+  } else {
+    mind.seen = null;
+  }
   const speed = Math.min(Math.hypot(mind.drift.x, mind.drift.y), 3);
   const floor = seen || target ? t.rest : 0;
   mind.interest += (t.notice * speed * (1 - mind.interest) - t.bore * (mind.interest - floor)) * dt;
   mind.interest = clamp2(mind.interest, 0, 1);
   const held2 = clamp2(mind.interest / 0.3, 0, 1);
-  const want = target != null ? target : seen ? { x: (seen.x + mind.drift.x * t.lead) * held2, y: (seen.y + mind.drift.y * t.lead) * held2 } : { x: 0, y: 0 };
+  let wx = 0, wy = 0;
+  if (target != null) {
+    wx = target.x;
+    wy = target.y;
+  } else if (seen) {
+    wx = (seen.x + mind.drift.x * t.lead) * held2;
+    wy = (seen.y + mind.drift.y * t.lead) * held2;
+  }
   const rate = t.focusRate * pace * (target ? 2 : 0.2 + mind.interest);
-  mind.focus.x = approach(mind.focus.x, clamp2(want.x, -1.2, 1.2), dt, rate);
-  mind.focus.y = approach(mind.focus.y, clamp2(want.y, -1.2, 1.2), dt, rate);
-  springVec(mind.head, mind.headSpeed, { x: mind.focus.x * t.head.gain, y: mind.focus.y * t.head.gain }, t.head, pace, dt);
-  springVec(mind.body, mind.bodySpeed, { x: mind.focus.x * t.body.gain, y: mind.focus.y * t.body.gain }, t.body, pace, dt);
-  const look = {
-    x: clamp2((mind.focus.x - mind.head.x) * 2.2, -1, 1),
-    y: clamp2((mind.focus.y - mind.head.y) * 2.2, -1, 1)
-  };
-  springVec(mind.gaze, mind.gazeSpeed, look, t.eyes, pace, dt);
+  mind.focus.x = approach(mind.focus.x, clamp2(wx, -1.2, 1.2), dt, rate);
+  mind.focus.y = approach(mind.focus.y, clamp2(wy, -1.2, 1.2), dt, rate);
+  TICK_TARGET.x = mind.focus.x * t.head.gain;
+  TICK_TARGET.y = mind.focus.y * t.head.gain;
+  springVec(mind.head, mind.headSpeed, TICK_TARGET, t.head, pace, dt);
+  TICK_TARGET.x = mind.focus.x * t.body.gain;
+  TICK_TARGET.y = mind.focus.y * t.body.gain;
+  springVec(mind.body, mind.bodySpeed, TICK_TARGET, t.body, pace, dt);
+  TICK_LOOK.x = clamp2((mind.focus.x - mind.head.x) * 2.2, -1, 1);
+  TICK_LOOK.y = clamp2((mind.focus.y - mind.head.y) * 2.2, -1, 1);
+  springVec(mind.gaze, mind.gazeSpeed, TICK_LOOK, t.eyes, pace, dt);
   mind.tilt = approach(mind.tilt, t.tilt * mind.interest * clamp2(mind.focus.x * 3, -1, 1), dt, 3 * pace);
   mind.openLeft = approach(mind.openLeft, lids[0], dt, lids[0] < mind.openLeft ? EYE_SPEED.shut : EYE_SPEED.open);
   mind.openRight = approach(mind.openRight, lids[1], dt, lids[1] < mind.openRight ? EYE_SPEED.shut : EYE_SPEED.open);

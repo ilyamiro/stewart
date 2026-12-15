@@ -29,8 +29,8 @@ ApplicationWindow {
         hide()
     }
     function openSettings() {
-        settings.built = true
         settings.open()
+        settings.built = true
     }
     function quitApp() {
         quitting = true
@@ -168,9 +168,10 @@ ApplicationWindow {
                 color: "#a0000000"
             }
         }
-        contentItem: Loader { // built on first open so layouts polish while visible, then kept for instant reopens
+        contentItem: Loader { // built on first open after Popup is sized and visible, then kept for instant reopens
             id: page
             active: settings.built
+            onLoaded: if (settings.visible) item.opened()
             sourceComponent: Settings { onClosed: settings.close() }
         }
     }

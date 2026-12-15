@@ -1,21 +1,27 @@
 #pragma once
 
-#include <QAbstractAnimation>
 #include <QElapsedTimer>
 #include <QImage>
 #include <QMetaObject>
+#include <QPointF>
+#include <QPointer>
 #include <QQuickItem>
+#include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
-// Draws visi, Stewart's face, with shaders/visi.frag. The engine (qml/visi.mjs) computes the uniforms of each frame, as a
-// block of memory that goes to the graphics card as it is. Frames are driven by Qt's vsync-locked animation driver while
-// `active`, visible, and exposed; `rate` <= 0 runs at native vsync, positive values throttle to vsync-aligned steps.
+class QQuickWindow;
+
+// Draws visi, Stewart's face, with shaders/visi.frag. Uses a drift-compensated timer snapped to an exact integer
+// divisor of the monitor's refresh rate so Qt's render thread sleeps between frames (low CPU) while staying
+// phase-aligned with vsync. Optional C++ pointer tracking coalesces high-polling mouse events without QML overhead.
 class VisiCanvas : public QQuickItem
 {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(int rate READ rate WRITE setRate NOTIFY rateChanged)
+    Q_PROPERTY(int livelyRate READ livelyRate WRITE setLivelyRate NOTIFY livelyRateChanged)
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
+    Q_PROPERTY(bool trackPointer READ trackPointer WRITE setTrackPointer NOTIFY trackPointerChanged)
 
 public:
     explicit VisiCanvas(QQuickItem *parent = nullptr);
@@ -24,43 +30,53 @@ public:
     int rate() const { return m_rate; }
     void setRate(int rate);
 
+    int livelyRate() const { return m_livelyRate; }
+    void setLivelyRate(int rate);
+
     bool active() const { return m_active; }
     void setActive(bool active);
+
+    bool trackPointer() const { return m_trackPointer; }
+    void setTrackPointer(bool track);
 
     Q_INVOKABLE void setOutline(int width, int height, const QByteArray &rgba);
     Q_INVOKABLE void draw(const QByteArray &uniforms);
 
 signals:
     void rateChanged();
+    void livelyRateChanged();
     void activeChanged();
+    void trackPointerChanged();
+    void pointerMoved(double x, double y);
+    void pointerLeft();
     void frame(double milliseconds); // since the first one
 
 protected:
     QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
     void itemChange(ItemChange change, const ItemChangeData &value) override;
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    class Driver : public QAbstractAnimation
-    {
-    public:
-        explicit Driver(VisiCanvas *canvas) : QAbstractAnimation(canvas), m_canvas(canvas) {}
-        int duration() const override { return -1; }
-    protected:
-        void updateCurrentTime(int) override { if (!m_canvas->m_starting) m_canvas->onTick(); }
-    private:
-        VisiCanvas *m_canvas;
-    };
-
+    qint64 stepNs(qint64 nowNs) const;
     void onTick();
+    void scheduleNext(qint64 nowNs);
     void updateRunning();
+    void updateEventFilter();
 
-    int m_rate = 0; // 0 = native monitor vsync
+    int m_rate = 24;
+    int m_livelyRate = 60;
     bool m_active = true;
-    bool m_starting = false;
-    Driver m_driver;
+    bool m_trackPointer = false;
+    QTimer m_timer;
     QElapsedTimer m_clock;
     qint64 m_lastEmitNs = -1;
+    qint64 m_nextFrameNs = -1;
+    qint64 m_pointerLivelyUntilNs = -1;
+    QPointF m_pointerPos;
+    bool m_pointerPresent = false;
+    bool m_pointerDirty = false;
+    QPointer<QQuickWindow> m_filteredWindow;
     QMetaObject::Connection m_windowVisibleConn;
     QMetaObject::Connection m_windowVisibilityConn;
     QImage m_outline;

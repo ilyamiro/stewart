@@ -81,13 +81,15 @@ Rectangle {
         event.accepted = true
     }
 
-    RowLayout {
+    Item {
         anchors.fill: parent
-        spacing: 0
 
         Rectangle {
-            Layout.fillHeight: true
-            Layout.preferredWidth: settings.navWidth
+            id: navPane
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: settings.navWidth
             topLeftRadius: settings.radius
             bottomLeftRadius: settings.radius
             color: Theme.sidebar
@@ -145,21 +147,32 @@ Rectangle {
             }
         }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 0
+        Item {
+            anchors.left: navPane.right
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: flick.x + pageColumn.x
-                Layout.rightMargin: 14
-                Layout.topMargin: 14
-                Layout.bottomMargin: 2
+            Item {
+                id: headerBar
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: Math.max(pageTitle.height + 6, closeButton.height) + 16
 
-                PageTitle { Layout.topMargin: 6 }
+                PageTitle {
+                    id: pageTitle
+                    anchors.left: parent.left
+                    anchors.leftMargin: pageColumn.x
+                    anchors.right: closeButton.left
+                    anchors.rightMargin: 12
+                    y: 20
+                }
                 IconButton {
-                    Layout.alignment: Qt.AlignTop
+                    id: closeButton
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    y: 14
                     iconName: "x"
                     text: "Close (Esc)"
                     onClicked: settings.closed()
@@ -167,8 +180,10 @@ Rectangle {
             }
 
             Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: headerBar.bottom
+                anchors.bottom: footerBar.top
 
                 Text {
                     anchors.centerIn: parent
@@ -240,15 +255,18 @@ Rectangle {
             }
 
             Item {
-                Layout.fillWidth: true
-                Layout.preferredHeight: bars.implicitHeight + (bars.visibleChildren.length > 0 ? 28 : 0)
+                id: footerBar
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: bars.visibleChildren.length > 0 ? bars.height + 28 : 0
 
                 Fade {
                     y: -height
                     visible: parent.height > 0
                     rotation: 180
                 }
-                ColumnLayout {
+                Column {
                     id: bars
                     y: 12
                     x: Math.max(0, (parent.width - width) / 2)
@@ -256,11 +274,13 @@ Rectangle {
                     spacing: 8
 
                     Bar {
+                        width: bars.width
                         visible: Client.settingsError !== ""
                         message: Client.settingsError
                         messageColor: Theme.error
                     }
                     Bar {
+                        width: bars.width
                         visible: settings.restartBar
                         message: settings.restarting ? "Restarting Stewart…" : "Some changes apply after a restart."
                         action: settings.restarting ? "" : "Restart now"
@@ -275,12 +295,11 @@ Rectangle {
         }
     }
 
-    component PageTitle: ColumnLayout {
-        Layout.fillWidth: true
+    component PageTitle: Column {
         spacing: 4
 
         Text {
-            Layout.fillWidth: true
+            width: parent.width
             text: settings.pageTitle
             textFormat: Text.PlainText
             color: Theme.text
@@ -288,7 +307,7 @@ Rectangle {
             font.weight: Font.DemiBold
         }
         Text {
-            Layout.fillWidth: true
+            width: parent.width
             visible: text !== ""
             text: settings.pageDescription
             textFormat: Text.PlainText
@@ -305,8 +324,8 @@ Rectangle {
         property string action
         signal activated()
 
-        Layout.fillWidth: true
         implicitHeight: 52
+        height: 52
         radius: Theme.radius
         color: Theme.raised
 
