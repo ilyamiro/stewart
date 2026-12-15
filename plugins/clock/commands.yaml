@@ -13,7 +13,7 @@ timer:
   action: timer
   show: {icon: timer, doing: Setting a timer, done: Set a timer}
   tts: true
-  quantity: true
+  quantity: duration
 timer_status:
   action: timer_status
   show: {icon: timer, doing: Checking active timers, done: Checked active timers}
@@ -26,7 +26,7 @@ alarm:
   action: alarm
   show: {icon: bell, doing: Setting an alarm, done: Set an alarm}
   tts: true
-  quantity: true
+  quantity: time
 alarm_status:
   action: alarm_status
   show: {icon: bell, doing: Checking alarms, done: Checked alarms}
@@ -47,12 +47,12 @@ tell_day:
   action: tell_day
   show: {icon: calendar, doing: Checking the day, done: Checked the day}
   tts: true
-  quantity: true
+  quantity: duration
 day_for_month:
   action: day_for_date
   show: {icon: calendar, doing: Checking the day of the week, done: Checked the day of the week}
   tts: true
-  quantity: true
+  quantity: date
   parameter: month
   links:
     january: 1

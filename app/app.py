@@ -337,7 +337,8 @@ class App:
         if (last_cmd.action in self._REPEATABLE_ACTIONS and last_cmd.parameters.get("command") != "set"
                 and any(w in self._MORE_WORDS for w in words)):
             is_qty = self.api.lang_utils.is_quantity
-            if all(w in self._MORE_WORDS or filler(w) or (last_cmd.quantity and is_qty(w)) for w in words):
+            qty_kind = last_cmd.quantity if isinstance(last_cmd.quantity, str) else None
+            if all(w in self._MORE_WORDS or filler(w) or (last_cmd.quantity and is_qty(w, qty_kind)) for w in words):
                 extras = [t.text for t in tokens if t.clean not in self._MORE_WORDS]
                 base = " ".join(last_cmd.keywords)
                 return f"{base} {' '.join(extras)}".strip() if extras else base

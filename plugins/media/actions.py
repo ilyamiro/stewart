@@ -1,11 +1,13 @@
 """Audio playback, music, volume and media keys."""
 import logging
 import os
+import random
 import re
 import shutil
 import subprocess
 
 from api import app, shown
+from utils.levels import parse_level_change
 from utils.system import notify, sanitize_filename
 
 log = logging.getLogger("plugin: media")
@@ -17,8 +19,8 @@ MAX_SONG_SIZE = 20 * 1024 * 1024
 _ytmusic = None
 
 
-def _run(*args):
-    subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def _run(*args) -> bool:
+    return subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
 
 @app.action
@@ -60,37 +62,29 @@ def mute_volume(command, **_):
 
 @app.action
 def volume(command, context="", **_):
-    text = (context or "").strip().lower()
-    cmd = command.parameters.get("command", "set")
-    if any(w in text for w in ("max", "максимум", "максимальн", "предел")):
-        cmd, num = "set", 100
-    elif any(w in text for w in ("min", "минимум", "минимальн", "ноль", "нуля", "нулю")):
-        cmd, num = "set", 0
-    elif any(w in text for w in ("half", "половин")):
-        cmd, num = "set", 50
-    else:
-        numbers = app.lang_utils.find_num(text)
-        num = max(0, min(100, numbers[0])) if numbers else None
+    cmd, num = parse_level_change(command.parameters.get("command", "set"), context, app.lang_utils)
+    if cmd == "set" and num is None:
+        volume_get()
+        return
 
-    step = num if num is not None else 25
-    if cmd in ("up", "down") or num is not None:
-        app.show(detail={"up": f"+{step}%", "down": f"−{step}%"}.get(cmd, f"{num}%"))
+    step = num
+    app.show(detail={"up": f"+{step}%", "down": f"−{step}%"}.get(cmd, f"{num}%"))
 
+    ran = False
     if shutil.which("wpctl"):
-        target = {"up": f"{step}%+", "down": f"{step}%-"}.get(cmd, f"{num}%" if num is not None else None)
-        if target:
-            _run("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", target)  # capped at 100%, like Serpantinum
+        target = {"up": f"{step}%+", "down": f"{step}%-"}.get(cmd, f"{num}%")
+        ran = bool(_run("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", target))  # capped at 100%, like Serpantinum
     elif shutil.which("pactl"):
-        target = {"up": f"+{step}%", "down": f"-{step}%"}.get(cmd, f"{num}%" if num is not None else None)
-        if target:
-            _run("pactl", "set-sink-volume", "@DEFAULT_SINK@", target)
+        target = {"up": f"+{step}%", "down": f"-{step}%"}.get(cmd, f"{num}%")
+        ran = bool(_run("pactl", "set-sink-volume", "@DEFAULT_SINK@", target))
     elif shutil.which("amixer"):
-        if cmd == "set" and num is not None:
-            target = num
-        else:
-            sign = "+" if cmd == "up" else "-"
-            target = f"{step}%{sign}"
-        _run("amixer", "set", "Master", f"{target}%" if isinstance(target, int) else target)
+        target = f"{num}%" if cmd == "set" else f"{step}%{'+' if cmd == 'up' else '-'}"
+        ran = bool(_run("amixer", "set", "Master", target))
+
+    if not ran:
+        app.say(app.locales.translate("media", "volume.unavailable"))
+    elif command.responses:
+        app.say(random.choice(command.responses))
 
 
 def _read_volume():

@@ -9,6 +9,9 @@ strings:
     wifi: Connected to Wi-Fi network {name}, sir.
     ethernet: Connected over Ethernet, sir.
     offline: You are currently offline, sir.
+  brightness:
+    level: 'The brightness is at {percent}, sir.'
+    unavailable: I couldn't read or change the brightness, sir.
   nothing_to_confirm: There is nothing to confirm, sir.
   power_reload:
     x_minutes: The computer will be restarted in {minutes}, sir.

@@ -149,10 +149,12 @@ class DesktopService:
         return res.stdout.strip() if res.returncode == 0 else ""
 
     @staticmethod
-    def extract_workspace(text: str) -> str:
+    def extract_workspace(text: str) -> str | None:
         """
-        Extracts workspace number from text using digits, ordinals, or localized number finders.
+        Extracts workspace number from text using digits, ordinals, or localized number finders, or None.
         """
+        if not text:
+            return None
         nums = re.findall(r"\d+", text)
         if nums:
             return nums[0]
@@ -176,7 +178,7 @@ class DesktopService:
                 except Exception:
                     pass
 
-        return "+1"
+        return None
 
     def _ask_compositor(self, action: str, value: str = "") -> bool:
         """Has the compositor do one of COMPOSITOR_ACTIONS; False when it could not."""

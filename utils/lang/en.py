@@ -231,13 +231,43 @@ def parse_duration(text: str) -> int:
     return round(total)
 
 
-def is_quantity(word: str) -> bool:
-    """Whether `word` is a number, ordinal, fraction, extremum or unit: "twenty", "minutes", "half"."""
+_PERCENT_WORDS = {"percent", "percentage", "max", "maximum", "min", "minimum", "half", "full"}
+_DURATION_WORDS = set(_DURATION_UNITS) | {"half", "quarter", "couple"}
+_TIME_WORDS = _DURATION_WORDS | {
+    "am", "pm", "a.m", "p.m", "o'clock", "oclock", "past", "noon", "midnight",
+    "morning", "afternoon", "evening", "night", "today", "tomorrow", "sharp",
+}
+_ORDINAL_EXTRA = {"number"}
+_DATE_EXTRA = {"year", "was", "will", "be"}
+
+
+def is_quantity(word: str, kind: str | None = None) -> bool:
+    """Whether `word` is a quantity of `kind` ('percent'|'duration'|'time'|'ordinal'|'date', or any when None)."""
     w = (word or "").lower()
     if not w:
         return False
-    return (bool(find_num(w)) or w in _EXTRA_QUANTITIES or w in _ORDINAL_NUMBERS
-            or w.removesuffix("s") in UNITS or bool(re.fullmatch(r"\d+(?:st|nd|rd|th)", w)))
+
+    if re.fullmatch(r"\d{1,2}:\d{2}", w):
+        return kind in (None, "time")
+    if re.fullmatch(r"\d+%", w):
+        return kind in (None, "percent")
+    if w.isdigit() or w in _WORD_NUMBERS or w in ("hundred", "thousand", "million", "billion"):
+        return True
+
+    is_ord = w in _ORDINAL_NUMBERS or bool(re.fullmatch(r"\d+(?:st|nd|rd|th)", w))
+    if kind == "percent":
+        return w in _PERCENT_WORDS
+    if kind == "duration":
+        return w in _DURATION_WORDS
+    if kind == "time":
+        return w in _TIME_WORDS or is_ord
+    if kind == "ordinal":
+        return w in _ORDINAL_EXTRA or is_ord
+    if kind == "date":
+        return w in _DATE_EXTRA or is_ord
+
+    return (w in _EXTRA_QUANTITIES or w in _TIME_WORDS or w in _PERCENT_WORDS or w in _DATE_EXTRA
+            or is_ord or w.removesuffix("s") in UNITS)
 
 
 def format_time_passed(seconds):

@@ -9,6 +9,9 @@ strings:
     wifi: Подключено к вайфай сети {name}, сэр.
     ethernet: Подключено по проводу, сэр.
     offline: Подключения к сети сейчас нет, сэр.
+  brightness:
+    level: 'Яркость на уровне {percent}, сэр.'
+    unavailable: Не удалось прочитать или изменить яркость, сэр.
   nothing_to_confirm: Нечего подтверждать, сэр.
   power_reload:
     x_minutes: Компьютер будет перезагружен через {minutes}, сэр.

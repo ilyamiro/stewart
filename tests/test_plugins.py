@@ -309,6 +309,98 @@ class DesktopAndMediaTools(unittest.TestCase):
             media.volume_get()
             self.assertIn("выключен", say.call_args.args[0].lower())
 
+    def test_volume_and_brightness_to_vs_by_and_half(self):
+        media = plugin("media.actions")
+        hw = plugin("system.hardware")
+
+        # Volume: "до N" / "to N" sets; "на N" / "by N" changes; "на половину" / "by half" changes; whole-word min check
+        with mock.patch.object(media.shutil, "which", lambda name: "/bin/wpctl" if name == "wpctl" else None), \
+                mock.patch.object(media, "_run", return_value=True) as run:
+            media.volume(command(command="up"), "до пятидесяти")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "50%")
+            media.volume(command(command="down"), "до 20")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "20%")
+            media.volume(command(command="up"), "на двадцать")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "20%+")
+            media.volume(command(command="down"), "на 15")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "15%-")
+            media.volume(command(command="up"), "на половину")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "50%+")
+            media.volume(command(command="down"), "на половину")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "50%-")
+            media.volume(command(command="up"), "до половины")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "50%")
+            with mock.patch.object(api, "lang_utils", en):
+                media.volume(command(command="up"), "to fifty")
+                run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "50%")
+                media.volume(command(command="down"), "to 30")
+                run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "30%")
+                media.volume(command(command="up"), "by twenty")
+                run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "20%+")
+                media.volume(command(command="down"), "by half")
+                run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "50%-")
+                # "min" must not match as substring of "minutes"
+                media.volume(command(command="up"), "for 10 minutes")
+                run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "10%+")
+
+        # Brightness uses the same shared helper
+        with mock.patch.object(api.desktop, "serp_output", return_value="60"), \
+                mock.patch.object(api.desktop, "run_serp", return_value=True) as serp:
+            hw.brightness(command(command="up"), "до пятидесяти")
+            serp.assert_called_with("brightness", "set", "50")
+            hw.brightness(command(command="down"), "до 20")
+            serp.assert_called_with("brightness", "set", "20")
+            hw.brightness(command(command="up"), "на двадцать")
+            serp.assert_called_with("brightness", "set", "80")
+            hw.brightness(command(command="down"), "на половину")
+            serp.assert_called_with("brightness", "set", "10")
+            with mock.patch.object(api, "lang_utils", en):
+                hw.brightness(command(command="up"), "to forty")
+                serp.assert_called_with("brightness", "set", "40")
+                hw.brightness(command(command="down"), "by half")
+                serp.assert_called_with("brightness", "set", "10")
+
+    def test_bare_volume_brightness_and_workspace_never_confirm_noops(self):
+        media = plugin("media.actions")
+        hw = plugin("system.hardware")
+        desk = plugin("desktop.actions")
+
+        # Bare "громкость" says current volume instead of "Да, сэр"
+        with mock.patch.object(media.shutil, "which", lambda name: "/bin/wpctl" if name == "wpctl" else None), \
+                mock.patch.object(media.subprocess, "check_output", return_value="Volume: 0.70\n"), \
+                mock.patch.object(media, "_run") as run, \
+                mock.patch.object(api, "say") as say:
+            vol_cmd = api.Command(["громкость"], "volume", parameters={"command": "set"}, responses=["Да, сэр"], tts=True)
+            media.volume(vol_cmd, "громкость")
+            run.assert_not_called()
+            self.assertIn("семьдесят", say.call_args.args[0].lower())
+
+        # Bare "яркость" says current brightness instead of "Да, сэр"
+        with mock.patch.object(api.desktop, "serp_output", return_value="80"), \
+                mock.patch.object(api.desktop, "run_serp") as serp, \
+                mock.patch.object(api, "say") as say:
+            br_cmd = api.Command(["яркость"], "brightness", parameters={"command": "set"}, responses=["Да, сэр"], tts=True)
+            hw.brightness(br_cmd, "яркость")
+            serp.assert_not_called()
+            self.assertIn("восемьдесят", say.call_args.args[0].lower())
+
+        # Failed brightness read must not confirm
+        with mock.patch.object(api.desktop, "serp_output", return_value="-1"), \
+                mock.patch.object(api.desktop, "run_serp") as serp, \
+                mock.patch.object(api, "say") as say:
+            br_up = api.Command(["ярче"], "brightness", parameters={"command": "up"}, responses=["Яркость увеличена, сэр"], tts=True)
+            hw.brightness(br_up, "")
+            serp.assert_not_called()
+            self.assertNotIn("увеличена", say.call_args.args[0].lower())
+
+        # Bare workspace does not default to "+1" and does not switch
+        self.assertIsNone(api.desktop.extract_workspace("рабочий стол"))
+        with mock.patch.object(api.desktop, "switch_workspace") as sw, mock.patch.object(api, "say") as say:
+            ws_cmd = api.Command(["рабочий", "стол"], "switch_workspace", responses=["Переключил, сэр."], tts=True)
+            desk.switch_workspace(ws_cmd, "рабочий стол")
+            sw.assert_not_called()
+            say.assert_not_called()
+
 
 class SystemTools(unittest.TestCase):
     def test_disk_status(self):

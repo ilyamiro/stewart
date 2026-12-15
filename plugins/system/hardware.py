@@ -1,49 +1,54 @@
 """Screen brightness and keyboard backlight."""
 import logging
+import random
 import shutil
 import subprocess as sp
 from pathlib import Path
 
 from api import app
+from utils.levels import parse_level_change
 
 log = logging.getLogger("plugin: system")
 
 
-def _set_brightness(percent: int):
+def _set_brightness(percent: int) -> bool:
     # Serpantinum drives the laptop backlight, or external monitors over DDC.
-    app.desktop.run_serp("brightness", "set", str(max(0, min(100, percent))))
+    return bool(app.desktop.run_serp("brightness", "set", str(max(0, min(100, percent)))))
 
 
 @app.action
 def brightness(command, context="", **_):
-    """Parameter `command`: set / up / down. Context may hold a number, "max" or "min"."""
-    mode = command.parameters.get("command", "set")
-    text = str(context or command.parameters.get("context") or "").strip().lower()
+    """Parameter `command`: set / up / down. Context may hold a number, "max", "min", "half", "to N" or "by N"."""
+    text = str(context or command.parameters.get("context") or "")
+    mode, num = parse_level_change(command.parameters.get("command", "set"), text, app.lang_utils)
 
-    if any(w in text for w in ("max", "максимум", "максимальная", "предел")):
-        mode, num = "set", 100
-    elif any(w in text for w in ("min", "минимум", "минимальная", "ноль", "нуля", "нулю")):
-        mode, num = "set", 0
-    else:
-        numbers = app.lang_utils.find_num(text)
-        num = numbers[0] if numbers else None
+    if mode == "set" and num is None:
+        current = app.desktop.serp_output("brightness", "get")
+        if current.isdigit():
+            app.show(detail=f"{current}%")
+            app.say(app.locales.translate("system", "brightness.level",
+                                          percent=app.lang_utils.count(int(current), "percent")))
+        else:
+            app.say(app.locales.translate("system", "brightness.unavailable"))
+        return
 
     if mode == "set":
-        if num is None:
-            log.warning("Brightness 'set' without a target value; keeping current brightness.")
-        else:
-            app.show(detail=f"{num}%")
-            _set_brightness(num)
-        return
+        app.show(detail=f"{num}%")
+        ok = _set_brightness(num)
+    else:
+        current = app.desktop.serp_output("brightness", "get")
+        if not current.isdigit():  # -1 when there is nothing to read
+            log.error(f"Could not read the brightness from Serpantinum: {current!r}")
+            app.say(app.locales.translate("system", "brightness.unavailable"))
+            return
+        target = int(current) + num if mode == "up" else int(current) - num
+        app.show(detail=f"+{num}%" if mode == "up" else f"−{num}%")
+        ok = _set_brightness(target)
 
-    current = app.desktop.serp_output("brightness", "get")
-    if not current.isdigit():  # -1 when there is nothing to read
-        log.error(f"Could not read the brightness from Serpantinum: {current!r}")
-        return
-    current = int(current)
-    step = num if num is not None else 25
-    app.show(detail=f"+{step}%" if mode == "up" else f"−{step}%")
-    _set_brightness(current + step if mode == "up" else current - step)
+    if not ok:
+        app.say(app.locales.translate("system", "brightness.unavailable"))
+    elif command.responses:
+        app.say(random.choice(command.responses))
 
 
 @app.action
