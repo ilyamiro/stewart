@@ -1,0 +1,19 @@
+strings:
+  written: Written in your diary, sir.
+  opened:
+    new: Today's entry is made and open, sir.
+    today: Today's entry is open, sir.
+  failed: I could not reach your diary, sir.
+commands:
+  write_diary:
+    phrases: [write in diary, add to diary, put in diary, note in diary, dear diary]
+    synonyms:
+      write: [add, put, note, record, save]
+      diary: [journal]
+  open_diary:
+    phrases: [open diary, new diary entry, make diary entry, make new diary entry]
+    synonyms:
+      open: [show, start]
+      make: [create, add, start]
+      diary: [journal]
+      entry: [page, record]

@@ -170,7 +170,7 @@ utils/               constants (paths, version), logging, system helpers, weathe
                      config.py (config loading and language overlay), settings.py (the settings in the desktop app),
                      utils/lang/<lang>.py number & phrase helpers (app.lang_utils),
                      models.py (choosing the agent's model, `stewart --model`),
-                     food.py (what the user ate, `stewart --food`)
+                     food.py (what the user ate, `stewart --food`), diary.py (the diary in Obsidian, `stewart --diary`)
 modules/words2num/   vendored English words→number parser
 config/, data/       configuration and bundled assets (sounds, images, grammar, foods)
 scripts/             standalone tools (speaker signature recording, building the food database)
@@ -385,6 +385,21 @@ What the user ate, in `~/.local/state/stewart/food.db`, with its calories, nutri
   keeps out the label of Lidl's rice, which is of the raw one. If nothing fits, the estimate is logged. A label has
   no vitamins; those are of the same food without a brand, and `show` names the foods whose vitamins are unknown.
 - Values are copied into the log, so a newer `foods.db` does not change what was eaten.
+
+### The `diary` plugin — `plugins/diary/`
+
+The user's diary in the Obsidian vault `~/Life/Obsidian`. Opt-in (`plugins.diary.enabled: true`).
+
+- An entry is made as Obsidian makes it on "new diary entry": `Diary/<year>/DD.MM.YYYY.md` from the vault's own template,
+  `Templates/Diary.md`, whose Templater tags `utils/diary.py` fills in the same way (the dates, the text where the cursor
+  goes). It is read each time, so a change to it is followed; a tag only Obsidian can fill in is refused, not left in.
+  Written atomically and never empty, so that Templater, which fills in empty notes created in the folder, leaves it be.
+- "Запиши в дневник …" / "write in my diary …" (`write_diary`, `continues`) adds what follows as a paragraph, as said;
+  "открой дневник", "новая запись в дневнике" (`open_diary`) makes today's entry if needed and opens it in Obsidian.
+- Other requests that speak of the diary go to the agent with a note on `stewart --diary add|open`, which needs the
+  `stewart` first in `PATH` to be this version or newer, as for food.
+- Dictated text that contains a command ("write in diary i will open youtube later") is split like any `continues`
+  payload: the entry gets the words before it and the command runs.
 
 ---
 

@@ -51,6 +51,8 @@ life log query: {show: [note, Reading the log, Read the log]}
 stewart --food add: {show: [food, Logging food, Logged food], result: summary}
 stewart --food show: {show: [food, Reading the food log, Read the food log]}
 stewart --food remove: {show: [food, Removing food from the log, Removed food from the log]}
+stewart --diary add: {show: [book, Writing in the diary, Wrote in the diary]}
+stewart --diary open: {show: [book, Opening the diary, Opened the diary]}
 life drive: {show: [google-drive, Using Google Drive, Used Google Drive], with: [--query]}
 life github: {show: [github, Using GitHub, Used GitHub]}
 life system weather-get-forecast: {show: [weather, Checking the weather, Checked the weather], with: [--location]}

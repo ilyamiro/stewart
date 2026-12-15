@@ -1,0 +1,4 @@
+name: diary
+title: Diary
+description: Writes what you dictate in your diary in Obsidian, and opens today's entry, made from the vault's own diary template. Antigravity gets the same for what is said in other words.
+enabled: false
