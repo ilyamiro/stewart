@@ -8,6 +8,13 @@ layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
     layout(offset = 80) vec2 uRes;
+    vec2 uRange;
+    vec4 uHead;
+    float uDrift;
+    vec4 uEye;
+    float uPill;
+    vec4 uBody;
+    vec2 uBallEye;
     float uUnit;
     vec3 uTurn;
     vec2 uOpen;

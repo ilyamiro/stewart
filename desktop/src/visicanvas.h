@@ -35,5 +35,6 @@ private:
     QTimer m_timer;
     QElapsedTimer m_clock;
     QImage m_outline;
+    bool m_newOutline = false;
     QByteArray m_uniforms;
 };

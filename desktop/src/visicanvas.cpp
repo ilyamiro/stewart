@@ -94,6 +94,7 @@ void VisiCanvas::setOutline(int width, int height, const QByteArray &rgba)
 {
     m_outline = QImage(reinterpret_cast<const uchar *>(rgba.constData()), width, height, 4 * width,
                        QImage::Format_RGBA8888_Premultiplied).copy();
+    m_newOutline = true;
 }
 
 void VisiCanvas::draw(const QByteArray &uniforms)
@@ -112,14 +113,17 @@ QSGNode *VisiCanvas::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     if (!node) {
         node = new QSGGeometryNode;
         node->setGeometry(new QSGGeometry(QSGGeometry::defaultAttributes_TexturedPoint2D(), 4));
-        auto *material = new Material;
-        material->outline.reset(window()->createTextureFromImage(m_outline));
-        material->outline->setFiltering(QSGTexture::Linear);
-        node->setMaterial(material);
+        node->setMaterial(new Material);
         node->setFlags(QSGNode::OwnsGeometry | QSGNode::OwnsMaterial);
     }
     QSGGeometry::updateTexturedRectGeometry(node->geometry(), boundingRect(), QRectF(0, 0, 1, 1));
-    static_cast<Material *>(node->material())->uniforms = m_uniforms;
+    auto *material = static_cast<Material *>(node->material());
+    material->uniforms = m_uniforms;
+    if (!material->outline || m_newOutline) {
+        material->outline.reset(window()->createTextureFromImage(m_outline));
+        material->outline->setFiltering(QSGTexture::Linear);
+        m_newOutline = false;
+    }
     node->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
     return node;
 }

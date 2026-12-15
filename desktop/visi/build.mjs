@@ -1,20 +1,18 @@
 // Makes the app's visi from https://github.com/joshkim456/visi: qml/visi.mjs, its engine for Qt's JavaScript, and
-// shaders/visi.vert and shaders/visi.frag. Only needed to take over a newer visi or another figure:
+// shaders/visi.vert and shaders/visi.frag. Only needed to take over a newer visi:
 //
 //   git clone https://github.com/joshkim456/visi /tmp/visi && git -C /tmp/visi checkout a33c73865b6911dc2fb98b63017af10dca7442cb
 //   nix-shell -p nodejs esbuild --run "node desktop/visi/build.mjs /tmp/visi"
 //
 // qt.patch replaces WebGL and spares the engine the work for what is at rest. Everything that is the same in every frame
-// of the one figure the app shows becomes a constant in the shader, so that the graphics driver can leave out the rest.
+// of every figure becomes a constant in the shader, so that the graphics driver can leave out the rest.
 import { execFileSync } from "node:child_process"
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-export const FIGURE = { figure: "visitor" }
-const CONSTANT = ["uRange", "uHead", "uDrift", "uEye", "uPill", "uBody", "uBallEye", "uShow", "uLift", "uFace", "uSoft",
-                  "uSlide", "uBallR"]
+const CONSTANT = ["uShow", "uLift", "uFace", "uSoft", "uSlide", "uBallR"]
 const SIZES = { float: 1, vec2: 2, vec3: 3, vec4: 4 }
 const COMMIT = "a33c73865b6911dc2fb98b63017af10dca7442cb"
 
@@ -69,25 +67,27 @@ async function load(entry) {
 
 // The constants, from the engine itself, with everything it does tried out
 const layout = layOut(uniforms)
-const { create } = await load("engine.js")
-const engine = create(FIGURE, () => {})
-const values = new Float32Array(engine.uniforms)
-engine.resize(170, 170, 1)
+const { create, widths } = await load("engine.js")
 const constants = {}
-let now = 0
-for (const activity of ["idle", "listen", "think", "speak", "work"]) {
-    engine.visi[activity]()
-    engine.visi.form(activity === "work" ? "ball" : "figure")
-    for (const feeling of ["neutral", "calm", "warm", "curious", "unsure", "delighted", "startled", "angry", "deflated", "docile", "disdainful"]) {
-        engine.visi.feel(feeling)
-        for (let i = 0; i < 60; i++) {
-            engine.pointer(300 * Math.sin(now / 700), 200 * Math.cos(now / 900))
-            engine.frame(now += 16)
-            for (const name of CONSTANT) {
-                const { type } = uniforms.find(uniform => uniform.name === name)
-                const value = [...values.subarray(layout[name], layout[name] + SIZES[type])].join()
-                if ((constants[name] ??= value) !== value)
-                    throw new Error(`${name} is not constant: ${constants[name]}, then ${value}`)
+for (const figure in widths) {
+    const engine = create({ figure }, () => {})
+    const values = new Float32Array(engine.uniforms)
+    engine.resize(170, 170, 1)
+    let now = 0
+    for (const activity of ["idle", "listen", "think", "speak", "work"]) {
+        engine.visi[activity]()
+        engine.visi.form(activity === "work" ? "ball" : "figure")
+        for (const feeling of ["neutral", "calm", "warm", "curious", "unsure", "delighted", "startled", "angry", "deflated", "docile", "disdainful"]) {
+            engine.visi.feel(feeling)
+            for (let i = 0; i < 60; i++) {
+                engine.pointer(300 * Math.sin(now / 700), 200 * Math.cos(now / 900))
+                engine.frame(now += 16)
+                for (const name of CONSTANT) {
+                    const { type } = uniforms.find(uniform => uniform.name === name)
+                    const value = [...values.subarray(layout[name], layout[name] + SIZES[type])].join()
+                    if ((constants[name] ??= value) !== value)
+                        throw new Error(`${name} is not constant: ${constants[name]}, then ${value}`)
+                }
             }
         }
     }

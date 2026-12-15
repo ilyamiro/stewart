@@ -32,6 +32,7 @@ qt_add_qml_module(stewart-desktop
         qml/EffortMenu.qml
         qml/Entry.qml
         qml/Fade.qml
+        qml/FigurePicker.qml
         qml/FilledButton.qml
         qml/Icon.qml
         qml/IconButton.qml

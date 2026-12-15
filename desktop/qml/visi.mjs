@@ -20,25 +20,28 @@ var __spreadValues = (a, b) => {
 var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 
 // host.js
-var listeners = {};
+var host = null;
+var newHost = () => ({ listeners: {}, draw: null });
+var enter = (other) => {
+  host = other;
+};
 var listen = (name, listener) => {
-  var _a;
-  ((_a = listeners[name]) != null ? _a : listeners[name] = []).push(listener);
+  var _a, _b;
+  ((_b = (_a = host.listeners)[name]) != null ? _b : _a[name] = []).push(listener);
 };
 var tell = (name, event) => {
   var _a;
-  return (_a = listeners[name]) == null ? void 0 : _a.forEach((listener) => listener(event));
+  return (_a = host.listeners[name]) == null ? void 0 : _a.forEach((listener) => listener(event));
 };
 var window = { devicePixelRatio: 1, addEventListener: listen, removeEventListener() {
 } };
 var document = { documentElement: { addEventListener: listen, removeEventListener() {
 } } };
-var draw = null;
 var requestAnimationFrame = (callback) => {
-  draw = callback;
+  host.draw = callback;
 };
 var cancelAnimationFrame = () => {
-  draw = null;
+  host.draw = null;
 };
 var timers = [];
 var setTimeout = (callback, delay) => {
@@ -50,12 +53,13 @@ var clearTimeout = (timer) => {
   timers = timers.filter((other) => other !== timer);
 };
 function frame(now) {
+  var _a;
   if (timers.length > 0) {
     const due = timers.filter((timer) => timer.due <= Date.now());
     timers = timers.filter((timer) => !due.includes(timer));
     due.forEach((timer) => timer.callback());
   }
-  draw == null ? void 0 : draw(now);
+  (_a = host.draw) == null ? void 0 : _a.call(host, now);
 }
 var flat = (lists) => [].concat(...lists);
 var flatMap = (list, callback) => flat(list.map(callback));
@@ -80,7 +84,7 @@ var CHIN_DRAWN = 0.45;
 var SPIKINESS = 0.3;
 var SPROUTS_FULL = 0.3;
 var PALING_FULL = 0.1;
-var FIT = { height: 0.92, width: 1.15 };
+var FIT = { height: 0.92, width: 2 };
 var HEAD_RAMP = [
   [0.74, 0.6, 0.8],
   [0.74, 0.4, 0.62],
@@ -1638,16 +1642,16 @@ var SPAN = 0.7;
 function body(name, points, set = {}) {
   var _a, _b;
   const at = curve(points);
-  const widths = [];
-  for (let i = 0; i < SAMPLES; i++) widths.push(at(SPAN * (1 - i / (SAMPLES - 1))));
-  const drawn = widths[SAMPLES - 1];
-  const drawnWidest = Math.max(...widths);
+  const widths2 = [];
+  for (let i = 0; i < SAMPLES; i++) widths2.push(at(SPAN * (1 - i / (SAMPLES - 1))));
+  const drawn = widths2[SAMPLES - 1];
+  const drawnWidest = Math.max(...widths2);
   const neck = (_a = set.neck) != null ? _a : points[0][1];
   for (let i = 0; i < SAMPLES; i++) {
-    const moved = widths[i] + (neck - drawn) * (1 - Math.min(1, Math.max(0, (widths[i] - drawn) / (drawnWidest - drawn))));
-    widths[i] = neck + (moved - neck) * ((_b = set.shoulders) != null ? _b : 1);
+    const moved = widths2[i] + (neck - drawn) * (1 - Math.min(1, Math.max(0, (widths2[i] - drawn) / (drawnWidest - drawn))));
+    widths2[i] = neck + (moved - neck) * ((_b = set.shoulders) != null ? _b : 1);
   }
-  return { name, widths, top: 0, base: -SPAN, neck, widest: Math.max(...widths) };
+  return { name, widths: widths2, top: 0, base: -SPAN, neck, widest: Math.max(...widths2) };
 }
 var BODIES = {
   mountain: body("Mountain", [[0, 0.058], [0.025, 0.066], [0.07, 0.24], [0.14, 0.335], [0.3, 0.385], [0.7, 0.4]], { shoulders: 0.9 }),
@@ -1742,7 +1746,7 @@ function figureFor(pair) {
   const body2 = BODIES[pair.body];
   const named = figureName(pair);
   const top = Math.min(-head2.half + (named ? FIGURES[named].sink : TUCK), head2.pivot);
-  const widths = Float32Array.from(head2.widths);
+  const widths2 = Float32Array.from(head2.widths);
   const figure = {
     wide: head2.wide,
     half: head2.half,
@@ -1754,11 +1758,11 @@ function figureFor(pair) {
     base: top + body2.base - body2.top,
     neck: body2.neck,
     widest: body2.widest,
-    head: widths,
+    head: widths2,
     full: Float32Array.from(head2.full),
     body: Float32Array.from(body2.widths),
     turn: TURN_RANGE,
-    pulls: pullsFor(widths, head2.half, head2.wide)
+    pulls: pullsFor(widths2, head2.half, head2.wide)
   };
   const round = Math.asin(Math.min(1, head2.eyes.x / headWidthAt(figure, head2.eyes.y))) * 180 / Math.PI;
   figure.turn = Math.min(TURN_RANGE, FAR_EYE - round);
@@ -1914,7 +1918,7 @@ function createVisi(options) {
     form: "figure",
     spikiness: unit((_b = options.spikiness) != null ? _b : SPIKINESS)
   };
-  const listeners2 = /* @__PURE__ */ new Set();
+  const listeners = /* @__PURE__ */ new Set();
   let returning = null;
   const live = { voice: null, over: EASED.over, settleAt: null, turn: 0, asked: /* @__PURE__ */ new Set() };
   const change = (next, over = EASED.over, settleMotion = false) => {
@@ -1927,7 +1931,7 @@ function createVisi(options) {
       live.settleAt = settleMotion && next.feeling ? Date.now() + over * 1e3 : null;
     }
     state = __spreadValues(__spreadValues({}, state), next);
-    for (const listener of listeners2) listener();
+    for (const listener of listeners) listener();
   };
   let gathering = null;
   const acting = (activity) => {
@@ -1965,9 +1969,9 @@ function createVisi(options) {
       return state;
     },
     subscribe(listener) {
-      listeners2.add(listener);
+      listeners.add(listener);
       return () => {
-        listeners2.delete(listener);
+        listeners.delete(listener);
       };
     },
     feel(feeling, held2) {
@@ -2243,8 +2247,8 @@ function faceFrame(size, figure, { amount, radius, feel, spikiness }) {
 }
 
 // src/core/layout.ts
-var LAYOUT = { "uRes": 0, "uUnit": 2, "uTurn": 4, "uOpen": 8, "uEyeSize": 10, "uEyeForm": 12, "uLids": 16, "uSag": 20, "uFur": 21, "uBlob": 24, "uBlobFat": 76, "uBlobs": 128, "uGlow": 130, "uBreath": 131, "uGaze": 132, "uSway": 134, "uZoom": 135, "uWide": 136, "uTall": 138, "uChin": 139, "uReach": 140, "uClock": 142, "uRamp": 144, "uFlowed": 168, "uFlow": 172, "uPatch": 176, "uPatchColor": 216, "uBall": 256, "uSpin": 257, "uWobble": 258, "uWaveA": 260, "uWaveB": 264, "uRag": 268, "uSpike": 272 };
-var FLOATS = 276;
+var LAYOUT = { "uRes": 0, "uRange": 2, "uHead": 4, "uDrift": 8, "uEye": 12, "uPill": 16, "uBody": 20, "uBallEye": 24, "uUnit": 26, "uTurn": 28, "uOpen": 32, "uEyeSize": 34, "uEyeForm": 36, "uLids": 40, "uSag": 44, "uFur": 45, "uBlob": 48, "uBlobFat": 100, "uBlobs": 152, "uGlow": 154, "uBreath": 155, "uGaze": 156, "uSway": 158, "uZoom": 159, "uWide": 160, "uTall": 162, "uChin": 163, "uReach": 164, "uClock": 166, "uRamp": 168, "uFlowed": 192, "uFlow": 196, "uPatch": 200, "uPatchColor": 240, "uBall": 280, "uSpin": 281, "uWobble": 282, "uWaveA": 284, "uWaveB": 288, "uRag": 292, "uSpike": 296 };
+var FLOATS = 300;
 
 // src/core/gl.ts
 function createProgram(gl) {
@@ -2945,7 +2949,10 @@ function mount(canvas, visi, options = {}) {
 }
 
 // engine.js
+var widths = fromEntries(FIGURE_NAMES.map((name) => [name, 2 * figureFor(FIGURES[name]).widest * FIT.height]));
 function create(options, table) {
+  const host2 = newHost();
+  enter(host2);
   const visi = createVisi(options);
   const uniforms = new Float32Array(FLOATS);
   const gl = { uniforms, table, clearColor() {
@@ -2965,16 +2972,24 @@ function create(options, table) {
   return {
     visi,
     uniforms: uniforms.buffer,
-    frame,
-    // (milliseconds)
+    frame(milliseconds) {
+      enter(host2);
+      frame(milliseconds);
+    },
     resize(width, height, ratio) {
       canvas.clientWidth = view.width = width;
       canvas.clientHeight = view.height = height;
       window.devicePixelRatio = ratio;
     },
     // All in the item's coordinates
-    pointer: (x, y) => tell("pointermove", { clientX: x, clientY: y }),
-    pointerLeft: () => tell("pointerleave"),
+    pointer(x, y) {
+      enter(host2);
+      tell("pointermove", { clientX: x, clientY: y });
+    },
+    pointerLeft() {
+      enter(host2);
+      tell("pointerleave");
+    },
     lookAt(x, y) {
       spot.x = x;
       spot.y = y;
@@ -2984,5 +2999,6 @@ function create(options, table) {
   };
 }
 export {
-  create
+  create,
+  widths
 };

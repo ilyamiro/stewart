@@ -222,9 +222,12 @@ ApplicationWindow {
 
             Visi {
                 id: visi
-                readonly property real room: 112 // what it takes of the chat's width
-                x: (room - width) / 2 - 2
+                readonly property real room: breadth * height + 48 // what it takes of the chat's width
+                // Smaller where it would take more than a third of the chat's width or much of its height
+                height: Math.min(475, 0.6 * parent.height, (parent.width / 3 - 48) / breadth)
+                x: (room - width) / 2
                 anchors.bottom: parent.bottom
+                anchors.bottomMargin: -0.06 * height // it fades out before its lower edge
                 visible: parent.width >= 520
             }
 

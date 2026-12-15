@@ -106,6 +106,21 @@ index 91e6c38..52a4186 100644
  }
  
  export function newMind(): Mind {
+diff --git a/src/core/data.ts b/src/core/data.ts
+index 64043e9..de522d6 100644
+--- a/src/core/data.ts
++++ b/src/core/data.ts
+@@ -50,8 +50,8 @@ export const SPROUTS_FULL = 0.3;
+ /** At this spikiness and above, a spike pales what it stands on by its full amount. Below it the paling fades with the setting, down to none at 0. */
+ export const PALING_FULL = 0.1;
+ 
+-/** One figure unit in pixels is the smaller of these shares of the window. */
+-export const FIT = { height: 0.92, width: 1.15 } as const;
++/** One figure unit in pixels is the smaller of these shares of the window. The window is only as wide as the figure needs, so that there is less to draw. */
++export const FIT = { height: 0.92, width: 2 } as const;
+ 
+ /** Head colours from crown to chin. Warm wears them as they are and Calm wears them turned round the colour wheel. */
+ export const HEAD_RAMP: readonly Rgb[] = [
 diff --git a/src/core/feelings.ts b/src/core/feelings.ts
 index 3dc9914..f1eee7b 100644
 --- a/src/core/feelings.ts

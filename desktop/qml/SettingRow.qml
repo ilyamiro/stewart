@@ -11,6 +11,7 @@ Item {
 
     readonly property var value: Client.values[field.key]
     readonly property bool isList: field.type === "list"
+    readonly property bool isFigure: field.key === "desktop.figure"
     readonly property bool hasDefault: Client.defaults !== undefined && field.key in Client.defaults
     readonly property bool modified: hasDefault && JSON.stringify(value) !== JSON.stringify(Client.defaults[field.key])
     readonly property var options: {
@@ -84,7 +85,7 @@ Item {
 
             Loader {
                 Layout.alignment: Qt.AlignVCenter
-                active: !row.isList
+                active: !row.isList && !row.isFigure
                 sourceComponent: {
                     switch (row.field.type) {
                     case "switch": return toggle
@@ -104,6 +105,17 @@ Item {
                 items: row.value
                 placeholder: "Add…"
                 onEdited: items => row.set(items)
+            }
+        }
+
+        Loader {
+            Layout.fillWidth: true
+            active: row.isFigure
+            visible: active
+            sourceComponent: FigurePicker {
+                options: row.options
+                value: row.value
+                onChosen: value => row.set(value)
             }
         }
     }

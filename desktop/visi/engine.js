@@ -2,10 +2,18 @@
 import { createVisi } from "./src/core/state.ts"
 import { mount } from "./src/core/render.ts"
 import { FLOATS } from "./src/core/layout.ts"
-import { frame, tell, window } from "./host.js"
+import { FIT } from "./src/core/data.ts"
+import { FIGURES, FIGURE_NAMES, figureFor } from "./src/core/parts/figure.ts"
+import { enter, frame, fromEntries, newHost, tell, window } from "./host.js"
 
-// `table(width, height, bytes)` is given the picture with the outline of the head and body.
+// How wide the shoulders of each figure are, as a share of the height of the item
+export const widths = fromEntries(FIGURE_NAMES.map(name => [name, 2 * figureFor(FIGURES[name]).widest * FIT.height]))
+
+// `table(width, height, bytes)` is given the picture with the outlines of the head and body, again while it turns into
+// another figure.
 export function create(options, table) {
+    const host = newHost()
+    enter(host)
     const visi = createVisi(options)
     const uniforms = new Float32Array(FLOATS)
     const gl = { uniforms, table, clearColor() {}, viewport() {}, clear() {}, drawArrays() {} }
@@ -20,15 +28,24 @@ export function create(options, table) {
     return {
         visi,
         uniforms: uniforms.buffer,
-        frame, // (milliseconds)
+        frame(milliseconds) {
+            enter(host)
+            frame(milliseconds)
+        },
         resize(width, height, ratio) {
             canvas.clientWidth = view.width = width
             canvas.clientHeight = view.height = height
             window.devicePixelRatio = ratio
         },
         // All in the item's coordinates
-        pointer: (x, y) => tell("pointermove", { clientX: x, clientY: y }),
-        pointerLeft: () => tell("pointerleave"),
+        pointer(x, y) {
+            enter(host)
+            tell("pointermove", { clientX: x, clientY: y })
+        },
+        pointerLeft() {
+            enter(host)
+            tell("pointerleave")
+        },
         lookAt(x, y) {
             spot.x = x
             spot.y = y

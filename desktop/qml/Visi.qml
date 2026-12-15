@@ -7,6 +7,10 @@ import "visi.mjs" as Engine
 VisiCanvas {
     id: visi
 
+    readonly property string figure: Engine.widths[Client.values["desktop.figure"]] ? Client.values["desktop.figure"] : "visitor"
+    readonly property real breadth: Engine.widths[figure] // of its shoulders, as a share of the height
+    readonly property bool ready: Client.settings.pages !== undefined || Client.settingsError !== "" // the figure is known
+
     property var engine: null
     property bool typing: false // the user, just now
     property bool running: false // a command of the agent
@@ -34,9 +38,9 @@ VisiCanvas {
         lively.restart()
     }
 
-    width: 152
-    height: 190
-    opacity: Client.connected ? 1 : 0.5
+    height: 475
+    width: (breadth + 0.16) * height // with room to sway
+    opacity: !ready ? 0 : Client.connected ? 1 : 0.5
     Accessible.role: Accessible.Graphic
     Accessible.name: "Stewart"
 
@@ -45,9 +49,13 @@ VisiCanvas {
         : activity !== "idle" ? 30 : Window.active ? 24 : 12
 
     Component.onCompleted: {
-        engine = Engine.create({ figure: "visitor" }, (width, height, bytes) => visi.setOutline(width, height, bytes))
+        engine = Engine.create({ figure }, (width, height, bytes) => visi.setOutline(width, height, bytes))
         engine.visi.setRestingMood(mood)
         engine.visi[activity]()
+    }
+    onFigureChanged: {
+        engine?.visi.character({ figure })
+        lively.restart()
     }
     onMoodChanged: engine?.visi.setRestingMood(mood)
     onActivityChanged: {

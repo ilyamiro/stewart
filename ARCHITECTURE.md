@@ -381,7 +381,7 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   `live`; for the rest it counts as waiting for a restart until the values are those it started with, and `restart`
   replaces the process by a new one with the same arguments and conversation. While Stewart is not running, the app
   starts `stewart --settings`, which answers the same messages on its standard input. The app knows no setting
-  itself, except the key of the agent's model and those of its voice visualizer (`desktop.*`). Their window is built once,
+  itself, except the key of the agent's model and those of its face and voice visualizer (`desktop.*`). Their window is built once,
   in the background, and only shown when it is opened.
 - `src/client.cpp` holds the connection and the state, `src/messages.cpp` the messages of the open conversation,
   `src/blocks.cpp` splits markdown into prose and code, `src/prose.cpp` styles the prose. Everything visible is in
@@ -392,6 +392,9 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   (only `real`s, vectors and colours: a `bool` does not arrive). Elevation is
   shown by lighter surfaces; there are no outlines or dividing lines.
 - Stewart's face (`qml/Visi.qml`) is [visi](https://github.com/joshkim456/visi), in the lower left corner of the chat.
+  Which of visi's seven figures it is (`desktop.figure`) is chosen in the settings (`qml/FigurePicker.qml`) and changes
+  at once; its colours are its feelings, not its own. The chat makes room for it by the breadth of its shoulders, and
+  it gets smaller where that would be more than a third of the chat.
   What it does is what Stewart does (listening, also while the user types; thinking; a ball while the agent runs
   commands; speaking, moved by the `loudness` of each sound). It only feels something when something happens: a
   command failed or none matched, the agent could not answer, the agent's answer has a `feeling`, Stewart has just
@@ -399,7 +402,8 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   - visi is made for React and WebGL. `visi/build.mjs` makes `qml/visi.mjs`, its engine for Qt's JavaScript, and
     `shaders/visi.*` from its source with `visi/qt.patch`; these are not edited by hand. `src/visicanvas.cpp` draws it.
   - The engine only computes what moves (0.11 ms a frame at rest, 0.68 before the patch, with the same result), and
-    what never changes for the one figure shown is constant in the shader (30 µs a frame on an RTX 3050, 70 on a Vega).
+    what never changes is constant in the shader, whose item is only as wide as the figure needs (0.12 ms a frame on an
+    RTX 3050).
     What is left is that every frame repaints the window: hence the `rate`, as low as the movement allows, and none
     while the window is hidden. At rest the app takes 2 to 4 % of a core on Mesa, twice that on NVIDIA. A `layer`
     doubles it.

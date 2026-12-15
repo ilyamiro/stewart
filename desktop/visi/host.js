@@ -1,15 +1,18 @@
 // What visi expects of a browser and Qt's JavaScript engine does not have. build.mjs puts it in place of the globals.
 
-const listeners = {}
-const listen = (name, listener) => { (listeners[name] ??= []).push(listener) }
-export const tell = (name, event) => listeners[name]?.forEach(listener => listener(event))
+// Each visi has its own, which is entered before anything is done with it.
+let host = null
+export const newHost = () => ({ listeners: {}, draw: null })
+export const enter = other => { host = other }
+
+const listen = (name, listener) => { (host.listeners[name] ??= []).push(listener) }
+export const tell = (name, event) => host.listeners[name]?.forEach(listener => listener(event))
 
 export const window = { devicePixelRatio: 1, addEventListener: listen, removeEventListener() {} }
 export const document = { documentElement: { addEventListener: listen, removeEventListener() {} } }
 
-let draw = null
-export const requestAnimationFrame = callback => { draw = callback }
-export const cancelAnimationFrame = () => { draw = null }
+export const requestAnimationFrame = callback => { host.draw = callback }
+export const cancelAnimationFrame = () => { host.draw = null }
 
 // Timers only matter for what is drawn, so they are looked at before each frame.
 let timers = []
@@ -26,7 +29,7 @@ export function frame(now) {
         timers = timers.filter(timer => !due.includes(timer))
         due.forEach(timer => timer.callback())
     }
-    draw?.(now)
+    host.draw?.(now)
 }
 
 // Newer than Qt's engine

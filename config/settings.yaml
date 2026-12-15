@@ -65,6 +65,20 @@
         settings.text-mode:
           title: Text mode
           description: No microphone. Stewart only takes what is typed here or in its terminal.
+    - title: Face
+      fields:
+        desktop.figure:
+          title: Character
+          description: Who Stewart is in the corner of the chat.
+          options:
+            keeper: Keeper
+            sprout: Sprout
+            sentinel: Sentinel
+            visitor: Visitor
+            flame: Flame
+            lantern: Lantern
+            warden: Warden
+          live: true
     - title: Voice visualizer
       fields:
         desktop.visualizer:

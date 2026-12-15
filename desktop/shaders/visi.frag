@@ -8,6 +8,13 @@ layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
     layout(offset = 80) vec2 uRes;
+    vec2 uRange;
+    vec4 uHead;
+    float uDrift;
+    vec4 uEye;
+    float uPill;
+    vec4 uBody;
+    vec2 uBallEye;
     float uUnit;
     vec3 uTurn;
     vec2 uOpen;
@@ -43,13 +50,6 @@ layout(std140, binding = 0) uniform buf {
     vec3 uSpike;
 };
 
-const vec2 uRange = vec2(0.011024999432265759, 0.1899999976158142);
-const vec4 uHead = vec4(0.10499999672174454, 0.1899999976158142, -0.07980000227689743, 1.100000023841858);
-const float uDrift = float(0.0);
-const vec4 uEye = vec4(0.05249999836087227, 0.02850000001490116, 0.026000000536441803, 0.05000000074505806);
-const float uPill = float(1.0);
-const vec4 uBody = vec4(-0.1599999964237213, -0.8600000143051147, 0.03999999910593033, 0.1899999976158142);
-const vec2 uBallEye = vec2(0.7133758068084717, 0.024531250819563866);
 const vec2 uShow = vec2(1.0, 1.0);
 const float uLift = float(0.15000000596046448);
 const float uFace = float(0.0);
