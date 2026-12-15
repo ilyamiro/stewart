@@ -311,6 +311,7 @@ plugins:
   seconds to each request.
 - `prompt.txt`: the agent's whole system prompt (`excludeDefaultComponents`), with `run_command` as the only tool.
   Telling the model to act by reflex is what keeps its thinking, and so the latency, low.
+  It names the folders of the home directory, as of the start: speech has no capitals, and "life" is not `~/Life`.
 - What the voice commands did since the agent was last told goes before the request, so that "put it back" and "and
   tomorrow?" work for those too: `(Done meanwhile by voice commands: 3 min ago сделай громче (+25%); just now какая
   погода (0°) → Идёт снег, …)`, the latest 10, each with the words, the detail of its view and what its action said

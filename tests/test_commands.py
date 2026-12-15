@@ -209,6 +209,23 @@ class Handle(unittest.TestCase):
         handle.assert_called_once_with("открой телеграм")
 
 
+class WakeWordAmongCommands(unittest.TestCase):
+    """The wake word is no part of the commands, wherever it was said."""
+
+    def test_positions(self):
+        manager = assistant.api.manager
+        for request, spans in (
+            ("стюарт открой файлы и закрой окно", ["открой файлы и", "закрой окно"]),
+            ("открой файлы стюарт и закрой окно стюарт", ["открой файлы и", "закрой окно"]),
+            ("стоп стюарт стюарт стоп", ["стоп", "стоп"]),
+        ):
+            with self.subTest(request):
+                tokens, matches = manager.match(request)
+                said = assistant._without_wake_words(tokens)
+                self.assertEqual([text for _, _, text in manager._command_spans(said, matches)], spans)
+                self.assertTrue(assistant._understood(request))
+
+
 class OneReading(unittest.TestCase):
     """One command for all the words, rather than several that share them."""
 
@@ -414,6 +431,8 @@ class Wake(unittest.TestCase):
             ("Стюарт?", ("стюарт", "")),
             ("Привет, Стюарт!", ("стюарт", "")),
             ("Открой ютуб, Стюарт!", ("стюарт", "открой ютуб")),
+            ("Стоп, Стюарт!", ("стюарт", "стоп")),
+            ("Ну стоп, Стюарт", ("стюарт", "стоп")),
             ("Turn volume up, Stewart!", ("stewart", "turn volume up")),
             ("Стюар, открой ютуб", ("стюарт", "открой ютуб")),
             ("мама сказала ужин готов, стюарт, открой ютуб", ("стюарт", "открой ютуб")),

@@ -648,12 +648,14 @@ class Manager:
         """
         Where the tokens between two commands split: if a connector ("и", "and") is followed by words that
         precede the second command ("открой ютуб и через десять минут выключи компьютер"), stop the first
-        command at the connector so the second gets its own leading modifier.
+        command at the connector so the second gets its own leading modifier. `end`, `next_start` and the result are
+        token indices, not positions in `tokens`, which may lack the wake words.
         """
-        for idx in range(end + 1, next_start):
-            if tokens[idx].clean in ("и", "потом", "затем", "также", "and", "then", "also"):
-                if any(tokens[j].clean not in CONNECTORS for j in range(idx + 1, next_start)):
-                    return idx
+        between = [t for t in tokens if end < t.index < next_start]
+        for i, token in enumerate(between):
+            if token.clean in ("и", "потом", "затем", "также", "and", "then", "also"):
+                if any(t.clean not in CONNECTORS for t in between[i + 1:]):
+                    return token.index
         return next_start
 
     @staticmethod
@@ -794,7 +796,7 @@ class Manager:
 
     def _command_spans(self, tokens: List[Token], matches: List[Tuple[CandidateMatch, str]]) -> List[Tuple[int, int, str]]:
         """For each matched command, returns `(start_idx, end_idx, span_text)` bounded by adjacent commands/connectors."""
-        total = len(tokens)
+        total = max((t.index for t in tokens), default=-1) + 1
         spans = []
         for i, (match, _) in enumerate(matches):
             next_start = matches[i + 1][0].start if i + 1 < len(matches) else total
@@ -804,7 +806,7 @@ class Manager:
                 split = self._split_between(tokens, matches[i - 1][0].end, match.start)
                 start = split + 1 if split < match.start else match.start
             end = self._split_between(tokens, match.end, next_start) if i + 1 < len(matches) else next_start
-            span_text = " ".join(t.text for t in tokens[start:end])
+            span_text = " ".join(t.text for t in tokens if start <= t.index < end)
             spans.append((start, end, span_text))
         return spans
 

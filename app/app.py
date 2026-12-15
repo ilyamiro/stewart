@@ -476,6 +476,8 @@ class App:
             return "blank", "blank"
 
         while len(tokens) > 1 and filler(tokens[0].strip(self._EDGE_PUNCT)):  # "э, привет, Стюарт, ..."
+            if self._understood(tokens[0]):  # "стоп, Стюарт": an interjection, but a command too
+                break
             tokens = tokens[1:]
 
         if (len(tokens) >= 2 and tokens[0].strip(self._EDGE_PUNCT) == "stew"

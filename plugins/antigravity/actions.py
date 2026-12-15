@@ -63,12 +63,18 @@ def _programs() -> str:
     return "\n".join(f"{said}: {program}" for program, said in programs.items())
 
 
+def _folders() -> str:
+    """The names of the folders in the home directory, which are said without their capitals."""
+    return ", ".join(sorted(path.name for path in Path.home().iterdir()
+                            if not path.name.startswith(".") and path.is_dir()))
+
+
 def _configure():
     """Writes agy's configuration: the agent, and the permission to run anything but the denied commands."""
     agents = HOME / "config/agents"
     agents.mkdir(parents=True, exist_ok=True)
     prompt = Path(__file__).with_name("prompt.txt").read_text(encoding="utf-8")
-    for key, value in {"{home}": str(Path.home()), "{desktop}": app.desktop.get_compositor(),
+    for key, value in {"{home}": str(Path.home()), "{folders}": _folders(), "{desktop}": app.desktop.get_compositor(),
                        "{programs}": _programs()}.items():
         prompt = prompt.replace(key, value)
     (agents / "stewart.md").write_text(
