@@ -12,6 +12,9 @@ CONNECTORS = {
     "и", "потом", "затем", "также", "пожалуйста", "сейчас", "давай", "чтобы"
 }
 
+# Connectors that stay between the words an action is given, for they change what those mean ("five *and* ten").
+JOINING = {"and", "и"}
+
 COMMON_NOISE = {
     "right", "now", "the", "a", "an", "please", "just", "for",
     "thank", "you", "so", "much", "thanks", "very",
@@ -89,6 +92,7 @@ def filler(word: str) -> bool:
     parse = _morph.parse(word)[0]
     return parse.tag.POS in FILLER_PARTS or "Prnt" in parse.tag or parse.normal_form in FILLER_PRONOUNS
 
+
 # Shorter words are only matched as they are: too little of them is left to tell them apart.
 MIN_INEXACT_LENGTH = 4
 
@@ -132,7 +136,7 @@ def _fast_levenshtein(s1: str, s2: str, max_dist: int = 2) -> int:
 class Command:
     def __init__(self, keywords: List[str], action: str, synonyms: Dict[str, List[str]] = None, responses: List = None,
                  parameters: Dict = None, continues: bool = False, equivalents: List = None, tts: bool = False,
-                 exact: bool = False, quantity: bool = False, show: Dict = None):
+                 exact: bool = False, quantity: bool = False, yields: bool = False, show: Dict = None):
         if synonyms is None:
             synonyms = {}
         if parameters is None:
@@ -152,6 +156,7 @@ class Command:
         self.tts = tts
         self.exact = exact  # no fuzzy word matches and no negation before it (shutdown and the like)
         self.quantity = quantity  # command accepts numbers, units, ordinals or durations in its context
+        self.yields = yields  # only names what another command of its action is about, see Manager._without_yielding()
         self.show = show  # how the desktop app shows it, see api/shown.py
         self._action_callable = None
 
@@ -170,7 +175,8 @@ class Command:
 
     def copy(self, keywords):
         return Command(keywords, self.action, self.synonyms, self.responses, self.parameters, self.continues,
-                       tts=self.tts, exact=self.exact, quantity=self.quantity, show=self.show)
+                       tts=self.tts, exact=self.exact, quantity=self.quantity, yields=self.yields,
+                       show=self.show)
 
 
 class Token:
@@ -182,6 +188,11 @@ class Token:
         self.start_char = start_char
         self.end_char = end_char
         self.index = index
+
+
+# What each command of a reading costs, so that one command for all the words ("turn down the brightness") is preferred to
+# several that share them ("turn down" and "brightness"). It outweighs the differences in span and order.
+COMMAND_COST = 200
 
 
 class CandidateMatch:
@@ -197,7 +208,7 @@ class CandidateMatch:
         self.exact_count = k_len if exact_count < 0 else exact_count
         self.span = end - start + 1
         fuzzy_penalty = (k_len - self.exact_count) * 150
-        self.score = (k_len * 1000) - (self.span * 10) + (50 if in_order else 0) - fuzzy_penalty
+        self.score = (k_len * 1000) - (self.span * 10) + (50 if in_order else 0) - fuzzy_penalty - COMMAND_COST
 
 
 _VALIDATORS: Dict[str, Callable[[str, Optional[str]], bool]] = {}
@@ -351,6 +362,7 @@ class Manager:
             options = dict(responses=entry.get("responses") or [], synonyms=entry.get("synonyms") or {},
                            tts=entry.get("tts", False), continues=entry.get("continues", False),
                            exact=entry.get("exact", False), quantity=entry.get("quantity", False),
+                           yields=entry.get("yields", False),
                            show=entry.get("show"))
             if "parameter" not in entry:
                 built.append(Command(phrases[0], entry["action"], parameters=params, equivalents=phrases[1:],
@@ -431,7 +443,18 @@ class Manager:
             return corrected
 
         selected = self._expand_conjunction(tokens, selected)
-        return tokens, self._build_matches(tokens, selected)
+        return tokens, self._build_matches(tokens, self._whole_payload(tokens, selected))
+
+    def _whole_payload(self, tokens: List[Token], selected: List[CandidateMatch]) -> List[CandidateMatch]:
+        """
+        Without the commands found in the free text of a `continues` command whose validator accepts only all of it:
+        "calculate 2 to the power of 10" does not ask for the battery's "power".
+        """
+        for i, (match, context) in enumerate(self._build_matches(tokens, selected)[:-1]):
+            if match.command.continues and not self._accepts(match.command, context):
+                if self._accepts(match.command, " ".join(t.text for t in tokens[match.end + 1:])):
+                    return selected[:i + 1]
+        return selected
 
     def _match_raw(self, request: str) -> Tuple[List[Token], List[CandidateMatch]]:
         tokens = self._tokenize(request)
@@ -580,7 +603,28 @@ class Manager:
 
         selected = dp[n][1]
         selected.sort(key=lambda c: c.start)
-        return tokens, selected
+        return tokens, self._without_yielding(tokens, selected)
+
+    @staticmethod
+    def _without_yielding(tokens: List[Token], selected: List[CandidateMatch]) -> List[CandidateMatch]:
+        """
+        Joins a command that `yields` to its neighbour of the same action, unless a connector or a correction stands
+        between them: in "make the volume louder", "volume" is no command of its own.
+        """
+        result = []
+        for match in selected:
+            before = result[-1] if result else None
+            if (before and before.command.action == match.command.action
+                    and before.command.yields != match.command.yields
+                    and not any(t.clean in CONNECTORS or t.clean in _CORRECTION_SINGLE
+                                for t in tokens[before.end + 1:match.start])):
+                kept = match if before.command.yields else before
+                result[-1] = CandidateMatch(kept.command, before.start, match.end,
+                                            before.matched_indices + match.matched_indices, kept.in_order,
+                                            kept.k_len, kept.exact_count)
+            else:
+                result.append(match)
+        return result
 
     def _build_matches(self, tokens: List[Token], selected: List[CandidateMatch]) -> List[Tuple[CandidateMatch, str]]:
         matches = []
@@ -833,7 +877,10 @@ class Manager:
     @staticmethod
     def context(cmd: Command, tokens: List[Token], end: int, next_start: int, has_next: bool,
                 span_start: Optional[int] = None, matched_indices: Tuple[int, ...] = ()) -> str:
-        """The context of `cmd` matched up to token `end`: the words before the next command (at `next_start`)."""
+        """
+        The context of `cmd` matched up to token `end`: the words before the next command (at `next_start`), and any
+        unmatched ones before them.
+        """
         subsequent_words = [tokens[idx] for idx in range(end + 1, next_start)]
 
         if has_next:
@@ -846,18 +893,22 @@ class Manager:
             payload_words = [t.text for t in subsequent_words]
             return " ".join(payload_words).strip()
 
-        filtered = [t for t in subsequent_words if t.clean not in CONNECTORS]
+        def trimmed(words):
+            words = [t for t in words if t.clean not in CONNECTORS or t.clean in JOINING]
+            while words and words[0].clean in CONNECTORS:
+                words.pop(0)
+            while words and words[-1].clean in CONNECTORS:
+                words.pop()
+            return words
+
+        filtered = trimmed(subsequent_words)
         clean_words = [t.clean for t in filtered]
         if not filtered or all(w in COMMON_NOISE for w in clean_words):
             return ""
         if span_start is not None:
             matched_set = set(matched_indices)
-            earlier = [
-                tokens[idx] for idx in range(span_start, end + 1)
-                if idx not in matched_set
-                and tokens[idx].clean not in CONNECTORS
-                and tokens[idx].clean not in COMMON_NOISE
-            ]
+            earlier = trimmed([tokens[idx] for idx in range(span_start, end + 1)
+                               if idx not in matched_set and tokens[idx].clean not in COMMON_NOISE])
             if earlier:
                 filtered = earlier + filtered
         return " ".join(t.text for t in filtered).strip()

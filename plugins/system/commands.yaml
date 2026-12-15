@@ -23,6 +23,7 @@ brightness_set:
     command: set
   tts: true
   quantity: percent
+  yields: true
 backlight_on:
   action: backlight
   show: {icon: keyboard, doing: Turning the keyboard light on, done: Turned the keyboard light on}

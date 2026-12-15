@@ -4,7 +4,7 @@ from unittest import mock
 from api.commands import Command, Manager
 from app.patience import Held
 from tests.helpers import api, assistant, manager
-from utils.lang import ru
+from utils.lang import lang_helpers, ru
 
 
 class Power(unittest.TestCase):
@@ -207,6 +207,55 @@ class Handle(unittest.TestCase):
         with mock.patch.object(assistant, "handle") as handle:
             assistant.repeat()
         handle.assert_called_once_with("открой телеграм")
+
+
+class OneReading(unittest.TestCase):
+    """One command for all the words, rather than several that share them."""
+
+    def commands(self, lang, request):
+        _, matches = manager(lang).match(request)
+        return [(match.command.action, match.command.parameters.get("command")) for match, _ in matches]
+
+    def test_level_named_in_any_place(self):
+        for lang, nouns in (("ru", {"volume": ("громкость",), "brightness": ("яркость",)}),
+                            ("en", {"volume": ("volume",), "brightness": ("brightness",)})):
+            commands = manager(lang)
+            helpers = lang_helpers(lang)
+            for command in commands.commands:
+                way, words = command.parameters.get("command"), command.keywords
+                if way not in ("up", "down") or set(words) & set(nouns.get(command.action, ())):
+                    continue
+                for noun in nouns.get(command.action, ()):
+                    for i in range(len(words) + 1):
+                        phrase = " ".join(words[:i] + [noun] + words[i:])
+                        with self.subTest(phrase):
+                            tokens, matches = commands.match(phrase)
+                            if commands.understood(tokens, matches, helpers.is_quantity):
+                                self.assertEqual([m.command.action for m, _ in matches], [command.action])
+                                self.assertEqual(matches[0][0].command.parameters["command"], way)
+
+    def test_one_command(self):
+        for lang, request, expected in (
+            ("ru", "сделай тише громкость на двадцать", ("volume", "down")),
+            ("ru", "сделай громкость на двадцать громче", ("volume", "up")),
+            ("ru", "громкость на тридцать", ("volume", "set")),
+            ("en", "turn up the volume by 20", ("volume", "up")),
+            ("en", "turn down the brightness to 30", ("brightness", "down")),
+            ("en", "calculate 2 to the power of 10", ("calculate", None)),
+        ):
+            with self.subTest(request):
+                self.assertEqual(self.commands(lang, request), [expected])
+
+    def test_several_commands(self):
+        for lang, request, expected in (
+            ("ru", "сделай тише и открой телеграм", ["volume", "launch_app"]),
+            ("ru", "посчитай два плюс два и открой телеграм", ["calculate", "launch_app"]),
+            ("ru", "громкость на тридцать и сделай ярче", ["volume", "brightness"]),
+            ("ru", "громкость на тридцать и погромче", ["volume", "volume"]),
+            ("en", "turn up the volume and turn down the brightness", ["volume", "brightness"]),
+        ):
+            with self.subTest(request):
+                self.assertEqual([action for action, _ in self.commands(lang, request)], expected)
 
 
 class GuardsAndCorrections(unittest.TestCase):

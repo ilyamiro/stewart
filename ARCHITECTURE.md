@@ -217,7 +217,8 @@ weather:
   parameters: {}       # optional, passed as command.parameters
   tts: true            # the action speaks itself; otherwise a `responses` entry is said
   exact: true          # optional: no fuzzy word matches (shutdown, reboot)
-  quantity: percent    # optional: typed quantity kind (percent, duration, time, ordinal, date)
+  quantity: percent    # optional: typed quantity kind (percent, duration, ordinal, date)
+  yields: true         # optional: gives way to another command of its action ("make the *volume* louder")
 open_site:             # one command per link: parameters[parameter] = the link's value
   action: browser
   parameter: url

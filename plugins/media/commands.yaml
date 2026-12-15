@@ -49,6 +49,7 @@ volume_set:
     command: set
   tts: true
   quantity: percent
+  yields: true
 volume_get:
   action: volume_get
   show: {icon: volume, doing: Checking the volume, done: Checked the volume}

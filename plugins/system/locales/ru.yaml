@@ -3,7 +3,7 @@ strings:
     report: Процессор загружен на {cpu}, занято {ram} памяти, температура {temperature}, диск заполнен на {disk}.
     unavailable: Я не смог получить состояние системы, сэр.
   disk:
-    report: На диске занято {used} из {total}, это {percent}, сэр.
+    report: 'Всего на диске {total}, занято {used}, это {percent}, сэр.'
     unavailable: Я не смог получить информацию о диске, сэр.
   network:
     wifi: Подключено по вайфаю, сэр.
