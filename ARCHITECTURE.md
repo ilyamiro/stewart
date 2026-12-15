@@ -328,7 +328,9 @@ plugins:
   time, plain questions none, and the answers took as long as without it (1.9 s on average).
 - Commands run unsandboxed as the user. `deny` lists those refused by their first words. While `rm` is among them,
   `guard.py`, which agy runs before each command (a PreToolUse hook), also refuses what deletes files for good anywhere in
-  it: `xargs rm`, `bash -c "rm …"`, `find -delete`, `unlink`, Python's `os.remove`. `gio trash` stays allowed. Both guard
+  it: `xargs rm`, `bash -c "rm …"`, `find -delete`, `unlink`, Python's `os.remove`. `gio trash` stays allowed. It refuses
+  suspending, shutting down and restarting too (`systemctl suspend`, `shutdown`, …), and tells the agent to have the user
+  say the voice command, which asks «подтверждаю» first, as all three do. Both guard
   against misheard requests and are no security boundary: a script the agent writes and runs is not looked into.
 - `shown.py` and `shown.yaml` turn the agent's commands into what the desktop app shows ("Looked for emails: invoice"). What
   they do not know, and scripts, are shown as they were run, so that nothing the agent does is hidden.

@@ -99,4 +99,6 @@ network_status:
   tts: true
 suspend:
   action: suspend
-  show: {icon: sleep, doing: Suspending the computer, done: Suspended the computer}
+  show: {icon: sleep, doing: Asking to confirm, done: Asked to confirm, detail: suspending}
+  tts: true
+  exact: true

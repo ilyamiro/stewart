@@ -326,7 +326,7 @@ class Routing(unittest.TestCase):
 
 
 class Guard(unittest.TestCase):
-    """The hook that refuses commands which delete files for good."""
+    """The hook that refuses commands which delete files for good or suspend, shut down or restart the computer."""
 
     def decision(self, command):
         call = {"toolCall": {"name": "run_command", "args": {"CommandLine": command}}}
@@ -338,13 +338,16 @@ class Guard(unittest.TestCase):
         for command in ("rm a", "cd b && rm -rf a", "ls | xargs rm", "/bin/rm a", "\\rm a", "bash -c 'rm a'",
                         "$(which rm) a", "find . -name a -delete", "find . -exec rm {} +", "unlink a", "git rm a",
                         "git clean -fd", "rsync -a --delete a/ b/", "gio remove a", "gio trash --empty",
-                        "python3 -c 'import os; os.remove(\"a\")'", "python3 -c 'import shutil; shutil.rmtree(\"a\")'"):
+                        "python3 -c 'import os; os.remove(\"a\")'", "python3 -c 'import shutil; shutil.rmtree(\"a\")'",
+                        "systemctl suspend", "sleep 1 && systemctl poweroff", "sudo shutdown now", "ls; reboot",
+                        "loginctl suspend", "serpantinum suspend", "systemctl hibernate"):
             with self.subTest(command):
                 self.assertEqual(self.decision(command), "deny")
 
     def test_allowed(self):
         for command in ("gio trash a", "docker run --rm a", "ls ~/farm/alarm", "cat a.rm", "mv a b",
-                        "life calendar delete-event --event-id a", "playerctl next"):
+                        "life calendar delete-event --event-id a", "playerctl next", "grep -rn reboot src",
+                        "systemctl --user status a", "cat shutdown.md"):
             with self.subTest(command):
                 self.assertEqual(self.decision(command), "allow")
 

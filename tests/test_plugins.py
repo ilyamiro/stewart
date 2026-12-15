@@ -50,6 +50,12 @@ class PowerConfirmation(unittest.TestCase):
         self.power.power_confirm()
         self.timer.assert_called_once_with(2.5, self.power._run, ("serpantinum", "reboot"))
 
+    def test_suspend_confirmed(self):
+        self.power.suspend()
+        self.timer.assert_not_called()
+        self.power.power_confirm()
+        self.timer.assert_called_once_with(2.5, self.power._run, ("serpantinum", "suspend"))
+
     def test_expired(self):
         self.power.power_off(command(way="off"))
         with mock.patch.object(self.power.time, "monotonic", return_value=self.power._pending[3] + 31):

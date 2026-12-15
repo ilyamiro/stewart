@@ -1,4 +1,4 @@
-"""Shutdown, reboot and suspend. Shutdown and reboot are carried out once confirmed by voice."""
+"""Shutdown, reboot and suspend, carried out once confirmed by voice."""
 import shutil
 import subprocess as sp
 import threading
@@ -44,6 +44,11 @@ def power_confirm(**_):
         app.say(_t("nothing_to_confirm"))
         return
     kind, way, minutes, _asked = pending
+    if kind == "suspend":
+        app.say(_t("suspend.now"))
+        # Serpantinum locks the screen, then suspends.
+        threading.Timer(2.5, _run, ("serpantinum", "suspend")).start()
+        return
     flag, systemd_verb = ("-h", "poweroff") if kind == "power_off" else ("-r", "reboot")
 
     if way == "off":
@@ -74,5 +79,6 @@ def power_reload(command, context="", **_):
 
 @app.action
 def suspend(**_):
-    """Serpantinum locks the screen, then suspends."""
-    threading.Timer(2.5, _run, ("serpantinum", "suspend")).start()
+    global _pending
+    _pending = ("suspend", "now", None, time.monotonic())
+    app.say(_t("suspend.confirm"))

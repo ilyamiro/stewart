@@ -93,6 +93,11 @@ def filler(word: str) -> bool:
     return parse.tag.POS in FILLER_PARTS or "Prnt" in parse.tag or parse.normal_form in FILLER_PRONOUNS
 
 
+def preposition(word: str) -> bool:
+    """Whether a word is a Russian preposition: in a phrase it is not required, as another one may be said ("по блютузу")."""
+    return bool(re.fullmatch("[а-яё]+", word)) and word not in MEANINGFUL and _morph.parse(word)[0].tag.POS == "PREP"
+
+
 # Shorter words are only matched as they are: too little of them is left to tell them apart.
 MIN_INEXACT_LENGTH = 4
 
@@ -167,9 +172,10 @@ class Command:
                 self._all_words_set.add(syn)
                 self._synonym_to_key_map[syn] = kw
 
+        required = [kw for kw in self.keywords if not preposition(kw)] or self.keywords
         self._req_groups = [
             frozenset([kw] + self.synonyms.get(kw, []))
-            for kw in self.keywords
+            for kw in required
         ]
         self._all_req_words = frozenset().union(*self._req_groups) if self._req_groups else frozenset()
 

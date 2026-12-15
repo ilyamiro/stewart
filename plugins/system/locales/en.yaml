@@ -22,6 +22,9 @@ strings:
     now: Restarting the system immediately, sir.
     confirm: Restart the computer, sir? Say "confirm".
     cancel: System restart was cancelled.
+  suspend:
+    now: Suspending the computer, sir.
+    confirm: Suspend the computer, sir? Say "confirm".
   power_off:
     x_minutes: The system will shut down in {minutes}, sir.
     one_minute: The system will shut down in a minute, sir.
@@ -235,4 +238,3 @@ commands:
     phrases: [suspend computer, put computer to sleep]
     synonyms:
       computer: [system]
-    responses: ['Suspending the computer, sir.', 'Going to sleep, sir.']

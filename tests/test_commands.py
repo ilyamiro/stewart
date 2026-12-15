@@ -65,6 +65,12 @@ class Endings(unittest.TestCase):
             self.assertEqual(self.found("открой файл", *order), ["one"])
             self.assertEqual(self.found("открой файлы", *order), ["all"])
 
+    def test_another_preposition(self):
+        commands = ("подключи колонку к блютузу", "connect"),
+        for request in ("подключи колонку по блютузу", "колонку подключи блютузу", "подключи колонку к блютузу"):
+            with self.subTest(request):
+                self.assertEqual(self.found(request, *commands), ["connect"])
+
     def test_one_word_is_not_enough(self):
         self.assertEqual(self.found("новая музыка", ("музыку", "play"), ("музыка громче", "up")), [])
 
