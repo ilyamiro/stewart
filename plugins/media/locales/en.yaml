@@ -13,10 +13,7 @@ commands:
       play: [start]
       relaxing: [chill, calm]
   play_pause:
-    phrases: [pause, resume, pause video, pause music, pause playback, resume video, resume playback]
-    synonyms:
-      pause: [unpause]
-      video: [playback]
+    phrases: [pause]
     responses: ['Yes, sir.', 'Done, sir.', 'Right away, sir.']
   next_track:
     phrases: [next video, next track, skip song, next song]
@@ -34,11 +31,13 @@ commands:
     phrases: [turn off music, stop music]
     responses: ['Of course, sir.', 'Stopped the music, sir.']
   music_pause:
-    phrases: [pause audio]
+    phrases: [pause music, pause audio, pause video, pause playback]
+    responses: ['Paused, sir.', 'Done, sir.']
   music_resume:
-    phrases: [resume music, start music again]
+    phrases: [resume, unpause, resume music, resume video, resume playback, unpause music, start music again]
     synonyms:
       music: [audio]
+    responses: ['Resumed, sir.', 'Done, sir.']
   volume_up:
     phrases: [turn volume up, increase volume, make louder, turn up, volume up, louder]
     responses: ['Right away, sir.', 'Volume increased, sir.']

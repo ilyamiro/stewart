@@ -401,6 +401,78 @@ class DesktopAndMediaTools(unittest.TestCase):
             sw.assert_not_called()
             say.assert_not_called()
 
+    def test_pause_resume_and_toggle_playback(self):
+        from tests.helpers import manager
+        from utils.lang import ru
+        media = plugin("media.actions")
+
+        # Matching: explicit pause -> pause_audio, explicit resume -> resume_audio, bare pause -> media_control toggle
+        ru_mgr, en_mgr = manager("ru"), manager("en")
+        for mgr, helpers, phrase, expected_action in (
+            (ru_mgr, ru, "поставь на паузу", "pause_audio"),
+            (ru_mgr, ru, "приостанови музыку", "pause_audio"),
+            (ru_mgr, ru, "пауза видео", "pause_audio"),
+            (ru_mgr, ru, "сними с паузы", "resume_audio"),
+            (ru_mgr, ru, "продолжи", "resume_audio"),
+            (ru_mgr, ru, "возобнови", "resume_audio"),
+            (ru_mgr, ru, "возобнови видео", "resume_audio"),
+            (ru_mgr, ru, "пауза", "media_control"),
+            (en_mgr, en, "pause music", "pause_audio"),
+            (en_mgr, en, "pause video", "pause_audio"),
+            (en_mgr, en, "resume", "resume_audio"),
+            (en_mgr, en, "unpause", "resume_audio"),
+            (en_mgr, en, "resume music", "resume_audio"),
+            (en_mgr, en, "pause", "media_control"),
+        ):
+            with self.subTest(phrase):
+                tokens, matches = mgr.match(phrase)
+                self.assertTrue(mgr.understood(tokens, matches, helpers.is_quantity))
+                self.assertEqual([m.command.action for m, _ in matches], [expected_action])
+
+        # Explicit pause: pauses Stewart mpv if playing AND calls playerctl pause (never play-pause)
+        fake_player = mock.Mock(idle_active=False, pause=False)
+        with mock.patch.object(api.audio, "_player", fake_player), \
+                mock.patch.object(api.desktop, "media_control") as mc:
+            media.pause_audio()
+            self.assertTrue(fake_player.pause)
+            mc.assert_called_once_with("pause")
+
+        # Explicit pause when Stewart is idle: does not touch mpv, only calls playerctl pause
+        with mock.patch.object(api.audio, "_player", None), \
+                mock.patch.object(api.desktop, "media_control") as mc:
+            media.pause_audio()
+            mc.assert_called_once_with("pause")
+
+        # Explicit resume: resumes Stewart mpv if paused (without starting external players)
+        fake_paused = mock.Mock(idle_active=False, pause=True)
+        with mock.patch.object(api.audio, "_player", fake_paused), \
+                mock.patch.object(api.desktop, "media_control") as mc:
+            media.resume_audio()
+            self.assertFalse(fake_paused.pause)
+            mc.assert_not_called()
+
+        # Explicit resume when Stewart is not paused: calls playerctl play (never play-pause)
+        with mock.patch.object(api.audio, "_player", None), \
+                mock.patch.object(api.desktop, "media_control") as mc:
+            media.resume_audio()
+            mc.assert_called_once_with("play")
+
+        # Bare toggle ("пауза"/"pause") works on Stewart's player when playing or paused, else playerctl play-pause
+        fake_playing = mock.Mock(idle_active=False, pause=False)
+        with mock.patch.object(api.audio, "_player", fake_playing), \
+                mock.patch.object(api.desktop, "media_control") as mc:
+            media.media_control(command(control="play-pause"))
+            self.assertTrue(fake_playing.pause)
+            mc.assert_not_called()
+            media.media_control(command(control="play-pause"))
+            self.assertFalse(fake_playing.pause)
+            mc.assert_not_called()
+
+        with mock.patch.object(api.audio, "_player", None), \
+                mock.patch.object(api.desktop, "media_control") as mc:
+            media.media_control(command(control="play-pause"))
+            mc.assert_called_once_with("play-pause")
+
 
 class SystemTools(unittest.TestCase):
     def test_disk_status(self):

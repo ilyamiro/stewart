@@ -30,17 +30,36 @@ def kill_audio(**_):
 
 @app.action
 def pause_audio(**_):
-    app.audio.pause()
+    if app.audio.is_playing:
+        app.audio.pause()
+    app.desktop.media_control("pause")
 
 
 @app.action
 def resume_audio(**_):
-    app.audio.resume()
+    if app.audio.is_paused:
+        app.audio.resume()
+    else:
+        app.desktop.media_control("play")
 
 
 @app.action
 def media_control(command, **_):
-    app.desktop.media_control(command.parameters.get("control", "play-pause"))
+    control = command.parameters.get("control", "play-pause")
+    if control == "play-pause":
+        if app.audio.is_playing:
+            app.audio.pause()
+            return
+        if app.audio.is_paused:
+            app.audio.resume()
+            return
+    elif control == "pause":
+        pause_audio()
+        return
+    elif control == "play":
+        resume_audio()
+        return
+    app.desktop.media_control(control)
 
 
 @app.action
