@@ -50,7 +50,13 @@ class Understood(unittest.TestCase):
             # A2/A3/C5: percent vs duration, bare volume/brightness readouts, night light strength
             "увеличь громкость до пятидесяти", "сделай тише на половину",
             "увеличь яркость до восьмидесяти", "включи ночной режим на 50 процентов",
-            "громкость", "яркость"))
+            "громкость", "яркость",
+            # A5: rich alarm expressions
+            "поставь будильник на десять минут восьмого", "поставь будильник через полчаса",
+            "поставь будильник на час дня", "разбуди меня в час ночи",
+            "поставь будильник завтра в семь", "поставь будильник послезавтра в восемь",
+            "поставь будильник без десяти восемь", "поставь будильник в полдень",
+            "поставь будильник в полночь"))
         self.check("en", en, True, (
             "open telegram", "um okay open telegram", "set a timer for twenty five minutes", "please open the browser",
             "set timer for half an hour", "set timer for a minute", "set volume to fifty percent",
@@ -68,7 +74,10 @@ class Understood(unittest.TestCase):
             "what is the volume", "volume max", "how much disk space", "wifi status",
             # A2/A3/C5
             "turn volume up to 50", "turn volume down by half", "increase brightness to eighty",
-            "set night light to 50 percent", "volume", "brightness"))
+            "set night light to 50 percent", "volume", "brightness",
+            # A5: rich alarm expressions
+            "set an alarm in an hour", "set an alarm for tomorrow at 7",
+            "set an alarm for ten past seven", "set an alarm for noon", "wake me up at midnight"))
 
     def test_more_than_commands(self):
         self.check("ru", ru, False, (
@@ -86,6 +95,8 @@ class Understood(unittest.TestCase):
             "переключи рабочий стол через пять минут",
             # bare workspace without target (C5)
             "рабочий стол", "воркспейс", "переключи рабочий стол", "перенеси окно на рабочий стол",
+            # invalid/incomplete alarms must not set an alarm (A5)
+            "поставь будильник", "поставь будильник на послезавтра", "поставь будильник когда приедет такси",
             # rejected corrections must not run
             "открой ютуб, нет, не надо", "открой ютуб, нет, напиши маме",
             "какой день недели когда я пошёл в школу"))
@@ -99,7 +110,9 @@ class Understood(unittest.TestCase):
             "increase brightness in five minutes", "turn on night light for an hour",
             "set timer to 50 percent", "switch workspace in five minutes",
             # bare workspace without target (C5)
-            "workspace", "switch workspace", "move window to workspace"))
+            "workspace", "switch workspace", "move window to workspace",
+            # invalid/incomplete alarms (A5)
+            "set alarm", "set alarm for tomorrow", "set alarm when the train arrives"))
 
 
 class RequestHandlers(unittest.TestCase):

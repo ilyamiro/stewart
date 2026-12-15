@@ -103,6 +103,7 @@ strings:
     no_duration: I couldn't find a duration in your request. Please try again.
     started: Starting a timer for {duration}.
     finished: Time is up! Your {duration} timer is done.
+    missed: Your {duration} timer finished while I was off, sir.
     none_active: You have no active timers, sir.
     status_one: You have {remaining} left on your timer, sir.
     status_many: 'You have {count} active timers: {list}.'
@@ -111,7 +112,12 @@ strings:
   alarm:
     no_time: I couldn't find a time for the alarm, sir.
     started: Alarm set for {time}, sir.
+    started_day: Alarm set for {day} at {time}, sir.
     finished: Alarm for {time}, sir!
+    missed: You missed an alarm set for {time}, sir.
+    day:
+      tomorrow: tomorrow
+      day_after_tomorrow: the day after tomorrow
     none_active: You have no active alarms, sir.
     status_one: Your alarm is set for {time}, sir.
     status_many: 'You have {count} active alarms: {list}.'

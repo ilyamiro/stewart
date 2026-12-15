@@ -100,6 +100,7 @@ strings:
     no_duration: Я не нашёл в запросе, на сколько поставить таймер. Попробуйте ещё раз.
     started: Ставлю таймер на {duration}.
     finished: Время вышло! Таймер на {duration} закончился.
+    missed: Таймер на {duration} закончился, пока я был выключен, сэр.
     none_active: Активных таймеров сейчас нет, сэр.
     status_one: На таймере осталось {remaining}, сэр.
     status_many: 'Активных таймеров: {count}. Осталось: {list}.'
@@ -108,7 +109,12 @@ strings:
   alarm:
     no_time: Я не понял, на какое время поставить будильник, сэр.
     started: Поставил будильник на {time}, сэр.
+    started_day: Поставил будильник на {day} в {time}, сэр.
     finished: Будильник на {time}, сэр!
+    missed: Вы пропустили будильник на {time}, сэр.
+    day:
+      tomorrow: завтра
+      day_after_tomorrow: послезавтра
     none_active: Активных будильников сейчас нет, сэр.
     status_one: Будильник стоит на {time}, сэр.
     status_many: 'Активных будильников: {count}. На {list}.'
