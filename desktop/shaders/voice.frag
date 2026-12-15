@@ -25,7 +25,11 @@ layout(std140, binding = 0) uniform buf {
     vec4 quiet;
 };
 
-float loud[5] = float[5](loud0, loud1, loud2, loud3, loud4);
+// Not an array: OpenGL ES, as Qt uses it, cannot fill one.
+float loud(int band)
+{
+    return band == 0 ? loud0 : band == 1 ? loud1 : band == 2 ? loud2 : band == 3 ? loud3 : loud4;
+}
 
 float bell(float x)
 {
@@ -37,7 +41,7 @@ float tone(float at)
 {
     float band = clamp(at, 0.0, 1.0) * 4.0;
     int low = int(band);
-    return mix(loud[low], loud[min(low + 1, 4)], smoothstep(0.0, 1.0, fract(band)));
+    return mix(loud(low), loud(low + 1), smoothstep(0.0, 1.0, fract(band)));
 }
 
 // How high the wide one is at x from -1 to 1: a hill for each band, wandering about.
@@ -47,7 +51,7 @@ float hills(float x)
     for (int i = 0; i < 5; i++) {
         float centre = 0.8 * sin(time * (0.5 + 0.13 * float(i)) + float(i) * 2.4);
         float width = 0.34 - 0.035 * float(i);
-        sum += loud[i] * bell((x - centre) / width);
+        sum += loud(i) * bell((x - centre) / width);
     }
     sum *= 1.0 + 0.10 * sin(x * 11.0 + time * 4.0) + 0.07 * sin(x * 19.0 - time * 5.5);
     return sum / (1.0 + 0.45 * sum);
@@ -106,7 +110,7 @@ vec4 small(vec2 at, float x)
     vec4 sum = vec4(0.0);
     for (int i = 0; i < 3; i++) {
         float part = float(i);
-        float swing = ends * mix(tone(part * 0.35), loud[0], 0.35) * (size.y * 0.5 - 2.0)
+        float swing = ends * mix(tone(part * 0.35), loud(0), 0.35) * (size.y * 0.5 - 2.0)
             * sin(x * (4.2 + 1.9 * part) + time * (5.0 + 1.7 * part) * (i == 1 ? -1.0 : 1.0) + part * 2.1);
         float inside = smoothstep(-0.7, 0.7, y * sign(swing)) * smoothstep(-0.7, 0.7, abs(swing) - abs(y))
             * mix(0.15, 0.6, clamp(abs(y / (abs(swing) + 0.01)), 0.0, 1.0));

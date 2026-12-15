@@ -4,7 +4,8 @@ Connects the desktop app (desktop/) through a Unix socket, one JSON object per l
 Sent to the app, by `type`: "status" (speaking, thinking, mic: listening/asleep/off, agent: its model or null,
 models: those it can be switched to and microphones, as {value, title}, version), "chats", "chat", "message" (see api/conversations.py),
 "partial" (the speech heard so far), "stream" (the agent's answer so far), "voice" (while the user speaks, its loudness in each of audio/input/loudness.py's
-bands; then once without any) and "settings" (see utils/settings.py;
+bands; then once without any), "loudness" (Stewart's own, of the sound that begins now: levels from 0 to 1, one for each
+step seconds) and "settings" (see utils/settings.py;
 restart: whether some of them wait for a restart). On connecting it gets the status, the chats and the current chat.
 
 Received: {"type": "send", "text"}, "stop" (the agent), "new_chat", {"type": "open_chat" / "delete_chat", "id"},

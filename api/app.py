@@ -158,9 +158,9 @@ class AppAPI:
         answered_by_current(text)
         self.speech.say(text, no_audio=no_audio, prosody=prosody, speaker=speaker)
 
-    def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True):
+    def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True, **fields):
         answered_by_current(text)
-        self.speech.say_sync(text, no_audio=no_audio, prosody=prosody, speaker=speaker, cache=cache)
+        self.speech.say_sync(text, no_audio=no_audio, prosody=prosody, speaker=speaker, cache=cache, **fields)
 
     @staticmethod
     def show(**view):

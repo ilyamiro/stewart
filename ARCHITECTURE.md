@@ -319,6 +319,10 @@ plugins:
   Measured with 12 follow-ups, three runs each, on gemini-4-hydrogen-low: right with the words alone 7 of 36, with the
   answers and ages too 24, with the details and ages 32, with all three 36. None was slower, and 20 entries took as long
   as 5; one line or several, before or below the request, made no difference. Measure again before changing it.
+- An answer may begin with a feeling, `<warm> Рад помочь.`, when the exchange has a mood; it is taken off and kept as
+  the `feeling` of the message, for Stewart's face in the desktop app. Measured with 12 requests, two runs each, on
+  gemini-4-hydrogen-low: the 5 with a mood (thanks, good and bad news, a scolding, good night) got a fitting one every
+  time, plain questions none, and the answers took as long as without it (1.9 s on average).
 - Commands run unsandboxed as the user. `deny` lists those refused by their first words; it guards against misheard
   requests and is not a security boundary (`sh -c "rm …"` passes).
 - `shown.py` and `shown.yaml` turn the agent's commands into what the desktop app shows ("Looked for emails: invoice"). What
@@ -387,4 +391,19 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   (`qml/Voice.qml`) are drawn by the fragment shaders in `shaders/`, whose uniforms are the properties of the same name
   (only `real`s, vectors and colours: a `bool` does not arrive). Elevation is
   shown by lighter surfaces; there are no outlines or dividing lines.
+- Stewart's face (`qml/Visi.qml`) is [visi](https://github.com/joshkim456/visi), in the lower left corner of the chat.
+  What it does is what Stewart does (listening, also while the user types; thinking; a ball while the agent runs
+  commands; speaking, moved by the `loudness` of each sound). It only feels something when something happens: a
+  command failed or none matched, the agent could not answer, the agent's answer has a `feeling`, Stewart has just
+  started. Otherwise it rests.
+  - visi is made for React and WebGL. `visi/build.mjs` makes `qml/visi.mjs`, its engine for Qt's JavaScript, and
+    `shaders/visi.*` from its source with `visi/qt.patch`; these are not edited by hand. `src/visicanvas.cpp` draws it.
+  - The engine only computes what moves (0.11 ms a frame at rest, 0.68 before the patch, with the same result), and
+    what never changes for the one figure shown is constant in the shader (30 µs a frame on an RTX 3050, 70 on a Vega).
+    What is left is that every frame repaints the window: hence the `rate`, as low as the movement allows, and none
+    while the window is hidden. At rest the app takes 2 to 4 % of a core on Mesa, twice that on NVIDIA. A `layer`
+    doubles it.
+  - A shader that does not compile is tried again at every repaint, so all of them must be valid for OpenGL ES 2 too
+    (no array constructors), which Qt uses on Wayland.
+  - Qt's engine silently skips calls of the form `a?.b[c]()`.
 - `STEWART_SOCKET` sets another socket path for both programs, to try changes next to a running Stewart.

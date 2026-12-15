@@ -1,0 +1,364 @@
+diff --git a/src/core/accents.ts b/src/core/accents.ts
+index 4e15f7e..ad81639 100644
+--- a/src/core/accents.ts
++++ b/src/core/accents.ts
+@@ -6,7 +6,7 @@
+ // The voice is here too: what the figure does on every word while it speaks.
+ // Each kind names its source in `why`. No React, no DOM.
+ import type { Activity } from "./activities.ts";
+-import { copyInto, type Feeling } from "./feelings.ts";
++import { layInto, type Feeling } from "./feelings.ts";
+ 
+ export const ACCENT_NAMES = ["up-nod", "hard-nod", "soft-nod", "small-beat", "eye-lead", "body-lift", "reverse", "gap", "hold", "take", "shake", "tilt", "look-away", "glance", "lean-in"] as const;
+ export type AccentName = (typeof ACCENT_NAMES)[number];
+@@ -833,15 +833,34 @@ export function accentTravel(state: Accents) {
+   };
+ }
+ 
++/** Whether nothing is moving or about to. */
++function resting(state: Accents) {
++  const { voice, trail, swell } = state;
++  if (voice.level !== 0 || voice.quiet < VOICE.breath || trail.x || trail.y || trail.vx || trail.vy || swell.value || swell.speed) return false;
++  if (voice.quick.value || voice.quick.speed || voice.head.value || voice.head.speed || voice.phrase.value || voice.phrase.speed || voice.tilt.value || voice.tilt.speed) return false;
++  for (let i = 0; i < CHANNELS.length; i++) {
++    const spring = state.springs[CHANNELS[i]];
++    if (spring.value || spring.speed || spring.to || spring.due.length) return false;
++  }
++  return true;
++}
++
+ /** Moves every number on by `dt` seconds, in small equal steps. */
+ export function accenting(state: Accents, dt: number) {
+   if (dt <= 0) return;
++  if (resting(state)) {
++    state.since += dt;
++    state.voice.clock += dt;
++    state.voice.quiet += dt;
++    return;
++  }
+   const steps = Math.ceil(dt / ACCENT.step);
+   const step = dt / steps;
+   for (let i = 0; i < steps; i++) {
+     state.since += step;
+-    for (const channel of CHANNELS) {
+-      const spring = state.springs[channel];
++    for (let c = 0; c < CHANNELS.length; c++) {
++      const spring = state.springs[CHANNELS[c]];
++      if (!spring.value && !spring.speed && !spring.to && !spring.due.length) continue;
+       while (spring.due.length && spring.due[0].time <= state.since) {
+         const next = spring.due.shift() as Due;
+         spring.to = next.to;
+@@ -962,7 +981,7 @@ export function held(value: number, [free, most]: readonly [number, number]) {
+ 
+ /** Writes a feeling with the accent's offsets on top into `out`. At rest `out` is the feeling exactly. */
+ export function accented(feeling: Feeling, state: Accents, out: Feeling): Feeling {
+-  copyInto(feeling, out);
++  layInto(feeling, out);
+   const now = state.springs;
+   const wide = held(now.wide.value, ACCENT.wideMost);
+   const squint = held(now.squint.value, ACCENT.squintMost);
+diff --git a/src/core/activities.ts b/src/core/activities.ts
+index f7bde9b..b2eddf6 100644
+--- a/src/core/activities.ts
++++ b/src/core/activities.ts
+@@ -3,7 +3,7 @@
+ // feeling: a turn of its colours round the colour wheel, a change to how fast
+ // they flow, a change to the eyes and the head, and a change to the feeling's
+ // own waves. Working gathers the figure into the ball. No React, no DOM.
+-import { copyInto, type Feeling } from "./feelings.ts";
++import { layInto, type Feeling } from "./feelings.ts";
+ 
+ export const ACTIVITY_NAMES = ["idle", "listening", "thinking", "speaking", "working"] as const;
+ export type Activity = (typeof ACTIVITY_NAMES)[number];
+@@ -78,12 +78,12 @@ export const ACTIVITY_VALUES = Object.fromEntries(ACTIVITY_NAMES.map((name) => [
+ 
+ /** Apply the activity at its current strength to the feeling as it is now. */
+ export function layered(feeling: Feeling, activity: Activity | Values, out: Feeling): Feeling {
+-  copyInto(feeling, out);
++  layInto(feeling, out);
+   const values = typeof activity === "string" ? ACTIVITY_VALUES[activity] : activity;
+   out.hue += values.hue * out.hueTake;
+   out.flowPace *= values.flowPace;
+-  for (const key of ADDED) out[key] += values[key];
+-  for (const key of SCALED) out[key] *= values[key];
+-  for (const key of WAVES) out[key] *= values[key];
++  for (let i = 0; i < ADDED.length; i++) out[ADDED[i]] += values[ADDED[i]];
++  for (let i = 0; i < SCALED.length; i++) out[SCALED[i]] *= values[SCALED[i]];
++  for (let i = 0; i < WAVES.length; i++) out[WAVES[i]] *= values[WAVES[i]];
+   return out;
+ }
+diff --git a/src/core/attention.ts b/src/core/attention.ts
+index 91e6c38..52a4186 100644
+--- a/src/core/attention.ts
++++ b/src/core/attention.ts
+@@ -53,8 +53,12 @@ function spring(value: number, speed: number, target: number, { hz, damping }: S
+ }
+ 
+ function springVec(value: Vec, speed: Vec, target: Vec, how: Spring, pace: number, dt: number) {
+-  [value.x, speed.x] = spring(value.x, speed.x, target.x, how, pace, dt);
+-  [value.y, speed.y] = spring(value.y, speed.y, target.y, how, pace, dt);
++  const x = spring(value.x, speed.x, target.x, how, pace, dt);
++  const y = spring(value.y, speed.y, target.y, how, pace, dt);
++  value.x = x[0];
++  speed.x = x[1];
++  value.y = y[0];
++  speed.y = y[1];
+ }
+ 
+ export function newMind(): Mind {
+diff --git a/src/core/feelings.ts b/src/core/feelings.ts
+index 3dc9914..f1eee7b 100644
+--- a/src/core/feelings.ts
++++ b/src/core/feelings.ts
+@@ -502,6 +502,20 @@ export function copyInto(from: Feeling, out: Feeling): Feeling {
+   return out;
+ }
+ 
++/** The feeling's numbers, without its colours. */
++const NUMBERS = (Object.keys(FEELINGS.calm) as (keyof Feeling)[]).filter((key) => key !== "ramp" && key !== "body") as (keyof Omit<Feeling, "ramp" | "body">)[];
++
++/** As copyInto(), for a copy whose colours are only read: it shares those of `from`. */
++export function layInto(from: Feeling, out: Feeling): Feeling {
++  for (let i = 0; i < NUMBERS.length; i++) out[NUMBERS[i]] = from[NUMBERS[i]];
++  out.ramp = from.ramp;
++  out.body = from.body;
++  return out;
++}
++
++/** Closer to its place than this and slower than ten times this a second, a spring is put there and left alone. */
++const ARRIVED = 1e-5;
++
+ /**
+  * The shapes of the head, shoulders and eyes. In an eased change the head's and
+  * shoulders' run a little past the new shape and settle back, as something
+@@ -557,15 +571,20 @@ export function easeNumbers(now: Fields, to: Fields, dt: number, over: number) {
+   let speeds = SPEEDS.get(now);
+   if (!speeds) SPEEDS.set(now, (speeds = {}));
+   const steps = Math.max(1, Math.ceil(dt * 240));
+-  for (const key of Object.keys(to) as (keyof Fields)[]) {
++  const keys = Object.keys(to) as (keyof Fields)[];
++  for (let k = 0; k < keys.length; k++) {
++    const key = keys[k];
+     const target = to[key];
+     const current = now[key];
+     if (typeof target !== "number" || current === undefined || (current === target && !speeds[key])) continue;
+     const shape = LOOSE.includes(key) && !EYES.has(key);
+     const w = base * (EYES.has(key) ? EASED.eyes : shape ? EASED.shapes : 1);
+-    const [value, speed] = sprung(current, speeds[key] ?? 0, target, w, shape ? EASED.shapeDamping : 1, dt, steps);
+-    now[key] = value;
+-    speeds[key] = speed;
++    const next = sprung(current, speeds[key] ?? 0, target, w, shape ? EASED.shapeDamping : 1, dt, steps);
++    const value = next[0];
++    const speed = next[1];
++    const there = Math.abs(target - value) < ARRIVED && Math.abs(speed) < 10 * ARRIVED;
++    now[key] = there ? target : value;
++    speeds[key] = there ? 0 : speed;
+   }
+ }
+ 
+@@ -581,9 +600,13 @@ export function feelEased(now: Feeling, to: Feeling, dt: number, over: number) {
+     const list = now[key];
+     const target = to[key];
+     for (let i = 0; i < target.length; i++) {
+-      const [value, speed] = sprung(list[i], colours[key][i] ?? 0, target[i], base * EASED.colours, 1, dt, steps);
+-      list[i] = value;
+-      colours[key][i] = speed;
++      if (list[i] === target[i] && !colours[key][i]) continue;
++      const next = sprung(list[i], colours[key][i] ?? 0, target[i], base * EASED.colours, 1, dt, steps);
++      const value = next[0];
++      const speed = next[1];
++      const there = Math.abs(target[i] - value) < ARRIVED && Math.abs(speed) < 10 * ARRIVED;
++      list[i] = there ? target[i] : value;
++      colours[key][i] = there ? 0 : speed;
+     }
+   }
+ }
+@@ -609,10 +632,20 @@ export function drifting(colours: number[], clock: number, swing: number, out: n
+   for (let i = 0; i < colours.length; i += 3) {
+     const n = i / 3;
+     const angle = turn + swing * (Math.sin(clock * 0.47 + n * 1.3) + 0.6 * Math.sin(clock * 0.83 + n * 2.9));
+-    const [r, g, b] = turned([colours[i], colours[i + 1], colours[i + 2]], angle);
+-    out[i] = r;
+-    out[i + 1] = g;
+-    out[i + 2] = b;
++    // turned(), without an array for every colour.
++    const r = colours[i];
++    const g = colours[i + 1];
++    const b = colours[i + 2];
++    const y = 0.299 * r + 0.587 * g + 0.114 * b;
++    const p = 0.596 * r - 0.274 * g - 0.322 * b;
++    const q = 0.211 * r - 0.523 * g + 0.312 * b;
++    const cos = Math.cos((angle * Math.PI) / 180);
++    const sin = Math.sin((angle * Math.PI) / 180);
++    const p2 = cos * p - sin * q;
++    const q2 = sin * p + cos * q;
++    out[i] = Math.min(1, Math.max(0, y + 0.956 * p2 + 0.621 * q2));
++    out[i + 1] = Math.min(1, Math.max(0, y - 0.272 * p2 - 0.647 * q2));
++    out[i + 2] = Math.min(1, Math.max(0, y - 1.106 * p2 + 1.703 * q2));
+   }
+   return out;
+ }
+diff --git a/src/core/gl.ts b/src/core/gl.ts
+index 6d566cb..ba32394 100644
+--- a/src/core/gl.ts
++++ b/src/core/gl.ts
+@@ -1,79 +1,31 @@
+-// Small WebGL helpers. No React.
+-import { FRAGMENT, VERTEX } from "./shader/shader.ts";
+-
+-function compile(gl: WebGLRenderingContext, type: number, source: string) {
+-  const shader = gl.createShader(type);
+-  if (!shader) throw new Error("Could not create shader");
+-  gl.shaderSource(shader, source);
+-  gl.compileShader(shader);
+-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+-    throw new Error(gl.getShaderInfoLog(shader) ?? "Shader compile failed");
+-  }
+-  return shader;
+-}
++// Instead of WebGL: the uniforms go into one buffer, laid out as the shader has them, which qml/Visi.qml hands to the
++// scene graph (src/visicanvas.cpp). build.mjs writes layout.ts. A uniform that is not in it is a constant in the shader.
++import { LAYOUT } from "./layout.ts";
+ 
+ export type Program = {
+-  /** Sets a float, vec2, vec3 or vec4 uniform by name. */
+   set: (name: string, x: number, y?: number, z?: number, w?: number) => void;
+-  /** Sets an array of vec2, vec3 or vec4 uniforms from a flat list. */
+   setList: (name: string, size: 2 | 3 | 4, values: number[]) => void;
+-  /** Uploads RGBA bytes as a smoothly read texture on `unit` and points a sampler at it. A later call writes over the same texture. */
+   table: (name: string, unit: number, width: number, height: number, bytes: Uint8Array) => void;
+ };
+ 
+-/** Compiles the figure's shader and binds a full-screen triangle. */
+-export function createProgram(gl: WebGLRenderingContext): Program {
+-  const program = gl.createProgram();
+-  if (!program) throw new Error("Could not create program");
+-  gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX));
+-  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT));
+-  gl.linkProgram(program);
+-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+-    throw new Error(gl.getProgramInfoLog(program) ?? "Program link failed");
+-  }
+-  gl.useProgram(program);
+-
+-  const buffer = gl.createBuffer();
+-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+-  const position = gl.getAttribLocation(program, "aPos");
+-  gl.enableVertexAttribArray(position);
+-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
++type Surface = { uniforms: Float32Array; table: (width: number, height: number, bytes: ArrayBuffer) => void };
+ 
+-  const cache = new Map<string, WebGLUniformLocation | null>();
+-  const locate = (name: string) => {
+-    if (!cache.has(name)) cache.set(name, gl.getUniformLocation(program, name));
+-    return cache.get(name) ?? null;
+-  };
+-  const textures = new Map<number, WebGLTexture | null>();
++export function createProgram(gl: unknown): Program {
++  const { uniforms, table } = gl as Surface;
+   return {
+     set(name, x, y, z, w) {
+-      const at = locate(name);
+-      if (y === undefined) gl.uniform1f(at, x);
+-      else if (z === undefined) gl.uniform2f(at, x, y);
+-      else if (w === undefined) gl.uniform3f(at, x, y, z);
+-      else gl.uniform4f(at, x, y, z, w);
+-    },
+-    table(name, unit, width, height, bytes) {
+-      gl.activeTexture(gl.TEXTURE0 + unit);
+-      if (!textures.has(unit)) {
+-        textures.set(unit, gl.createTexture());
+-        gl.bindTexture(gl.TEXTURE_2D, textures.get(unit) ?? null);
+-        // WebGL 1 reads a texture whose sides are not powers of two only when it is clamped and has no mipmaps.
+-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+-        gl.uniform1i(locate(name), unit);
+-      }
+-      gl.bindTexture(gl.TEXTURE_2D, textures.get(unit) ?? null);
+-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
++      const at = LAYOUT[name];
++      if (at === undefined) return;
++      uniforms[at] = x;
++      if (y !== undefined) uniforms[at + 1] = y;
++      if (z !== undefined) uniforms[at + 2] = z;
++      if (w !== undefined) uniforms[at + 3] = w;
+     },
+     setList(name, size, values) {
+-      const at = locate(name);
+-      if (size === 2) gl.uniform2fv(at, values);
+-      else if (size === 3) gl.uniform3fv(at, values);
+-      else gl.uniform4fv(at, values);
++      const at = LAYOUT[name];
++      // Every element of an array begins at a multiple of four floats.
++      for (let i = 0, to = at; i < values.length; i += size, to += 4) for (let part = 0; part < size; part++) uniforms[to + part] = values[i + part];
+     },
++    table: (_name, _unit, width, height, bytes) => table(width, height, bytes.buffer as ArrayBuffer),
+   };
+ }
+diff --git a/src/core/melt.ts b/src/core/melt.ts
+index 4dc9957..3b909e7 100644
+--- a/src/core/melt.ts
++++ b/src/core/melt.ts
+@@ -218,7 +218,7 @@ export function melting(
+       // The jiggle chases how fast the shape is changing, loosely. When the
+       // change stops it swings past rest and rings down, as a blob of water does.
+       // Turning to the pointer flattens it a little too.
+-      [melt.wobble, melt.wobbleSpeed] = settle(
++      const wobbled = settle(
+         melt.wobble,
+         melt.wobbleSpeed,
+         BALL.wobblePush * melt.speed - BALL.stirPush * Math.min(stir, 4),
+@@ -226,6 +226,8 @@ export function melting(
+         BALL.wobbleDamping,
+         dt / steps,
+       );
++      melt.wobble = wobbled[0];
++      melt.wobbleSpeed = wobbled[1];
+     }
+     // The change only ever approaches its end. Close enough is put exactly there, so the figure at rest is whole.
+     if (Math.abs(melt.amount - target) < 0.0015 && Math.abs(melt.speed) < 0.01) {
+diff --git a/src/core/sprouts.ts b/src/core/sprouts.ts
+index ad38bdf..fd745b0 100644
+--- a/src/core/sprouts.ts
++++ b/src/core/sprouts.ts
+@@ -192,6 +192,8 @@ function sprung(value: number, speed: number, to: number, hz: number, damping: n
+ export function sprouting(sprouts: Sprouts, to: Feeling, clock: number, figure: Figure, wide: number, tall: number, grow: number, still: boolean, dt: number) {
+   const amount = smooth(OUT_FROM, OUT_BY, to.sprout) * Math.min(1, Math.max(0, grow));
+   const out = amount > LEAST;
++  // Strokes that are all inside the head are not drawn, and start afresh in their place when they come out.
++  if (!out && sprouts.blobs.every((blob) => blob.length === 0 && blob.lengthSpeed === 0)) return;
+   const wanted = out ? wantedFor(to, clock, figure, wide, tall, amount) : null;
+   // In small equal steps, so a slow frame cannot throw a spring.
+   const steps = still ? 1 : Math.max(1, Math.ceil(dt * 120));
+@@ -215,10 +217,16 @@ export function sprouting(sprouts: Sprouts, to: Feeling, clock: number, figure:
+     // Each stroke's springs are a little faster or slower than its neighbours', so the row never moves as one.
+     const own = 1 + 0.22 * Math.sin(i * 2.4 + 1);
+     for (let s = 0; s < steps; s++) {
+-      [blob.place, blob.placeSpeed] = sprung(blob.place, blob.placeSpeed, want.place, SPRING.place.hz * own, SPRING.place.damping, step);
+-      [blob.aim, blob.aimSpeed] = sprung(blob.aim, blob.aimSpeed, want.aim, SPRING.aim.hz * own, SPRING.aim.damping, step);
+-      [blob.length, blob.lengthSpeed] = sprung(blob.length, blob.lengthSpeed, want.length, SPRING.length.hz * own, SPRING.length.damping, step);
+-      if (blob.length < 0) {
++      const place = sprung(blob.place, blob.placeSpeed, want.place, SPRING.place.hz * own, SPRING.place.damping, step);
++      const aim = sprung(blob.aim, blob.aimSpeed, want.aim, SPRING.aim.hz * own, SPRING.aim.damping, step);
++      const length = sprung(blob.length, blob.lengthSpeed, want.length, SPRING.length.hz * own, SPRING.length.damping, step);
++      blob.place = place[0];
++      blob.placeSpeed = place[1];
++      blob.aim = aim[0];
++      blob.aimSpeed = aim[1];
++      blob.length = length[0];
++      blob.lengthSpeed = length[1];
++      if (blob.length < 0 || (!out && blob.length < 1e-5)) {
+         blob.length = 0;
+         blob.lengthSpeed = 0;
+       }
+@@ -237,6 +245,7 @@ export function sprouting(sprouts: Sprouts, to: Feeling, clock: number, figure:
+  * none is out.
+  */
+ export function sproutsOut(sprouts: Sprouts, figure: Figure, turn: readonly [number, number, number], wide: number, tall: number, shrink: number, ends: number[], fat: number[]) {
++  if (sprouts.blobs.every((blob) => blob.length === 0)) return -1;
+   const oval = ovalFor(figure, wide, tall);
+   // The head's turn, as turnMatrix() in shader.ts builds it. Only what moves a point in the head's middle plane is needed.
+   const cy = Math.cos(turn[0]);

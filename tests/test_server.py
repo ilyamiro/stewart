@@ -236,6 +236,24 @@ class Typed(unittest.TestCase):
             actions._answer("2+2")
             say_sync.assert_called_once()
 
+    def test_feeling_goes_to_the_face_and_is_not_said(self):
+        actions, _ = load_antigravity()
+        session = mock.Mock(conversation="c1")
+        with mock.patch.object(actions, "_session", session), mock.patch.object(api, "say_sync") as say_sync:
+            for answer, said in (("<warm> Рад помочь.", mock.call("Рад помочь.", cache=False, feeling="warm")),
+                                 ("<br> Вот.", mock.call("<br> Вот.", cache=False)),
+                                 ("Готово.", mock.call("Готово.", cache=False))):
+                session.ask.return_value = answer
+                actions._answer("спасибо")
+                self.assertEqual(say_sync.call_args, said)
+            session.ask.side_effect = actions.SessionError("no answer")
+            actions._answer("спасибо")
+            self.assertEqual(say_sync.call_args.kwargs["feeling"], "deflated")
+            session.ask.side_effect, session.ask.return_value = None, "<curious> А **зачем**?"
+            actions._answer("спасибо", typed=True)
+        message = api.conversations.messages[-1]
+        self.assertEqual((message["text"], message["feeling"]), ("А **зачем**?", "curious"))
+
     def test_traced(self):
         actions, _ = load_antigravity()
         session = mock.Mock(conversation="c1", ask=mock.Mock(return_value="-"))
@@ -342,6 +360,11 @@ class AgentProgress(unittest.TestCase):
         for text in ("Го", "тово"):
             self.progress.step({"step_type": "agent_response", "state": "ACTIVE", "text_delta": text})
         self.assertEqual(self.streamed(), ["Го", "Готово"])
+
+    def test_feeling_is_not_streamed(self):
+        for text in ("<wa", "rm> Рад", " помочь"):
+            self.progress.step({"step_type": "agent_response", "state": "ACTIVE", "text_delta": text})
+        self.assertEqual(self.streamed(), ["Рад", "Рад помочь"])
 
     def test_overheard_speech_is_not_streamed(self):
         self.progress.step({"step_type": "agent_response", "state": "DONE", "text_delta": "-"})

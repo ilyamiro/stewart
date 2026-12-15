@@ -8,6 +8,7 @@ Flickable {
 
     // New messages keep the end in view, unless the user has scrolled up.
     property bool following: true
+    property real inset: 24 // what is kept free to the left of the messages
 
     function follow() {
         if (following)
@@ -78,8 +79,8 @@ Flickable {
     Column {
         id: column
         y: 24
-        width: Math.min(view.width - 48, Theme.column)
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: Math.max(view.inset, (view.width - width) / 2)
+        width: Math.min(view.width - view.inset - 24, Theme.column)
         spacing: 16
 
         Repeater {

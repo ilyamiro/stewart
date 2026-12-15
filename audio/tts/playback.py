@@ -27,6 +27,7 @@ log = logging.getLogger("tts.playback")
 pa_lock = threading.RLock()
 _pa = None
 _pa_failed = False
+on_sound = None  # called with each chunk (samples, rate) the moment it begins to play; it must return at once
 
 
 def portaudio():
@@ -63,6 +64,7 @@ class OutputStream:
         import pyaudio
         with pa_lock, silence_c_stderr():
             self._stream = pa.open(format=pyaudio.paFloat32, channels=channels, rate=int(rate), output=True)
+        self._rate = int(rate)
         self._queue = queue.Queue()
         self._thread = threading.Thread(target=self._play, daemon=True, name="Audio-Out")
         self._thread.start()
@@ -75,8 +77,10 @@ class OutputStream:
                 break
             if failed:
                 continue
+            if on_sound is not None:
+                on_sound(chunk, self._rate)
             try:
-                self._stream.write(chunk)
+                self._stream.write(chunk.tobytes())
             except Exception as e:
                 failed = True
                 log.error(f"Audio output error: {e}")
@@ -94,7 +98,7 @@ class OutputStream:
         if len(samples):
             import numpy as np
 
-            self._queue.put(np.ascontiguousarray(samples, dtype=np.float32).tobytes())
+            self._queue.put(np.ascontiguousarray(samples, dtype=np.float32))
 
     def close(self):
         self._queue.put(None)

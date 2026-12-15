@@ -129,10 +129,13 @@ void Client::receive(const QVariantMap &event)
         if (message.value(u"type"_s) == "assistant"_L1)
             setStream({});
         m_messages.put(message);
+        emit happened(message);
     } else if (type == "partial"_L1) {
         setPartial(event.value(u"text"_s).toString());
     } else if (type == "voice"_L1) {
         setVoice(event.value(u"bands"_s).toList());
+    } else if (type == "loudness"_L1) {
+        emit sounded(event.value(u"levels"_s).toList(), event.value(u"step"_s).toDouble());
     } else if (type == "stream"_L1) {
         setStream(event.value(u"text"_s).toString());
     } else if (type == "settings"_L1) {

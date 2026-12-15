@@ -2,6 +2,8 @@ import threading
 import unittest
 from unittest import mock
 
+import numpy as np
+
 from tests.helpers import api
 
 
@@ -52,3 +54,18 @@ class Speaking(unittest.TestCase):
             self.assertEqual(api.speech.tts.speed, 1.5)
             self.assertNotEqual(api.speech._cache_key("Да", 94, None), usual)
             self.assertNotIn("speed", usual)  # phrases kept on disk before remain in use
+
+    def test_loudness_is_shown(self):
+        rate = 24000
+        tone = np.sin(np.arange(rate) * 2 * np.pi * 200 / rate).astype(np.float32)
+        tone[rate // 2:] *= 0.25
+        events = []
+        with mock.patch.object(api.events, "_subscribers", [events.append]):
+            api.speech._show_loudness(tone, rate)
+            self.assertEqual(events, [])  # not Stewart's speech
+            with mock.patch.object(api.speech, "is_speaking", True):
+                api.speech._show_loudness(tone[:, None], rate)
+                api.speech._show_loudness(np.zeros(100, np.float32), rate)
+        loud, silent = [event.details["levels"] for event in events]
+        self.assertEqual((len(loud), loud[0], loud[-1]), (25, 1.0, 0.25))
+        self.assertEqual(silent, [0.0])

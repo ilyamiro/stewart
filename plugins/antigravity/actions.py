@@ -30,6 +30,9 @@ MOST_DONE = 10  # voice commands the agent is told of, the latest ones
 LONGEST = 150  # characters of what one of them showed or said
 MAX_OUTPUT = 20000  # characters of a command's output shown in the desktop app
 NOT_FOR_ME = "-"  # the agent's answer to overheard speech, see prompt.txt
+# What an answer may begin with, see prompt.txt: how Stewart's face in the desktop app looks along with it
+FEELING = re.compile(r"\s*<(calm|warm|delighted|curious|unsure|startled|deflated|docile)>\s*", re.IGNORECASE)
+BEGUN_FEELING = re.compile(r"\s*<\w{0,9}")
 # What agy puts before a command's output
 EXIT_CODE = re.compile(r"Command exited with code (-?\d+)\.\n\n(?:Command output:\n|No output from the command\.)?")
 settings = app.config["plugins"]["antigravity"]
@@ -209,6 +212,12 @@ def _notes(request) -> str:
     return f"\n[{notes}]" if notes else ""
 
 
+def _feeling(answer) -> tuple:
+    """The feeling an answer begins with, or None, and the answer without it."""
+    feeling = FEELING.match(answer)
+    return (feeling[1].lower(), answer[feeling.end():]) if feeling else (None, answer)
+
+
 def _trace(message, **fields):
     """Records in the request's trace what the agent made of it (see app.trace())."""
     if message is not None:
@@ -225,8 +234,9 @@ class _Progress:
     def step(self, step):
         if step["step_type"] == "agent_response":
             self.text += step.get("text_delta") or ""
-            if self.text.strip() != NOT_FOR_ME:
-                app.events.publish("stream", text=self.text)
+            text = _feeling(self.text)[1]
+            if text.strip() != NOT_FOR_ME and not BEGUN_FEELING.fullmatch(text):
+                app.events.publish("stream", text=text)
         elif step["step_type"] == "tool":
             self.text = ""
             tool, index = step["tool_info"], step.get("step_index")
@@ -267,6 +277,7 @@ def _answer(request, typed=False, message=None, taken=None):
         app.runtime.delete(key)
         _resume(None)
     progress = _Progress()
+    feeling = None
     app.events.publish("status", thinking=True)
     try:
         started = time.time()
@@ -274,7 +285,7 @@ def _answer(request, typed=False, message=None, taken=None):
         asked = time.time()
         _trace(message, model=settings["model"], sent=sent, told=started, waited=round(started - (taken or started), 2),
                looked_up=round(asked - started, 2))
-        answer = _session.ask(sent, settings["timeout-typed" if typed else "timeout"], progress.step)
+        feeling, answer = _feeling(_session.ask(sent, settings["timeout-typed" if typed else "timeout"], progress.step))
         _trace(message, answered=round(time.time() - asked, 2), silent=answer == NOT_FOR_ME)
         log.info(f"'{request}' answered in {time.time() - started:.1f} s: {answer}")
         app.runtime.write(key, {"id": _session.conversation, "time": time.time()})
@@ -285,16 +296,18 @@ def _answer(request, typed=False, message=None, taken=None):
         log.error(f"No answer to '{request}': {e}")
         _trace(message, error=str(e))
         answer = app.locales.translate("antigravity", "failed")
+        feeling = "deflated"
     finally:
         progress.end()
     if answer == NOT_FOR_ME:
         return
     print(f'Stewart: "{answer}"')
     _asked = answer.rstrip(' \t\n"\'»)\u201d').endswith("?")
+    felt = {"feeling": feeling} if feeling else {}
     if typed:
-        app.conversations.add("assistant", text=answer)
+        app.conversations.add("assistant", text=answer, **felt)
     else:
-        app.say_sync(answer, cache=False)
+        app.say_sync(answer, cache=False, **felt)
     _answered = time.time()
 
 

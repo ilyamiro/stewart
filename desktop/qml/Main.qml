@@ -171,7 +171,10 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
-                    Conversation { anchors.fill: parent }
+                    Conversation {
+                        anchors.fill: parent
+                        inset: visi.visible ? visi.room : 24
+                    }
                     Fade { anchors.top: parent.top }
                     Fade {
                         anchors.bottom: parent.bottom
@@ -207,13 +210,22 @@ ApplicationWindow {
 
                 Composer {
                     id: composer
-                    Layout.alignment: Qt.AlignHCenter
+                    readonly property real inset: visi.visible ? visi.room - 6 : 18
                     Layout.fillWidth: true
                     Layout.maximumWidth: Theme.column + 24
-                    Layout.leftMargin: 18
+                    Layout.leftMargin: Math.max(inset, (parent.width - Layout.maximumWidth) / 2)
                     Layout.rightMargin: 18
                     Layout.bottomMargin: 18
+                    onTyped: visi.watch(composer)
                 }
+            }
+
+            Visi {
+                id: visi
+                readonly property real room: 112 // what it takes of the chat's width
+                x: (room - width) / 2 - 2
+                anchors.bottom: parent.bottom
+                visible: parent.width >= 520
             }
 
             Launcher {

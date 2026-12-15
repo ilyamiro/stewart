@@ -63,6 +63,8 @@ signals:
     void streamChanged();
     void settingsChanged();
     void valuesChanged();
+    void happened(const QVariantMap &message); // it was added or changed just now, not only loaded
+    void sounded(const QVariantList &levels, double step); // how loud the sound that begins now is, every `step` seconds
 
 private:
     void connectToStewart();

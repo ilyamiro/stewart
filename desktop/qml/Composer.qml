@@ -7,6 +7,7 @@ Rectangle {
 
     readonly property bool thinking: Client.status.thinking === true
     readonly property bool filled: input.text.trim() !== ""
+    signal typed()
 
     function submit() {
         if (!filled || !Client.connected)
@@ -55,6 +56,7 @@ Rectangle {
                 bottomPadding: 7
                 background: null
                 focus: true
+                onTextChanged: if (text !== "") composer.typed()
                 Keys.onPressed: event => {
                     if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
                         event.accepted = true
