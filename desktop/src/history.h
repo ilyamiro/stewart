@@ -8,8 +8,14 @@
 // Where Stewart keeps its state, as in utils/constants.py.
 QString stateDirectory();
 
-// The conversations as {id, title, time}, the latest first.
+// The conversations as {id, title, time, pinned}: the pinned ones first, each the latest first.
 QVariantList savedChats();
+
+// Pins a conversation or unpins it.
+void pinSavedChat(const QString &chat, bool pinned);
+
+// Deletes a conversation for good.
+void deleteSavedChat(const QString &chat);
 
 // The last messages of a conversation.
 QVariantList savedMessages(const QString &chat);

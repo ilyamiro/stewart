@@ -106,6 +106,23 @@ class ConversationsTest(unittest.TestCase):
         self.assertEqual((self.conversations.chats(), self.conversations.messages), ([], []))
         self.assertEqual(list(self.directory.iterdir()), [])
 
+    def test_pin(self):
+        self.conversations.add("user", text="a")
+        first = self.conversations.current
+        self.conversations.new()
+        self.conversations.add("user", text="b")
+        second = self.conversations.current
+        self.conversations.pin(first, True)
+        self.conversations.pin("missing", True)
+        titles = [(c["title"], c["pinned"]) for c in self.conversations.chats()]
+        self.assertEqual(titles, [("a", True), ("b", False)])
+        self.assertEqual([c["pinned"] for c in self.load().chats()], [True, False])  # kept
+        self.conversations.pin(first, False)
+        self.assertEqual([c["id"] for c in self.conversations.chats()], [second, first])
+        self.conversations.pin(second, True)
+        self.conversations.delete(second)
+        self.assertEqual(sorted(p.name for p in self.directory.iterdir()), [f"{first}.jsonl"])
+
 
 class ServerTest(unittest.TestCase):
     def setUp(self):

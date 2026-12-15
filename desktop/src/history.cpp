@@ -3,8 +3,10 @@
 #include <QDir>
 #include <QFile>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -13,6 +15,7 @@ using namespace Qt::StringLiterals;
 
 static constexpr int maxMessages = 200; // as many as Stewart sends
 static constexpr int titleLength = 60;
+static constexpr auto pinnedFile = "pinned.json"_L1; // the ids of the pinned conversations
 
 QString stateDirectory()
 {
@@ -50,8 +53,31 @@ static QList<QVariantMap> load(const QString &chat)
     return messages;
 }
 
+static QStringList pinnedChats()
+{
+    QFile file(directory().filePath(pinnedFile));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QVariant(QJsonDocument::fromJson(file.readAll()).array().toVariantList()).toStringList();
+}
+
+// As api/conversations.py writes it: no file when nothing is pinned.
+static void writePinned(const QStringList &pinned)
+{
+    if (pinned.isEmpty()) {
+        QFile::remove(directory().filePath(pinnedFile));
+        return;
+    }
+    QSaveFile file(directory().filePath(pinnedFile));
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(QJsonDocument(QJsonArray::fromStringList(pinned)).toJson(QJsonDocument::Compact));
+        file.commit();
+    }
+}
+
 QVariantList savedChats()
 {
+    const QStringList pinned = pinnedChats();
     QList<QVariantMap> chats;
     for (const QFileInfo &file : directory().entryInfoList({u"*.jsonl"_s}, QDir::Files)) {
         QVariantMap chat;
@@ -62,16 +88,39 @@ QVariantList savedChats()
                 QString title = message.value(u"text"_s).toString().simplified();
                 if (title.size() > titleLength)
                     title = title.left(titleLength).trimmed() + u'…';
-                chat = {{u"id"_s, file.completeBaseName()}, {u"title"_s, title}};
+                chat = {{u"id"_s, file.completeBaseName()}, {u"title"_s, title},
+                        {u"pinned"_s, pinned.contains(file.completeBaseName())}};
             }
             chat[u"time"_s] = message.value(u"time"_s);
         }
         if (!chat.isEmpty())
             chats << chat;
     }
-    std::ranges::sort(chats, std::ranges::greater(),
-                      [](const QVariantMap &chat) { return chat.value(u"time"_s).toDouble(); });
+    std::ranges::sort(chats, std::ranges::greater(), [](const QVariantMap &chat) {
+        return std::pair(chat.value(u"pinned"_s).toBool(), chat.value(u"time"_s).toDouble());
+    });
     return QVariantList(chats.cbegin(), chats.cend());
+}
+
+void pinSavedChat(const QString &chat, bool pinned)
+{
+    QStringList chats = pinnedChats();
+    if (chats.contains(chat) == pinned || !directory().exists(chat + ".jsonl"_L1))
+        return;
+    chats.removeAll(chat);
+    if (pinned)
+        chats << chat;
+    writePinned(chats);
+}
+
+void deleteSavedChat(const QString &chat)
+{
+    if (chat.contains(u'/') || chat.startsWith(u'.'))
+        return;
+    directory().remove(chat + ".jsonl"_L1);
+    QStringList chats = pinnedChats();
+    if (chats.removeAll(chat))
+        writePinned(chats);
 }
 
 QVariantList savedMessages(const QString &chat)

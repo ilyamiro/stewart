@@ -444,7 +444,7 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   answered. A command's message gets `ended` when it is no longer running.
 - What the app shows is what Stewart continues with. While Stewart is not running, the app lists and opens the saved
   conversations itself (`src/history.cpp`, which reads the format `api/conversations.py` writes) and begins with a new
-  one. Its Start button passes the one shown in `STEWART_CHAT` (an id, or `new`); to a Stewart started otherwise the
+  one; it also deletes and pins them then, in the same files (the pinned ones are listed in `pinned.json`). Its Start button passes the one shown in `STEWART_CHAT` (an id, or `new`); to a Stewart started otherwise the
   app sends `open_chat` or `new_chat` once connected. An app opened while Stewart runs shows Stewart's conversation.
 - Settings (Ctrl+,): `utils/settings.py` describes them to the app and is the only place that writes them, keeping the
   comments and order of the YAML files. A running Stewart does this for the app through the socket and applies what is

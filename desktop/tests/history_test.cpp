@@ -48,6 +48,27 @@ private slots:
         QCOMPARE(chats[1].toMap()["time"], 4.5);
     }
 
+    void pinAndDelete()
+    {
+        pinSavedChat(u"old"_s, true);
+        pinSavedChat(u"missing"_s, true);
+        QVariantList chats = savedChats();
+        QCOMPARE(chats[0].toMap()["id"], u"old"_s);
+        QCOMPARE(chats[0].toMap()["pinned"], true);
+        QCOMPARE(chats[1].toMap()["pinned"], false);
+
+        pinSavedChat(u"old"_s, false);
+        QCOMPARE(savedChats()[0].toMap()["id"], u"late"_s);
+
+        pinSavedChat(u"late"_s, true);
+        deleteSavedChat(u"../late"_s);
+        deleteSavedChat(u"late"_s);
+        chats = savedChats();
+        QCOMPARE(chats.size(), 1);
+        QCOMPARE(chats[0].toMap()["id"], u"old"_s);
+        QVERIFY(!QFile::exists(m_state.filePath(u"conversations/pinned.json"_s)));
+    }
+
     void messages()
     {
         write(u"chat"_s, "{'id':'1','type':'tool','state':'running'}\n"

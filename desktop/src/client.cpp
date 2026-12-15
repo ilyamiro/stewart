@@ -237,7 +237,22 @@ void Client::openChat(const QString &id)
 
 void Client::deleteChat(const QString &id)
 {
-    write({{u"type"_s, u"delete_chat"_s}, {u"id"_s, id}});
+    if (connected())
+        return write({{u"type"_s, u"delete_chat"_s}, {u"id"_s, id}});
+    deleteSavedChat(id);
+    m_chats = savedChats();
+    emit chatsChanged();
+    if (id == m_chat)
+        show({}, {});
+}
+
+void Client::pinChat(const QString &id, bool pinned)
+{
+    if (connected())
+        return write({{u"type"_s, u"pin_chat"_s}, {u"id"_s, id}, {u"pinned"_s, pinned}});
+    pinSavedChat(id, pinned);
+    m_chats = savedChats();
+    emit chatsChanged();
 }
 
 void Client::loadSettings()

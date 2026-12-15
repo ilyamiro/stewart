@@ -9,6 +9,7 @@ step seconds) and "settings" (see utils/settings.py;
 restart: whether some of them wait for a restart). On connecting it gets the status, the chats and the current chat.
 
 Received: {"type": "send", "text"}, "stop" (the agent), "new_chat", {"type": "open_chat" / "delete_chat", "id"},
+{"type": "pin_chat", "id", "pinned"},
 "settings", {"type": "set", "key", "value"}, both answered with "settings", and "restart".
 """
 import asyncio
@@ -125,6 +126,8 @@ class Server:
                     self.api.conversations.open(message["id"])
                 case "delete_chat":
                     self.api.conversations.delete(message["id"])
+                case "pin_chat":
+                    self.api.conversations.pin(message["id"], bool(message["pinned"]))
         except Exception:
             log.exception(f"Could not handle {message}")
 

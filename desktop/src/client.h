@@ -45,6 +45,7 @@ public:
     Q_INVOKABLE void newChat();
     Q_INVOKABLE void openChat(const QString &id);
     Q_INVOKABLE void deleteChat(const QString &id);
+    Q_INVOKABLE void pinChat(const QString &id, bool pinned);
     Q_INVOKABLE void loadSettings();
     Q_INVOKABLE void setValue(const QString &key, const QVariant &value);
     Q_INVOKABLE void restartStewart();

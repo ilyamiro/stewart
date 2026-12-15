@@ -12,6 +12,7 @@ log = logging.getLogger("API: conversations")
 DIRECTORY = USER_STATE_DIR / "conversations"
 NEW_AFTER = 12 * 3600  # seconds without requests after which the next one starts a new conversation
 TITLE_LENGTH = 60
+PINNED = "pinned.json"  # the ids of the pinned conversations
 
 
 class Conversations:
@@ -24,6 +25,8 @@ class Conversations:
     command, the `request` it was said in and the `answer` its action gave) or unmatched (no
     command was found in the request). A request has a `trace` too, for the analysis of the sessions (see trace()).
 
+    The pinned ones are listed in pinned.json, which the desktop app also changes while Stewart is not running.
+
     Published events: "message" (added or changed), "chat" (another conversation was opened: `id`, `messages`) and
     "chats" (the list of conversations changed).
     """
@@ -34,6 +37,7 @@ class Conversations:
         self.directory = directory
         self._lock = threading.RLock()
         self._chats = self._load_chats()  # id -> {"id", "title", "time"}; only those with a request
+        self._pinned = self._load_pinned()
         # The desktop app starts Stewart with the conversation it shows, or with "new".
         chosen = os.environ.pop("STEWART_CHAT", None)
         self.current = chosen or runtime.read("conversation")
@@ -48,9 +52,10 @@ class Conversations:
             self._last_request = time.time()
 
     def chats(self) -> list:
-        """The conversations, the latest first."""
+        """The conversations as {id, title, time, pinned}: the pinned ones first, each the latest first."""
         with self._lock:
-            return sorted(self._chats.values(), key=lambda chat: chat["time"], reverse=True)
+            chats = [{**chat, "pinned": chat["id"] in self._pinned} for chat in self._chats.values()]
+            return sorted(chats, key=lambda chat: (chat["pinned"], chat["time"]), reverse=True)
 
     def add(self, message_type: str, **fields) -> dict:
         """Adds a message to the current conversation and returns it."""
@@ -106,11 +111,20 @@ class Conversations:
             if chat in self._chats and chat != self.current:
                 self._open(chat, self._load(chat))
 
+    def pin(self, chat: str, pinned: bool):
+        with self._lock:
+            if chat not in self._chats or (chat in self._pinned) == pinned:
+                return
+            self._write_pinned([c for c in self._pinned if c != chat] + ([chat] if pinned else []))
+            self.events.publish("chats", chats=self.chats())
+
     def delete(self, chat: str):
         with self._lock:
             if self._chats.pop(chat, None) is None:
                 return
             self._path(chat).unlink(missing_ok=True)
+            if chat in self._pinned:
+                self._write_pinned([c for c in self._pinned if c != chat])
             self.events.publish("chats", chats=self.chats())
             if chat == self.current:
                 self.new()
@@ -153,6 +167,27 @@ class Conversations:
             if message.get("state") == "running":
                 message["state"] = "stopped"
         return list(messages.values())
+
+    def _load_pinned(self) -> list:
+        try:
+            pinned = json.loads((self.directory / PINNED).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return [chat for chat in pinned if isinstance(chat, str) and chat in self._chats]
+
+    def _write_pinned(self, pinned):
+        self._pinned = pinned
+        path = self.directory / PINNED
+        try:
+            if not pinned:
+                path.unlink(missing_ok=True)
+                return
+            self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            temporary = path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(pinned), encoding="utf-8")
+            temporary.replace(path)
+        except OSError as e:
+            log.error(f"Could not save the pinned conversations: {e}")
 
     def _load_chats(self) -> dict:
         chats = {}

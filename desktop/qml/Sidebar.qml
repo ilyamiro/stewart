@@ -81,7 +81,7 @@ Rectangle {
             Layout.topMargin: 18
             Layout.bottomMargin: 6
             visible: chats.count > 0
-            text: "Recent"
+            text: Client.chats[0]?.pinned ? "Pinned" : "Recent"
             color: Theme.faint
             font.pixelSize: 12
         }
@@ -98,51 +98,80 @@ Rectangle {
             clip: true
             ScrollBar.vertical: Scroll {}
 
-            delegate: AbstractButton {
-                id: entry
+            delegate: Column {
+                id: row
                 required property var modelData
-                property bool confirming: false
-                readonly property bool current: modelData.id === Client.chat
+                required property int index
 
                 width: ListView.view.width
-                implicitHeight: 34
-                text: modelData.title
-                onClicked: {
-                    Client.openChat(modelData.id)
-                    sidebar.chosen()
-                }
-                onHoveredChanged: if (!hovered) confirming = false
+                spacing: 2
 
-                background: ButtonSurface {
-                    button: entry
-                    color: entry.current ? Theme.selected : "transparent"
+                Text { // where the pinned ones end
+                    visible: row.index > 0 && !row.modelData.pinned && Client.chats[row.index - 1].pinned
+                    leftPadding: 9
+                    topPadding: 16
+                    bottomPadding: 4
+                    text: "Recent"
+                    color: Theme.faint
+                    font.pixelSize: 12
                 }
-                contentItem: RowLayout {
-                    spacing: 2
-                    Text {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 9
-                        Layout.rightMargin: 4
-                        text: entry.confirming ? "Delete this chat?" : entry.text
-                        textFormat: Text.PlainText
-                        color: entry.current || entry.hovered ? Theme.text : Theme.muted
-                        elide: Text.ElideRight
-                        font.pixelSize: 13
+
+                AbstractButton {
+                    id: entry
+                    readonly property var modelData: row.modelData
+                    property bool confirming: false
+                    readonly property bool current: modelData.id === Client.chat
+
+                    width: row.width
+                    implicitHeight: 34
+                    text: modelData.title
+                    onClicked: {
+                        Client.openChat(modelData.id)
+                        sidebar.chosen()
                     }
-                    IconButton {
-                        visible: entry.hovered && Client.connected
-                        iconName: entry.confirming ? "check" : "trash"
-                        iconSize: 14
-                        iconColor: entry.confirming ? Theme.error : hovered ? Theme.text : Theme.faint
-                        text: entry.confirming ? "Delete for good" : "Delete"
-                        implicitWidth: 26
-                        implicitHeight: 26
-                        Layout.rightMargin: 4
-                        onClicked: {
-                            if (entry.confirming)
-                                Client.deleteChat(entry.modelData.id)
-                            else
-                                entry.confirming = true
+                    onHoveredChanged: if (!hovered) confirming = false
+
+                    background: ButtonSurface {
+                        button: entry
+                        color: entry.current ? Theme.selected : "transparent"
+                    }
+                    contentItem: RowLayout {
+                        spacing: 2
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 9
+                            Layout.rightMargin: 4
+                            text: entry.confirming ? "Delete this chat?" : entry.text
+                            textFormat: Text.PlainText
+                            color: entry.current || entry.hovered ? Theme.text : Theme.muted
+                            elide: Text.ElideRight
+                            font.pixelSize: 13
+                        }
+                        IconButton {
+                            visible: (entry.hovered && !entry.confirming) || (entry.modelData.pinned && !entry.hovered)
+                            iconName: "pin"
+                            iconSize: 14
+                            iconColor: entry.modelData.pinned ? Theme.accent : hovered ? Theme.text : Theme.faint
+                            text: entry.modelData.pinned ? "Unpin" : "Pin"
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            onClicked: Client.pinChat(entry.modelData.id, !entry.modelData.pinned)
+                        }
+                        IconButton {
+                            visible: entry.hovered
+                            iconName: entry.confirming ? "check" : "trash"
+                            iconSize: 14
+                            iconColor: entry.confirming ? Theme.error : hovered ? Theme.text : Theme.faint
+                            text: entry.confirming ? "Delete for good" : "Delete"
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            Layout.rightMargin: 4
+                            onClicked: {
+                                if (entry.confirming)
+                                    Client.deleteChat(entry.modelData.id)
+                                else
+                                    entry.confirming = true
+                            }
                         }
                     }
                 }
