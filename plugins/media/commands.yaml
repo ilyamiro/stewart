@@ -33,19 +33,22 @@ volume_up:
   show: {icon: volume-up, doing: Turning the volume up, done: Turned the volume up}
   parameters:
     command: up
-  quantity: true
+  tts: true
+  quantity: percent
 volume_down:
   action: volume
   show: {icon: volume-down, doing: Turning the volume down, done: Turned the volume down}
   parameters:
     command: down
-  quantity: true
+  tts: true
+  quantity: percent
 volume_set:
   action: volume
   show: {icon: volume, doing: Setting the volume, done: Set the volume}
   parameters:
     command: set
-  quantity: true
+  tts: true
+  quantity: percent
 volume_get:
   action: volume_get
   show: {icon: volume, doing: Checking the volume, done: Checked the volume}

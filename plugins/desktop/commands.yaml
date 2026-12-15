@@ -68,11 +68,13 @@ workspace_previous:
 workspace_go:
   action: switch_workspace
   show: {icon: workspace, doing: Switching workspace, done: Switched workspace}
-  quantity: true
+  tts: true
+  quantity: ordinal
 move_window_workspace:
   action: move_window_to_workspace
   show: {icon: workspace, doing: Moving window to workspace, done: Moved window to workspace}
-  quantity: true
+  tts: true
+  quantity: ordinal
 read_clipboard:
   action: read_clipboard
   show: {icon: clipboard, doing: Reading clipboard, done: Read clipboard}
@@ -140,12 +142,14 @@ night_light_on:
   show: {icon: night, doing: Turning the night light on, done: Turned the night light on}
   parameters:
     way: 'on'
-  quantity: true
+  tts: true
+  quantity: percent
 night_light_off:
   action: night_light
   show: {icon: night, doing: Turning the night light off, done: Turned the night light off}
   parameters:
     way: 'off'
+  tts: true
 dnd_on:
   action: do_not_disturb
   show: {icon: bell-off, doing: Turning notifications off, done: Turned notifications off}

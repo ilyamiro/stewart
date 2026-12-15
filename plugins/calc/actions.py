@@ -407,11 +407,11 @@ def _unit_label(value: float, code: str, lang: str) -> str:
     return en_one if abs(value - 1.0) < 1e-9 else en_many
 
 
-def can_convert(context: str, lang: str | None = None) -> bool:
+def can_convert(context: str = "", lang: str | None = None, **_) -> bool:
     return isinstance(convert_value(context, lang), tuple)
 
 
-def can_calculate(context: str, lang: str | None = None) -> bool:
+def can_calculate(context: str = "", lang: str | None = None, **_) -> bool:
     if can_convert(context, lang):
         return True
     try:

@@ -46,7 +46,11 @@ class Understood(unittest.TestCase):
             # workspace, clipboard, volume readout, disk, network
             "переключи на третий рабочий стол", "перенеси окно на второй рабочий стол",
             "прочитай буфер обмена", "какая громкость", "громкость на максимум",
-            "сколько места на диске", "статус сети"))
+            "сколько места на диске", "статус сети",
+            # A2/A3/C5: percent vs duration, bare volume/brightness readouts, night light strength
+            "увеличь громкость до пятидесяти", "сделай тише на половину",
+            "увеличь яркость до восьмидесяти", "включи ночной режим на 50 процентов",
+            "громкость", "яркость"))
         self.check("en", en, True, (
             "open telegram", "um okay open telegram", "set a timer for twenty five minutes", "please open the browser",
             "set timer for half an hour", "set timer for a minute", "set volume to fifty percent",
@@ -61,7 +65,10 @@ class Understood(unittest.TestCase):
             "cancel timer", "list timers", "set an alarm for half past seven", "wake me up at 8 pm", "cancel alarm",
             # workspace, clipboard, volume readout, disk, network
             "switch to workspace 3", "move window to workspace 2", "read clipboard",
-            "what is the volume", "volume max", "how much disk space", "wifi status"))
+            "what is the volume", "volume max", "how much disk space", "wifi status",
+            # A2/A3/C5
+            "turn volume up to 50", "turn volume down by half", "increase brightness to eighty",
+            "set night light to 50 percent", "volume", "brightness"))
 
     def test_more_than_commands(self):
         self.check("ru", ru, False, (
@@ -72,6 +79,13 @@ class Understood(unittest.TestCase):
             # quantities must not be ignored on commands that do not accept them
             "открой телеграм через десять минут", "закрой два окна", "закрой третье окно",
             "погода на три дня", "сделай скриншот через пять секунд",
+            # wrong quantity kind for command (A3)
+            "сделай тише на минуту", "сделай громче через десять минут",
+            "увеличь яркость через пять минут", "включи ночной режим на час",
+            "поставь таймер на 50 процентов", "выключи компьютер на 50 процентов",
+            "переключи рабочий стол через пять минут",
+            # bare workspace without target (C5)
+            "рабочий стол", "воркспейс", "переключи рабочий стол", "перенеси окно на рабочий стол",
             # rejected corrections must not run
             "открой ютуб, нет, не надо", "открой ютуб, нет, напиши маме",
             "какой день недели когда я пошёл в школу"))
@@ -79,7 +93,13 @@ class Understood(unittest.TestCase):
             "don't open telegram", "open telegram and write to mom", "what is in my downloads",
             "close two windows", "open telegram in ten minutes", "weather for three days",
             "did you close the window", "how do i close the window", "open youtube, no, never mind",
-            "what day is my dentist appointment"))
+            "what day is my dentist appointment",
+            # wrong quantity kind for command (A3)
+            "turn volume down for a minute", "turn volume up in ten minutes",
+            "increase brightness in five minutes", "turn on night light for an hour",
+            "set timer to 50 percent", "switch workspace in five minutes",
+            # bare workspace without target (C5)
+            "workspace", "switch workspace", "move window to workspace"))
 
 
 class RequestHandlers(unittest.TestCase):

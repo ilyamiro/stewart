@@ -1,10 +1,12 @@
 """Applications, windows, workspaces and the desktop shell."""
 import json
 import logging
+import random
 import time
 from pathlib import Path
 
 from api import app, shown
+from utils.levels import parse_level_change
 
 log = logging.getLogger("plugin: desktop")
 
@@ -55,25 +57,39 @@ def move_window_to_monitor(command, **_):
     _check(app.desktop.move_window_to_monitor(command.parameters.get("direction", "next")))
 
 
-def _workspace(command, context) -> str:
+def _workspace(command, context) -> str | None:
     workspace = command.parameters.get("workspace")
     return str(workspace) if workspace else app.desktop.extract_workspace(command.parameters.get("context") or context)
 
 
-@app.action
+def _has_workspace(command=None, context="", text="", **_) -> bool:
+    if command and command.parameters.get("workspace"):
+        return True
+    return app.desktop.extract_workspace(text or context) is not None
+
+
+@app.action(accepts=_has_workspace)
 def switch_workspace(command, context="", **_):
     workspace = _workspace(command, context)
+    if not workspace:
+        return
     if workspace.isdigit():
         app.show(detail=workspace)
     _check(app.desktop.switch_workspace(workspace))
+    if command.tts and command.responses:
+        app.say(random.choice(command.responses))
 
 
-@app.action
+@app.action(accepts=_has_workspace)
 def move_window_to_workspace(command, context="", **_):
     workspace = _workspace(command, context)
+    if not workspace:
+        return
     if workspace.isdigit():
         app.show(detail=workspace)
     _check(app.desktop.move_window_to_workspace(workspace))
+    if command.tts and command.responses:
+        app.say(random.choice(command.responses))
 
 
 _MAX_CLIPBOARD_SPEAK = 240
@@ -134,8 +150,7 @@ def night_light(command, context="", **_):
     Switches Serpantinum's night light the way its own toggle does: through the shell's settings,
     which it watches and applies. A number in the context sets the strength (0-100) and turns it on.
     """
-    numbers = app.lang_utils.find_num(context)
-    strength = max(0, min(100, numbers[0])) if numbers else None
+    _, strength = parse_level_change("set", context, app.lang_utils)
     enabled = strength is not None or _switch(command) == "on"
     if strength is not None:
         app.show(detail=f"{strength}%")
@@ -155,7 +170,8 @@ def night_light(command, context="", **_):
             monitors[name]["temperature"] = strength
     if "enabled" in display:
         display["enabled"] = enabled
-    app.desktop.run_serp("config", "set", "display", json.dumps(display))
+    if app.desktop.run_serp("config", "set", "display", json.dumps(display)) and command.tts and command.responses:
+        app.say(random.choice(command.responses))
 
 
 @app.action

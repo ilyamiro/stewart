@@ -8,7 +8,7 @@ import pymorphy3
 log = logging.getLogger("API: commands")
 
 CONNECTORS = {
-    "and", "then", "also", "after", "that", "please", "now", "so", "to",
+    "and", "then", "also", "after", "that", "please", "now", "so",
     "и", "потом", "затем", "также", "пожалуйста", "сейчас", "давай", "чтобы"
 }
 
@@ -717,39 +717,78 @@ class Manager:
         matched_set = set(match.matched_indices)
         return match.exact_count == match.k_len and not any(t.index not in matched_set and t.clean in NEGATIONS for t in before)
 
-    def _accepts(self, command: Command, context: str) -> bool:
+    def _accepts(self, command: Command, context: str, text: str = "") -> bool:
         validator = self._validators.get(command.action)
-        return True if validator is None else bool(validator(context, self.lang))
+        if validator is None:
+            return True
+        return bool(validator(command=command, context=context, text=text or context, lang=self.lang))
+
+    @staticmethod
+    def _matches_quantity(is_quantity, word: str, kind) -> bool:
+        if kind is True:
+            return bool(is_quantity(word))
+        try:
+            return bool(is_quantity(word, kind))
+        except TypeError:
+            return bool(is_quantity(word))
+
+    def _command_spans(self, tokens: List[Token], matches: List[Tuple[CandidateMatch, str]]) -> List[Tuple[int, int, str]]:
+        """For each matched command, returns `(start_idx, end_idx, span_text)` bounded by adjacent commands/connectors."""
+        total = len(tokens)
+        spans = []
+        for i, (match, _) in enumerate(matches):
+            next_start = matches[i + 1][0].start if i + 1 < len(matches) else total
+            if i == 0:
+                start = 0
+            else:
+                split = self._split_between(tokens, matches[i - 1][0].end, match.start)
+                start = split + 1 if split < match.start else match.start
+            end = self._split_between(tokens, match.end, next_start) if i + 1 < len(matches) else next_start
+            span_text = " ".join(t.text for t in tokens[start:end])
+            spans.append((start, end, span_text))
+        return spans
 
     def understood(self, tokens: List[Token], matches: List[Tuple[CandidateMatch, str]], is_quantity) -> bool:
         """
-        Whether the commands of match() account for everything said: what is left are fillers, quantities
-        (`is_quantity(word)`) and the free text of `continues` commands whose validator accepts it. Anything else
+        Whether the commands of match() account for everything said: what is left are fillers, typed quantities
+        (`is_quantity(word, kind)`) and the free text of `continues` commands whose validator accepts it. Anything else
         ("open the files *where I wrote about physics*", "*don't* open telegram") means the request is not, or not
         only, those commands. A one-word command must have been said exactly.
         """
-        return (bool(matches)
-                and all(match.k_len > 1 or match.exact_count for match, _ in matches)
-                and all(self._accepts(match.command, context) for match, context in matches)
-                and not self.unaccounted(tokens, matches, is_quantity))
+        if not matches or not all(match.k_len > 1 or match.exact_count for match, _ in matches):
+            return False
+        spans = self._command_spans(tokens, matches)
+        if not all(self._accepts(match.command, context, span_text)
+                   for (match, context), (_, _, span_text) in zip(matches, spans)):
+            return False
+        return not self.unaccounted(tokens, matches, is_quantity)
 
     def unaccounted(self, tokens: List[Token], matches: List[Tuple[CandidateMatch, str]], is_quantity) -> List[str]:
         """The words that keep the request from being understood(): all of them if no command was found."""
         explained = set()
-        quantity_allowed = set()
+        quantity_kinds: Dict[int, set] = {}
         total = max((t.index for t in tokens), default=-1) + 1
-        for i, (match, context) in enumerate(matches):
+        spans = self._command_spans(tokens, matches)
+        for i, ((match, context), (_, _, span_text)) in enumerate(zip(matches, spans)):
             if match.k_len == 1 and not match.exact_count:
                 continue  # a one-word command said inexactly explains nothing
             explained.update(match.matched_indices)
             next_start = matches[i + 1][0].start if i + 1 < len(matches) else total
-            if match.command.continues and self._accepts(match.command, context):
+            if match.command.continues and self._accepts(match.command, context, span_text):
                 explained.update(range(match.end + 1, next_start))
             if match.command.quantity:
                 prev_end = matches[i - 1][0].end + 1 if i > 0 else 0
-                quantity_allowed.update(range(prev_end, next_start))
-        return [t.clean for t in tokens if t.index not in explained and not filler(t.clean)
-                and not (t.index in quantity_allowed and is_quantity(t.clean))]
+                for idx in range(prev_end, next_start):
+                    quantity_kinds.setdefault(idx, set()).add(match.command.quantity)
+        result = []
+        for t in tokens:
+            if t.index in explained or filler(t.clean):
+                continue
+            kinds = quantity_kinds.get(t.index)
+            if kinds and any(self._matches_quantity(is_quantity, t.clean, k) for k in kinds):
+                continue
+            result.append(t.clean)
+        return result
 
     @staticmethod
     def said(request: str, tokens: List[Token], start: int, next_start: int) -> str:

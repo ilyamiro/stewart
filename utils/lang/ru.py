@@ -323,19 +323,92 @@ def parse_duration(text: str) -> int:
     return round(total)
 
 
+_PERCENT_WORDS = {
+    "процент", "максимум", "минимум", "максимальный", "минимальный", "предел",
+    "половина", "половину", "половины", "половине", "половиной", "полный", "полную",
+}
+_DURATION_EXTRA = {
+    "день", "час", "минута", "секунда",
+    "полчаса", "полминуты", "полсекунды", "полтора", "полторы", "полутора",
+    "половина", "половину", "половине", "половиной", "четверть", "пара", "пару", "пары",
+}
+_TIME_EXTRA = _DURATION_EXTRA | {
+    "утра", "утром", "дня", "днем", "вечера", "вечером", "ночи", "ночью",
+    "полдень", "полдня", "полночь", "полночи", "полуночи",
+    "завтра", "послезавтра", "сегодня", "ровно",
+    "полпервого", "полвторого", "полтретьего", "полчетвертого",
+    "полпятого", "полшестого", "полседьмого", "полвосьмого", "полдевятого",
+    "полдесятого", "полодиннадцатого", "полдвенадцатого",
+}
+_ORDINAL_EXTRA = {"номер"}
+_DATE_EXTRA = {"год", "года", "году", "число", "числа", "был", "было", "была", "будет"}
+
+
 @lru_cache(maxsize=4096)
-def is_quantity(word: str) -> bool:
-    """Whether `word` is a number, ordinal, fraction, extremum or unit, in any form."""
+def is_quantity(word: str, kind: str | None = None) -> bool:
+    """Whether `word` is a quantity of `kind` ('percent'|'duration'|'time'|'ordinal'|'date', or any when None)."""
     if not word:
         return False
-    norm = word.lower().replace("ё", "е")
-    if norm in _EXTRA_QUANTITIES or bool(find_num(norm)):
+    low = word.lower()
+    norm = low.replace("ё", "е")
+
+    if re.fullmatch(r"\d{1,2}:\d{2}", norm):
+        return kind in (None, "time")
+    if re.fullmatch(r"\d+(?:%|процент[а-яё]*)", norm):
+        return kind in (None, "percent")
+    if re.fullmatch(r"\d+(?:ти|ми|ка)?", norm):
         return True
-    if not re.fullmatch(r"[а-яё]+", word.lower()):
+    if _cardinal_value(norm) is not None:
+        return True
+
+    if kind == "percent":
+        if norm in _PERCENT_WORDS:
+            return True
+        if re.fullmatch(r"[а-яё]+", low):
+            for parse in _morph.parse(low)[:3]:
+                if parse.normal_form.replace("ё", "е") in _PERCENT_WORDS:
+                    return True
         return False
-    for parse in _morph.parse(word.lower())[:3]:
+
+    if kind == "duration":
+        if norm in _DURATION_EXTRA:
+            return True
+        if re.fullmatch(r"[а-яё]+", low):
+            for parse in _morph.parse(low)[:3]:
+                if parse.normal_form.replace("ё", "е") in _DURATION_EXTRA:
+                    return True
+        return False
+
+    if kind == "time":
+        if norm in _TIME_EXTRA or _ordinal_value(low) is not None:
+            return True
+        if re.fullmatch(r"[а-яё]+", low):
+            for parse in _morph.parse(low)[:3]:
+                if parse.normal_form.replace("ё", "е") in _TIME_EXTRA:
+                    return True
+        return False
+
+    if kind == "ordinal":
+        if norm in _ORDINAL_EXTRA or _ordinal_value(low) is not None:
+            return True
+        return False
+
+    if kind == "date":
+        if norm in _DATE_EXTRA or _ordinal_value(low) is not None:
+            return True
+        if re.fullmatch(r"[а-яё]+", low):
+            for parse in _morph.parse(low)[:3]:
+                if parse.normal_form.replace("ё", "е") in _DATE_EXTRA:
+                    return True
+        return False
+
+    if norm in _EXTRA_QUANTITIES or norm in _TIME_EXTRA or norm in _PERCENT_WORDS or norm in _DATE_EXTRA:
+        return True
+    if not re.fullmatch(r"[а-яё]+", low):
+        return False
+    for parse in _morph.parse(low)[:3]:
         base = parse.normal_form.replace("ё", "е")
-        if base in _UNIT_NOMINATIVES or base in _EXTRA_QUANTITIES:
+        if base in _UNIT_NOMINATIVES or base in _EXTRA_QUANTITIES or base in _TIME_EXTRA or base in _PERCENT_WORDS:
             return True
         if "Anum" in parse.tag and base in _ORDINAL_NUMBERS:
             return True
