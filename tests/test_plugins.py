@@ -199,6 +199,17 @@ class Timer(unittest.TestCase):
         self.assertEqual([c[0] for c in speech.method_calls], ["say_sync"] + ["play_sound"] * 6)
         self.assertEqual(self.store.get(clock.SCHEDULE_KEY, []), [])
 
+    def test_error_while_ringing(self):
+        from datetime import datetime, timedelta
+        clock = plugin("clock.actions")
+        now = datetime(2026, 12, 15, 10, 0)
+        with mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "say_sync", side_effect=OSError), \
+                mock.patch.object(api, "play_sound", side_effect=[OSError] + [None] * 6) as beep, self.assertLogs(clock.log):
+            for seconds in (1, 2):
+                clock._schedule_entry(now + timedelta(seconds=seconds), "Готово", "")
+            self.assertEqual(len(clock._tick(now + timedelta(seconds=3))), 2)  # and does not raise
+        self.assertEqual(beep.call_count, 7)  # the first timer failed at its first beep, the second rang
+
     def test_status_and_cancel(self):
         from datetime import datetime
         clock = plugin("clock.actions")
@@ -246,6 +257,22 @@ class Timer(unittest.TestCase):
         self.assertEqual(clock._resolve_date(month=1, context="первое 2027", today=today), date(2027, 1, 1))
         self.assertEqual(clock._resolve_date(month=1, context="2027 года первое", today=today), date(2027, 1, 1))
         self.assertEqual(clock._resolve_date(month=1, context="1 2027", today=today), date(2027, 1, 1))
+        for context, month, expected in (
+            ("первого две тысячи двадцать седьмого года", 1, date(2027, 1, 1)),
+            ("первое две тысячи двадцать седьмого", 1, date(2027, 1, 1)),
+            ("двадцать пятого две тысячи двадцать пятого года", 12, date(2025, 12, 25)),
+            ("девятого тысяча девятьсот сорок пятого года", 5, date(1945, 5, 9)),
+            ("двадцать восьмого года первое", 1, date(2028, 1, 1)),
+            ("десятого две тысячи десятого", 3, date(2010, 3, 10)),
+            ("первого и пятого", 1, None),
+        ):
+            with self.subTest(context):
+                self.assertEqual(clock._resolve_date(month=month, context=context, today=today), expected)
+        with mock.patch.object(api, "lang_utils", en):
+            for context, expected in (("first twenty twenty eight", date(2028, 1, 1)),
+                                      ("twenty fifth two thousand twenty eight", date(2028, 1, 25))):
+                with self.subTest(context):
+                    self.assertEqual(clock._resolve_date(month=1, context=context, today=today), expected)
         self.assertEqual(clock._resolve_date(offset=1, today=today), date(2026, 12, 16))
         self.assertIsNone(clock._resolve_date(month=2, context="30", today=today))
         with mock.patch.object(api, "say") as say:
@@ -255,83 +282,18 @@ class Timer(unittest.TestCase):
             clock.day_for_date(command(month=1), "первое 2027")  # 2027-01-01 is Friday
             self.assertIn("пятница", say.call_args.args[0].lower())
 
-    def test_alarms_parsing_and_rejection(self):
-        from datetime import datetime
-        clock = plugin("clock.actions")
-        now = datetime(2026, 12, 15, 10, 0)
-        for text, expected in (
-            ("на десять минут восьмого", datetime(2026, 12, 16, 7, 10)),
-            ("в половине восьмого", datetime(2026, 12, 16, 7, 30)),
-            ("на полвосьмого", datetime(2026, 12, 16, 7, 30)),
-            ("без десяти восемь", datetime(2026, 12, 16, 7, 50)),
-            ("без пятнадцати восемь вечера", datetime(2026, 12, 15, 19, 45)),
-            ("на 7:30", datetime(2026, 12, 16, 7, 30)),
-            ("на восемь вечера", datetime(2026, 12, 15, 20, 0)),
-            ("через час", datetime(2026, 12, 15, 11, 0)),
-            ("через полчаса", datetime(2026, 12, 15, 10, 30)),
-            ("на час дня", datetime(2026, 12, 15, 13, 0)),
-            ("в час ночи", datetime(2026, 12, 16, 1, 0)),
-            ("завтра в семь", datetime(2026, 12, 16, 7, 0)),
-            ("послезавтра в восемь", datetime(2026, 12, 17, 8, 0)),
-            ("в полдень", datetime(2026, 12, 15, 12, 0)),
-            ("в полночь", datetime(2026, 12, 16, 0, 0)),
-        ):
-            with self.subTest(text):
-                self.assertEqual(clock.parse_alarm_time(text, now=now, lang="ru"), expected)
-
-        for bad in ("на встречу в семь", "на десять минут", "послезавтра", "когда приедет такси", ""):
-            with self.subTest(bad=bad):
-                self.assertIsNone(clock.parse_alarm_time(bad, now=now, lang="ru"))
-
-        for text, expected in (
-            ("for half past seven", datetime(2026, 12, 16, 7, 30)),
-            ("ten past seven", datetime(2026, 12, 16, 7, 10)),
-            ("for quarter to eight pm", datetime(2026, 12, 15, 19, 45)),
-            ("at 8 pm", datetime(2026, 12, 15, 20, 0)),
-            ("in an hour", datetime(2026, 12, 15, 11, 0)),
-            ("in half an hour", datetime(2026, 12, 15, 10, 30)),
-            ("tomorrow at 7", datetime(2026, 12, 16, 7, 0)),
-            ("day after tomorrow at 8", datetime(2026, 12, 17, 8, 0)),
-            ("at noon", datetime(2026, 12, 15, 12, 0)),
-            ("at midnight", datetime(2026, 12, 16, 0, 0)),
-        ):
-            with self.subTest(text):
-                self.assertEqual(clock.parse_alarm_time(text, now=now, lang="en"), expected)
-
-        for bad in ("for my dentist at 7", "tomorrow", "when the train arrives", ""):
-            with self.subTest(bad=bad):
-                self.assertIsNone(clock.parse_alarm_time(bad, now=now, lang="en"))
-
-        # Confirmation says the day when it is not today
-        with mock.patch.object(clock, "_now", return_value=now), \
-                mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "say") as say:
-            clock.alarm("на 23:30")
-            self.assertNotIn("завтра", say.call_args.args[0].lower())
-            say.reset_mock()
-            clock.alarm("завтра в семь")
-            self.assertIn("завтра", say.call_args.args[0].lower())
-            say.reset_mock()
-            clock.alarm("послезавтра в восемь")
-            self.assertIn("послезавтра", say.call_args.args[0].lower())
-            say.reset_mock()
-            clock.alarm_status()
-            self.assertIn("будильник", say.call_args.args[0].lower())
-            say.reset_mock()
-            clock.alarm_cancel()
-            self.assertIn("отменены", say.call_args.args[0].lower())
-
     def test_persistence_restore_and_missed_announcement(self):
         from datetime import datetime
         clock = plugin("clock.actions")
         t0 = datetime(2026, 12, 15, 10, 0, 0)
         with mock.patch.object(clock, "_now", return_value=t0), \
                 mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "say"):
-            clock.alarm("на 11:00")
-            clock.alarm("на 14:00")
+            clock.timer("на один час")
+            clock.timer("на четыре часа")
             clock.timer("на пять минут")
         self.assertEqual(len(self.store[clock.SCHEDULE_KEY]), 3)
 
-        # Simulate restart at 12:00: 11:00 alarm and 5-min timer were missed; 14:00 alarm stays active
+        # Restarted at 12:00: the timers for 10:05 and 11:00 were missed, the one for 14:00 goes on
         with clock._timers_lock:
             clock._active_timers.clear()
         t_restart = datetime(2026, 12, 15, 12, 0, 0)
@@ -344,10 +306,10 @@ class Timer(unittest.TestCase):
             self.assertEqual(say.call_count, 2)
             beep.assert_not_called()
             spoken = " ".join(c.args[0].lower() for c in say.call_args_list)
-            self.assertIn("пропустили", spoken)
-            # Only the future 14:00 alarm remains persisted
+            self.assertIn("один час", spoken)
+            # Only the one for 14:00 remains persisted
             self.assertEqual(len(self.store[clock.SCHEDULE_KEY]), 1)
-            # A second restore does not announce missed alarms again
+            # A second restore does not announce the missed ones again
             say.reset_mock()
             clock.restore_scheduled()
             say.assert_not_called()

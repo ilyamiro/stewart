@@ -143,8 +143,8 @@ A fix that fails here is taken back, not kept in the hope that it helps.
   prepositions, parenthetical words, the pronouns of the speaker and listener), so do not list single words of those.
   `FILLERS` holds only what the part of speech cannot tell from words that change the request ("отлично", but not
   "завтра"), and `MEANINGFUL` the exceptions the other way ("не", "все", "максимум"). Quantities (`is_quantity(word, kind)`)
-  are only accepted when matching the command's typed `quantity` kind (`percent`, `duration`, `time`, `ordinal`, `date`)
-  in `commands.yaml`. Actions registered with `@app.action(accepts=...)` (such as calculator, alarm, workspace, and dates)
+  are only accepted when matching the command's typed `quantity` kind (`percent`, `duration`, `ordinal`, `date`)
+  in `commands.yaml`. Actions registered with `@app.action(accepts=...)` (such as calculator, timer, workspace, and dates)
   gate `understood()` before anything runs. Polite telling lead-ins ("скажи", "подскажи", "tell me") are accepted before
   commands that answer a question. Mid-utterance self-corrections ("открой ютуб, нет, телеграм") and shared-verb pairs
   ("открой ютуб и телеграм") are resolved in `Manager.match()`.

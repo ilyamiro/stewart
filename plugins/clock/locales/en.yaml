@@ -109,20 +109,6 @@ strings:
     status_many: 'You have {count} active timers: {list}.'
     cancelled: Timer cancelled, sir.
     cancelled_many: All timers cancelled, sir.
-  alarm:
-    no_time: I couldn't find a time for the alarm, sir.
-    started: Alarm set for {time}, sir.
-    started_day: Alarm set for {day} at {time}, sir.
-    finished: Alarm for {time}, sir!
-    missed: You missed an alarm set for {time}, sir.
-    day:
-      tomorrow: tomorrow
-      day_after_tomorrow: the day after tomorrow
-    none_active: You have no active alarms, sir.
-    status_one: Your alarm is set for {time}, sir.
-    status_many: 'You have {count} active alarms: {list}.'
-    cancelled: Alarm cancelled, sir.
-    cancelled_many: All alarms cancelled, sir.
   stopwatch:
     not_started: The stopwatch was not started yet, sir.
     elapsed: '{duration} elapsed, sir.'
@@ -149,12 +135,6 @@ commands:
     phrases: [list timers, active timers, timer status, check timer, how much time left timer]
   timer_cancel:
     phrases: [cancel timer, delete timer, stop timer, cancel all timers]
-  alarm:
-    phrases: [set alarm, alarm, wake up]
-  alarm_status:
-    phrases: [list alarms, active alarms, alarm status, check alarm, what alarms, what alarms set]
-  alarm_cancel:
-    phrases: [cancel alarm, delete alarm, turn off alarm, disable alarm, cancel all alarms]
   tell_time:
     phrases: [tell time, what time, current time, how much time]
     synonyms:

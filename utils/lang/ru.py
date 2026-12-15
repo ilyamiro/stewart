@@ -164,7 +164,7 @@ def _can_combine(current: int, val: int) -> bool:
     )
 
 
-def find_num(text):
+def find_num(text, ordinals=False):
     """The cardinal numbers in `text`, in order, across grammatical cases and mixed digits/words."""
     if not text:
         return []
@@ -191,6 +191,14 @@ def find_num(text):
 
         val = _cardinal_value(tok)
         if val is None:
+            ordinal = _ordinal_value(tok) if ordinals else None
+            if ordinal is None:
+                flush()
+                continue
+            # An ordinal ends its number: "первого | две тысячи двадцать седьмого".
+            if current is not None and not _can_combine(current, ordinal):
+                flush()
+            current = (current or 0) + ordinal
             flush()
             continue
 
@@ -332,28 +340,18 @@ _DURATION_EXTRA = {
     "полчаса", "полминуты", "полсекунды", "полтора", "полторы", "полутора",
     "половина", "половину", "половине", "половиной", "четверть", "пара", "пару", "пары",
 }
-_TIME_EXTRA = _DURATION_EXTRA | {
-    "утра", "утром", "дня", "днем", "вечера", "вечером", "ночи", "ночью",
-    "полдень", "полдня", "полночь", "полночи", "полуночи",
-    "завтра", "послезавтра", "сегодня", "ровно",
-    "полпервого", "полвторого", "полтретьего", "полчетвертого",
-    "полпятого", "полшестого", "полседьмого", "полвосьмого", "полдевятого",
-    "полдесятого", "полодиннадцатого", "полдвенадцатого",
-}
 _ORDINAL_EXTRA = {"номер"}
 _DATE_EXTRA = {"год", "года", "году", "число", "числа", "был", "было", "была", "будет"}
 
 
 @lru_cache(maxsize=4096)
 def is_quantity(word: str, kind: str | None = None) -> bool:
-    """Whether `word` is a quantity of `kind` ('percent'|'duration'|'time'|'ordinal'|'date', or any when None)."""
+    """Whether `word` is a quantity of `kind` ('percent'|'duration'|'ordinal'|'date', or any when None)."""
     if not word:
         return False
     low = word.lower()
     norm = low.replace("ё", "е")
 
-    if re.fullmatch(r"\d{1,2}:\d{2}", norm):
-        return kind in (None, "time")
     if re.fullmatch(r"\d+(?:%|процент[а-яё]*)", norm):
         return kind in (None, "percent")
     if re.fullmatch(r"\d+(?:ти|ми|ка)?", norm):
@@ -379,15 +377,6 @@ def is_quantity(word: str, kind: str | None = None) -> bool:
                     return True
         return False
 
-    if kind == "time":
-        if norm in _TIME_EXTRA or _ordinal_value(low) is not None:
-            return True
-        if re.fullmatch(r"[а-яё]+", low):
-            for parse in _morph.parse(low)[:3]:
-                if parse.normal_form.replace("ё", "е") in _TIME_EXTRA:
-                    return True
-        return False
-
     if kind == "ordinal":
         if norm in _ORDINAL_EXTRA or _ordinal_value(low) is not None:
             return True
@@ -402,13 +391,13 @@ def is_quantity(word: str, kind: str | None = None) -> bool:
                     return True
         return False
 
-    if norm in _EXTRA_QUANTITIES or norm in _TIME_EXTRA or norm in _PERCENT_WORDS or norm in _DATE_EXTRA:
+    if norm in _EXTRA_QUANTITIES or norm in _PERCENT_WORDS or norm in _DATE_EXTRA:
         return True
     if not re.fullmatch(r"[а-яё]+", low):
         return False
     for parse in _morph.parse(low)[:3]:
         base = parse.normal_form.replace("ё", "е")
-        if base in _UNIT_NOMINATIVES or base in _EXTRA_QUANTITIES or base in _TIME_EXTRA or base in _PERCENT_WORDS:
+        if base in _UNIT_NOMINATIVES or base in _EXTRA_QUANTITIES or base in _PERCENT_WORDS:
             return True
         if "Anum" in parse.tag and base in _ORDINAL_NUMBERS:
             return True

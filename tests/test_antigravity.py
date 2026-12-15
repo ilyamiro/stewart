@@ -39,10 +39,9 @@ class Understood(unittest.TestCase):
             "какая сегодня погода", "сколько градусов", "который час", "какой сегодня день недели",
             "таймер на пять минут", "громче", "тише", "громкость пятьдесят", "ярче", "темнее",
             "сколько заряда", "открой гитхаб", "открой переводчик", "поставь на паузу",
-            # dates, day-of-week, timers, alarms
+            # dates, day-of-week, timers
             "какое сегодня число", "какой день недели двадцать пятого декабря", "какой день недели завтра",
-            "отмени таймер", "сколько осталось на таймере", "поставь будильник в половине восьмого",
-            "разбуди меня в семь утра", "отмени будильник",
+            "отмени таймер", "сколько осталось на таймере",
             # workspace, clipboard, volume readout, disk, network
             "переключи на третий рабочий стол", "перенеси окно на второй рабочий стол",
             "прочитай буфер обмена", "какая громкость", "громкость на максимум",
@@ -51,12 +50,6 @@ class Understood(unittest.TestCase):
             "увеличь громкость до пятидесяти", "сделай тише на половину",
             "увеличь яркость до восьмидесяти", "включи ночной режим на 50 процентов",
             "громкость", "яркость",
-            # A5: rich alarm expressions
-            "поставь будильник на десять минут восьмого", "поставь будильник через полчаса",
-            "поставь будильник на час дня", "разбуди меня в час ночи",
-            "поставь будильник завтра в семь", "поставь будильник послезавтра в восемь",
-            "поставь будильник без десяти восемь", "поставь будильник в полдень",
-            "поставь будильник в полночь",
             # C3 & C6: full dates with year/past and polite telling lead-ins before questions
             "какой день недели первое января 2027", "какой день недели был первого января",
             "какой завтра день недели",
@@ -72,18 +65,15 @@ class Understood(unittest.TestCase):
             "what's the weather", "how is the weather", "what is the temperature", "what day is today",
             "timer for five minutes", "louder", "quieter", "volume 50", "mute", "unmute", "pause",
             "brighter", "dimmer", "how much battery", "restart computer", "open github", "open translate",
-            # dates, day-of-week, timers, alarms
+            # dates, day-of-week, timers
             "what's today's date", "what day of the week is december 25", "what day is tomorrow",
-            "cancel timer", "list timers", "set an alarm for half past seven", "wake me up at 8 pm", "cancel alarm",
+            "cancel timer", "list timers",
             # workspace, clipboard, volume readout, disk, network
             "switch to workspace 3", "move window to workspace 2", "read clipboard",
             "what is the volume", "volume max", "how much disk space", "wifi status",
             # A2/A3/C5
             "turn volume up to 50", "turn volume down by half", "increase brightness to eighty",
             "set night light to 50 percent", "volume", "brightness",
-            # A5: rich alarm expressions
-            "set an alarm in an hour", "set an alarm for tomorrow at 7",
-            "set an alarm for ten past seven", "set an alarm for noon", "wake me up at midnight",
             # C3 & C6: full dates with year/past and polite telling lead-ins before questions
             "what day of the week is first january 2027", "what day of the week was january 1st",
             "tell me how much time is left on the timer", "tell me what's the weather",
@@ -106,8 +96,8 @@ class Understood(unittest.TestCase):
             # bare workspace without target (C5) and bare play_song / incomplete date
             "рабочий стол", "воркспейс", "переключи рабочий стол", "перенеси окно на рабочий стол",
             "включи песню", "какой день недели в январе",
-            # invalid/incomplete alarms must not set an alarm (A5)
-            "поставь будильник", "поставь будильник на послезавтра", "поставь будильник когда приедет такси",
+            # there are no alarms, nor two timers in one request
+            "поставь будильник на семь", "разбуди меня через час", "поставь таймер на пять и на десять минут",
             # telling words before non-query actions must still go to agent (C6)
             "скажи открой телеграм", "скажи выключи компьютер", "скажи поставь таймер на 5 минут",
             "скажи как закрыть окно", "скажи маме привет",
@@ -126,8 +116,8 @@ class Understood(unittest.TestCase):
             # bare workspace without target (C5) and bare play_song / incomplete date
             "workspace", "switch workspace", "move window to workspace",
             "play", "what day of the week is january",
-            # invalid/incomplete alarms (A5)
-            "set alarm", "set alarm for tomorrow", "set alarm when the train arrives",
+            # there are no alarms, nor two timers in one request
+            "set an alarm for seven", "wake me up in an hour", "set a timer for five and for ten minutes",
             # telling words before non-query actions must still go to agent (C6)
             "tell me close window", "tell me set a timer for 5 minutes", "tell me how to close the window"))
 

@@ -22,19 +22,6 @@ timer_cancel:
   action: timer_cancel
   show: {icon: cancel, doing: Cancelling timers, done: Cancelled timers}
   tts: true
-alarm:
-  action: alarm
-  show: {icon: bell, doing: Setting an alarm, done: Set an alarm}
-  tts: true
-  quantity: time
-alarm_status:
-  action: alarm_status
-  show: {icon: bell, doing: Checking alarms, done: Checked alarms}
-  tts: true
-alarm_cancel:
-  action: alarm_cancel
-  show: {icon: cancel, doing: Cancelling alarms, done: Cancelled alarms}
-  tts: true
 tell_time:
   action: tell_time
   show: {icon: clock, doing: Checking the time, done: Checked the time}
