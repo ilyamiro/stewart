@@ -18,7 +18,7 @@ def temporary_files(test):
     root = Path(directory.name)
     for patcher in (mock.patch.object(phone, "TOKEN", root / "config" / "phone.json"),
                     mock.patch.object(phone, "STATE", root / "state" / "phone.json"),
-                    mock.patch.object(phone, "_poke")):
+                    mock.patch.object(phone, "_poke"), mock.patch.object(phone, "CONFIRM_WITHIN", 0)):
         patcher.start()
         test.addCleanup(patcher.stop)
     return root
@@ -75,10 +75,17 @@ class PhoneStateTest(unittest.TestCase):
         self.assertEqual(phone.TOKEN.stat().st_mode & 0o777, 0o600)
         set_ = phone.run(["alarm", "7:00", "--label", "Подъём"])
         self.assertEqual((set_["command"], set_["label"], set_["at"][-5:]), ("alarm", "Подъём", "07:00"))
+        self.assertFalse(set_["on_phone"])  # no phone confirmed it
         self.assertEqual(phone.run(["cancel", "timers"])["kind"], "timer")
         self.assertEqual(len(phone.run(["alarms"])), 1)
         with self.assertRaises(ValueError):
             phone.run(["ring"])
+
+    def test_confirmed_by_the_phone(self):
+        command = phone.notify("Привет")
+        self.assertFalse(phone._confirmed(command["id"], within=0))
+        phone.confirmed(command["id"])
+        self.assertTrue(phone._confirmed(command["id"], within=0))
 
     def test_link(self):
         link = phone.link({"ip": "100.1.2.3", "dns": "pc.tail.ts.net", "name": "pc"}, "abc")

@@ -29,6 +29,7 @@ PORT = 47823
 TOKEN = USER_CONFIG_DIR / "phone.json"
 STATE = USER_STATE_DIR / "phone.json"
 SEEN = 500  # request ids remembered, so that one sent again is not run twice
+CONFIRM_WITHIN = 5  # seconds `stewart --phone` waits for the phone to confirm a command
 USAGE = """stewart --phone pair | unpair
 stewart --phone alarm HH:MM|'YYYY-MM-DD HH:MM' [--label TEXT]
 stewart --phone timer DURATION [--label TEXT]      (DURATION: 10m, 90s, 1h30m)
@@ -193,6 +194,17 @@ def _poke(**message):
         pass  # not running: it sends the commands when it starts
 
 
+def _confirmed(command_id: str, within: float = CONFIRM_WITHIN) -> bool:
+    """Whether the phone confirms the command within `within` seconds; a confirmed alarm is set on it."""
+    deadline = time.monotonic() + within
+    while True:
+        if all(c["id"] != command_id for c in pending()):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.2)
+
+
 def _option(args: list, name: str, default: str = "") -> str:
     if name in args:
         at = args.index(name)
@@ -247,4 +259,7 @@ def run(args: list):
         raise ValueError(USAGE)
     _poke()
     shown = {**command, "at": _at(command["at"])} if "at" in command else command
+    shown["on_phone"] = _confirmed(command["id"])
+    if not shown["on_phone"]:
+        shown["note"] = "The phone is not reachable now: this waits and is done as soon as it connects"
     return {key: value for key, value in shown.items() if key not in ("type", "id")}

@@ -490,7 +490,9 @@ stewart --phone timer DURATION [--label TEXT]   a timer on the phone (10m, 1h30m
 stewart --phone cancel ALARM_ID | alarms | timers | all
 stewart --phone alarms   the alarms set, as JSON
 stewart --phone notify TEXT   a notification on the phone
-A phone that is not reachable gets them as soon as it is. Then say briefly what was set, with the time."""
+Each prints "on_phone": true once the phone has it. If false, the phone is not reachable now and gets it as soon as it is:
+then say plainly that it is not on the phone yet, so that the user can check the phone. Otherwise say briefly what was
+set, with the time."""
 
 
 @app.agent_notes
