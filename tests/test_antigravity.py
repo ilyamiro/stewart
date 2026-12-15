@@ -56,7 +56,12 @@ class Understood(unittest.TestCase):
             "поставь будильник на час дня", "разбуди меня в час ночи",
             "поставь будильник завтра в семь", "поставь будильник послезавтра в восемь",
             "поставь будильник без десяти восемь", "поставь будильник в полдень",
-            "поставь будильник в полночь"))
+            "поставь будильник в полночь",
+            # C3 & C6: full dates with year/past and polite telling lead-ins before questions
+            "какой день недели первое января 2027", "какой день недели был первого января",
+            "скажи сколько осталось на таймере", "подскажи сколько осталось на таймере",
+            "скажи какая сегодня погода", "подскажи какая громкость",
+            "скажи какой день недели завтра", "подскажи сколько заряда"))
         self.check("en", en, True, (
             "open telegram", "um okay open telegram", "set a timer for twenty five minutes", "please open the browser",
             "set timer for half an hour", "set timer for a minute", "set volume to fifty percent",
@@ -77,7 +82,11 @@ class Understood(unittest.TestCase):
             "set night light to 50 percent", "volume", "brightness",
             # A5: rich alarm expressions
             "set an alarm in an hour", "set an alarm for tomorrow at 7",
-            "set an alarm for ten past seven", "set an alarm for noon", "wake me up at midnight"))
+            "set an alarm for ten past seven", "set an alarm for noon", "wake me up at midnight",
+            # C3 & C6: full dates with year/past and polite telling lead-ins before questions
+            "what day of the week is first january 2027", "what day of the week was january 1st",
+            "tell me how much time is left on the timer", "tell me what's the weather",
+            "tell me the battery level", "tell me what day tomorrow is"))
 
     def test_more_than_commands(self):
         self.check("ru", ru, False, (
@@ -97,6 +106,9 @@ class Understood(unittest.TestCase):
             "рабочий стол", "воркспейс", "переключи рабочий стол", "перенеси окно на рабочий стол",
             # invalid/incomplete alarms must not set an alarm (A5)
             "поставь будильник", "поставь будильник на послезавтра", "поставь будильник когда приедет такси",
+            # telling words before non-query actions must still go to agent (C6)
+            "скажи открой телеграм", "скажи выключи компьютер", "скажи поставь таймер на 5 минут",
+            "скажи как закрыть окно", "скажи маме привет",
             # rejected corrections must not run
             "открой ютуб, нет, не надо", "открой ютуб, нет, напиши маме",
             "какой день недели когда я пошёл в школу"))
@@ -112,7 +124,9 @@ class Understood(unittest.TestCase):
             # bare workspace without target (C5)
             "workspace", "switch workspace", "move window to workspace",
             # invalid/incomplete alarms (A5)
-            "set alarm", "set alarm for tomorrow", "set alarm when the train arrives"))
+            "set alarm", "set alarm for tomorrow", "set alarm when the train arrives",
+            # telling words before non-query actions must still go to agent (C6)
+            "tell me close window", "tell me set a timer for 5 minutes", "tell me how to close the window"))
 
 
 class RequestHandlers(unittest.TestCase):

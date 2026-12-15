@@ -53,6 +53,14 @@ QUESTION_WORDS = {
 }
 QUESTION_REACH = 4
 
+# Polite telling lead-ins ("скажи сколько осталось на таймере", "tell me what's the weather") allowed before commands
+# that answer a question, without swallowing verbs before action commands ("скажи открой телеграм").
+_TELLING_LEAD_INS = {"скажи", "скажите", "подскажи", "подскажите", "назови", "ответь", "tell"}
+_QUERY_STARTERS = {
+    "сколько", "какой", "какая", "какое", "какие", "который", "когда", "что", "как", "есть",
+    "what", "which", "how", "when", "who", "where", "is", "are",
+}
+
 # Mid-utterance self-corrections ("открой ютуб, нет, телеграм", "open youtube, actually telegram").
 _CORRECTION_SINGLE = {"нет", "точнее", "вернее", "отставить", "no", "nope", "actually", "nevermind"}
 _CORRECTION_PAIRS = {("то", "есть"), ("не", "то"), ("ой", "нет"), ("wait", "no"), ("oh", "no"),
@@ -579,8 +587,16 @@ class Manager:
         m = len(selected)
         for i, match in enumerate(selected):
             next_start = selected[i + 1].start if i + 1 < m else len(tokens)
+            if i == 0:
+                span_start = 0
+            else:
+                prev_split = self._split_between(tokens, selected[i - 1].end, match.start)
+                span_start = prev_split + 1 if prev_split < match.start else match.start
             split = self._split_between(tokens, match.end, next_start) if i + 1 < m else next_start
-            matches.append((match, self.context(match.command, tokens, match.end, split, i + 1 < m)))
+            matches.append((match, self.context(
+                match.command, tokens, match.end, split, i + 1 < m,
+                span_start=span_start, matched_indices=match.matched_indices,
+            )))
         return matches
 
     @staticmethod
@@ -763,6 +779,13 @@ class Manager:
             return False
         return not self.unaccounted(tokens, matches, is_quantity)
 
+    @staticmethod
+    def _accepts_telling_lead_in(cmd: Command) -> bool:
+        """Whether `cmd` answers a question/query so leading 'скажи'/'подскажи'/'tell me' is harmless."""
+        if not cmd.tts or cmd.exact or cmd.continues:
+            return False
+        return not cmd.quantity or (bool(cmd.keywords) and cmd.keywords[0] in _QUERY_STARTERS)
+
     def unaccounted(self, tokens: List[Token], matches: List[Tuple[CandidateMatch, str]], is_quantity) -> List[str]:
         """The words that keep the request from being understood(): all of them if no command was found."""
         explained = set()
@@ -780,6 +803,10 @@ class Manager:
                 prev_end = matches[i - 1][0].end + 1 if i > 0 else 0
                 for idx in range(prev_end, next_start):
                     quantity_kinds.setdefault(idx, set()).add(match.command.quantity)
+        if matches and self._accepts_telling_lead_in(matches[0][0].command):
+            lead_end = matches[0][0].start
+            if all(t.clean in _TELLING_LEAD_INS or filler(t.clean) for t in tokens if t.index < lead_end):
+                explained.update(t.index for t in tokens if t.index < lead_end)
         result = []
         for t in tokens:
             if t.index in explained or filler(t.clean):
@@ -804,7 +831,8 @@ class Manager:
         return " ".join(t.text for t in tokens[start:next_start])
 
     @staticmethod
-    def context(cmd: Command, tokens: List[Token], end: int, next_start: int, has_next: bool) -> str:
+    def context(cmd: Command, tokens: List[Token], end: int, next_start: int, has_next: bool,
+                span_start: Optional[int] = None, matched_indices: Tuple[int, ...] = ()) -> str:
         """The context of `cmd` matched up to token `end`: the words before the next command (at `next_start`)."""
         subsequent_words = [tokens[idx] for idx in range(end + 1, next_start)]
 
@@ -822,6 +850,16 @@ class Manager:
         clean_words = [t.clean for t in filtered]
         if not filtered or all(w in COMMON_NOISE for w in clean_words):
             return ""
+        if span_start is not None:
+            matched_set = set(matched_indices)
+            earlier = [
+                tokens[idx] for idx in range(span_start, end + 1)
+                if idx not in matched_set
+                and tokens[idx].clean not in CONNECTORS
+                and tokens[idx].clean not in COMMON_NOISE
+            ]
+            if earlier:
+                filtered = earlier + filtered
         return " ".join(t.text for t in filtered).strip()
 
     def command_start_after(self, tokens: List[Token], end: int) -> Optional[int]:

@@ -161,8 +161,21 @@ class Handle(unittest.TestCase):
         self.assertEqual(self.run_request("открой ютуб"), [("browser", "открой ютуб")])
         self.assertEqual(self.run_request("и телеграм"), [("launch_app", "открой телеграм")])
         self.assertEqual(self.run_request("то же самое для браузера"), [("launch_app", "открой браузера")])
+        self.assertEqual(self.run_request("тоже самое для браузера"), [("launch_app", "открой браузера")])
         self.assertEqual(self.run_request("сделай громче"), [("volume", "сделай громче")])
         self.assertEqual(self.run_request("ещё"), [("volume", "сделай громче")])
+        # C1: conversation keeps the user's own words, and trace records what it was read as.
+        user_msg = [m for m in api.conversations.messages if m["type"] == "user"][-1]
+        self.assertEqual(user_msg["text"], "ещё")
+        self.assertEqual(user_msg["trace"]["read_as"], "сделай громче")
+        import importlib.util
+        from utils.constants import PROJECT_DIR
+        spec = importlib.util.spec_from_file_location("sessions", PROJECT_DIR / ".agents/skills/stewart-analyze/scripts/sessions.py")
+        sessions_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sessions_mod)
+        rendered = "\n".join(line for _, line in sessions_mod.trace(user_msg, False))
+        self.assertIn("read as: сделай громче", rendered)
+
         self.assertEqual(self.run_request("ещё на десять"), [("volume", "на десять")])
         # Unmatched follow-up clears follow-up state and does not hijack.
         self.assertEqual(self.run_request("и напиши маме"), [])
@@ -170,6 +183,12 @@ class Handle(unittest.TestCase):
         # Exact/destructive commands never create a follow-up.
         self.run_request("выключи компьютер")
         self.assertEqual(self.run_request("ещё"), [])
+
+    def test_date_context_keeps_words_before_and_after_month(self):
+        ran = self.run_request("какой день недели первое января 2027")
+        self.assertEqual([name for name, _ in ran], ["day_for_date"])
+        self.assertIn("первое", ran[0][1].lower())
+        self.assertIn("2027", ran[0][1])
 
     def test_repeat_and_repeat_answer(self):
         api.speech.last_spoken = "Сейчас пятнадцать тридцать."

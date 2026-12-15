@@ -102,6 +102,9 @@ def tell_day(context="", **_):
     app.say(_t("tell_day.variants", day_of_week=day))
 
 
+_PAST_TENSE = re.compile(r"\b(?:был|было|была|были|was|were)\b")
+
+
 def _resolve_date(month=None, offset=None, context="", today=None) -> date | None:
     """Computes a target date from a month+day/year in context, or a day offset from `today`."""
     today = today or _now().date()
@@ -110,10 +113,12 @@ def _resolve_date(month=None, offset=None, context="", today=None) -> date | Non
     if month is None:
         return None
 
-    # Extract day (preferring compound ordinals like "двадцать пятого" / "twenty fifth") and optional 4-digit year.
+    m = int(month)
     nums = app.lang_utils.find_num(context)
-    year = next((n for n in nums if n >= 1000), today.year)
-    ordinal = app.lang_utils.find_ordinal(context)
+    explicit_year = next((n for n in nums if n >= 1000), None)
+    # Strip 4-digit years before ordinal extraction so "2027 года первое января" still reads day=1.
+    without_year = re.sub(r"\b\d{4}\b", " ", context or "")
+    ordinal = app.lang_utils.find_ordinal(without_year)
     if ordinal and 1 <= ordinal <= 31:
         day = ordinal
     else:
@@ -121,10 +126,29 @@ def _resolve_date(month=None, offset=None, context="", today=None) -> date | Non
         day = non_year[0] if non_year else None
     if day is None:
         return None
-    try:
-        return date(year, int(month), day)
-    except ValueError:
-        return None
+
+    if explicit_year is not None:
+        try:
+            return date(explicit_year, m, day)
+        except ValueError:
+            return None
+
+    # Without a year, assume the next occurrence unless the request asks about the past ("был", "was").
+    past = bool(_PAST_TENSE.search((context or "").lower()))
+    step = -1 if past else 1
+    year = today.year
+    for _ in range(8):
+        try:
+            candidate = date(year, m, day)
+        except ValueError:
+            if m == 2 and day == 29:
+                year += step
+                continue
+            return None
+        if (past and candidate <= today) or (not past and candidate >= today):
+            return candidate
+        year += step
+    return None
 
 
 @app.action
