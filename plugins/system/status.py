@@ -12,7 +12,7 @@ NET_DIR = Path("/sys/class/net")
 @app.action
 def system_status(**_):
     try:
-        info = json.loads(sp.run(["serpantinum-core", "sysinfo"], capture_output=True, text=True, timeout=10).stdout)
+        info = json.loads(sp.run(["serpantinum-core", "sysinfo"], check=False, capture_output=True, text=True, timeout=10).stdout)
     except (OSError, sp.SubprocessError, ValueError):
         app.say(app.locales.translate("system", "status.unavailable"))
         return

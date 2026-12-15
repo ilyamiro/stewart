@@ -278,9 +278,8 @@ def parse_alarm_time(context: str, now: datetime | None = None) -> datetime | No
         return None
 
     # Adjust for AM/PM and Russian day-part markers.
-    if re.search(r"\b(pm|p\.m\.|вечера)\b", text) and 1 <= hour <= 11:
-        hour += 12
-    elif re.search(r"\bдня\b", text) and 1 <= hour <= 5:
+    if (re.search(r"\b(pm|p\.m\.|вечера)\b", text) and 1 <= hour <= 11) or (
+            re.search(r"\bдня\b", text) and 1 <= hour <= 5):
         hour += 12
     elif re.search(r"\b(am|a\.m\.|утра|ночи)\b", text) and hour == 12:
         hour = 0
