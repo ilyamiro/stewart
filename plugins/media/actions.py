@@ -196,7 +196,7 @@ def _fetch_song(href: str, title: str):
         return max(audio, key=lambda f: f["abr"])["url"] if audio else None
 
 
-@app.action
+@app.action(accepts=lambda context="", **_: bool((context or "").strip()))
 def play_song(context="", **_):
     query = (context or "").strip()
     if not query:

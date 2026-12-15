@@ -182,7 +182,7 @@ class Timer(unittest.TestCase):
         sched.assert_not_called()
 
     def test_beeps_after_the_announcement_with_injected_clock(self):
-        from datetime import datetime, timedelta
+        from datetime import datetime
         clock = plugin("clock.actions")
         current = [datetime(2026, 12, 15, 10, 0, 0)]
         with mock.patch.object(clock, "_now", side_effect=lambda: current[0]), \

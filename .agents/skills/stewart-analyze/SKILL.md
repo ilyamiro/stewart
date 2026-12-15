@@ -18,6 +18,7 @@ A session holds what the user said (`USER`, as it was recognised), what ran (`CO
 long it took) and what was answered. Under each request, from the trace that Stewart records with it:
 
 - `(running …)`: which code ran, and whether it is that of the working tree now: a fix made since is not in it.
+- `(read as: …)`: when a follow-up ("ещё", "и телеграм") or wrong keyboard layout was rewritten before matching; `USER` still holds the user's own words.
 - `(→ commands | agent | nothing: why)`: where the request went and why, which commands were found in it, and the
   words nothing accounts for, which are what kept a command from running.
 - `(the agent, MODEL, was sent: …)`: the whole message, with what was looked up for it in [brackets].
@@ -141,9 +142,12 @@ A fix that fails here is taken back, not kept in the hope that it helps.
   `filler()` there decides which words mean nothing: Russian ones by their part of speech (interjections, particles,
   prepositions, parenthetical words, the pronouns of the speaker and listener), so do not list single words of those.
   `FILLERS` holds only what the part of speech cannot tell from words that change the request ("отлично", but not
-  "завтра"), and `MEANINGFUL` the exceptions the other way ("не", "все", "максимум"). Quantities (`is_quantity()`) are
-  only accepted on commands marked `quantity: true` in `commands.yaml`. Mid-utterance self-corrections ("открой ютуб,
-  нет, телеграм") and shared-verb pairs ("открой ютуб и телеграм") are resolved in `Manager.match()`.
+  "завтра"), and `MEANINGFUL` the exceptions the other way ("не", "все", "максимум"). Quantities (`is_quantity(word, kind)`)
+  are only accepted when matching the command's typed `quantity` kind (`percent`, `duration`, `time`, `ordinal`, `date`)
+  in `commands.yaml`. Actions registered with `@app.action(accepts=...)` (such as calculator, alarm, workspace, and dates)
+  gate `understood()` before anything runs. Polite telling lead-ins ("скажи", "подскажи", "tell me") are accepted before
+  commands that answer a question. Mid-utterance self-corrections ("открой ютуб, нет, телеграм") and shared-verb pairs
+  ("открой ютуб и телеграм") are resolved in `Manager.match()`.
 - Word order does not matter to the matcher, and words with the same stem stand for each other: phrases that differ only
   in these are needless.
 - Topics match the beginnings of words, so each verb form needs its own: "написал" does not cover "написать". `ADDING` in

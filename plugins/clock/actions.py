@@ -151,7 +151,24 @@ def _resolve_date(month=None, offset=None, context="", today=None) -> date | Non
     return None
 
 
-@app.action
+def _can_resolve_date(command=None, context="", text="", lang=None, **_) -> bool:
+    if command is None:
+        return True
+    helpers = ru if (lang or app.lang) == "ru" else en
+    prev = app.lang_utils
+    try:
+        # Use the manager's language helpers when validating cross-language in tests.
+        app.lang_utils = helpers
+        return _resolve_date(
+            month=command.parameters.get("month"),
+            offset=command.parameters.get("offset"),
+            context=context or text,
+        ) is not None
+    finally:
+        app.lang_utils = prev
+
+
+@app.action(accepts=_can_resolve_date)
 def day_for_date(command, context="", **_):
     target = _resolve_date(
         month=command.parameters.get("month"),
