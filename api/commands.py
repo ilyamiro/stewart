@@ -98,6 +98,19 @@ def preposition(word: str) -> bool:
     return bool(re.fullmatch("[а-яё]+", word)) and word not in MEANINGFUL and _morph.parse(word)[0].tag.POS == "PREP"
 
 
+def pointing(word: str) -> bool:
+    """
+    Whether a word is a Russian pronoun that points at something instead of naming it ("это", "его", "эту"), and not
+    one of the speaker or listener ("мне", "мою").
+    """
+    if word == "это":
+        return True
+    if not re.fullmatch("[а-яё]+", word) or word in MEANINGFUL:
+        return False
+    parse = _morph.parse(word)[0]
+    return (parse.tag.POS == "NPRO" or "Apro" in parse.tag) and parse.normal_form not in FILLER_PRONOUNS - {"этот"}
+
+
 # Shorter words are only matched as they are: too little of them is left to tell them apart.
 MIN_INEXACT_LENGTH = 4
 
@@ -851,6 +864,7 @@ class Manager:
             next_start = matches[i + 1][0].start if i + 1 < len(matches) else total
             if match.command.continues and self._accepts(match.command, context, span_text):
                 explained.update(range(match.end + 1, next_start))
+                explained.update(t.index for t in self.inner_payload(tokens, match.matched_indices))
             if match.command.quantity:
                 prev_end = matches[i - 1][0].end + 1 if i > 0 else 0
                 for idx in range(prev_end, next_start):
@@ -883,6 +897,21 @@ class Manager:
         return " ".join(t.text for t in tokens[start:next_start])
 
     @staticmethod
+    def inner_payload(tokens: List[Token], matched_indices: Tuple[int, ...]) -> List[Token]:
+        """
+        The free text a `continues` command has between its keywords ("включи *металлику* на саундклауде"), without
+        fillers. None if it points at something said before ("добавь *это* / *эту мысль* в дневник"): the command
+        cannot know what.
+        """
+        if not matched_indices:
+            return []
+        matched = set(matched_indices)
+        inner = [t for t in tokens if min(matched) < t.index < max(matched) and t.index not in matched]
+        if any(pointing(t.clean) for t in inner):
+            return []
+        return [t for t in inner if t.clean not in CONNECTORS and not filler(t.clean)]
+
+    @staticmethod
     def context(cmd: Command, tokens: List[Token], end: int, next_start: int, has_next: bool,
                 span_start: Optional[int] = None, matched_indices: Tuple[int, ...] = ()) -> str:
         """
@@ -898,7 +927,7 @@ class Manager:
         if cmd.continues:
             while subsequent_words and subsequent_words[0].clean in CONNECTORS:
                 subsequent_words.pop(0)
-            payload_words = [t.text for t in subsequent_words]
+            payload_words = [t.text for t in Manager.inner_payload(tokens, matched_indices) + subsequent_words]
             return " ".join(payload_words).strip()
 
         def trimmed(words):

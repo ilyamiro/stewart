@@ -285,7 +285,9 @@ on a change subscribes to the event `setting` (`key`, `value`), published after 
   its commands run. `understood` (`Manager.understood()`) is true when the commands account for every word said,
   apart from fillers (`filler()`: by part of speech in Russian), typed quantities matching each command's `quantity` kind,
   polite telling lead-ins before answering commands, and the free text of `continues` commands whose `@app.action(accepts=...)`
-  validator accepts it; `addressed` is false when no wake word
+  validator accepts it. That free text is what follows the command's words and what is said between them ("включи
+  *металлику* на саундклауде"), unless what is between points at something said before (`pointing()`: "добавь *это* в
+  дневник"), which is left to the agent; `addressed` is false when no wake word
   is required and none was said; `typed` is true for a request written in the desktop app. Handlers must return at once and work in their own thread.
   A handler that takes a request records why with `app.trace(route=..., why=...)`, which returns the request's message
   for `app.conversations.trace()` later.
@@ -417,7 +419,7 @@ The user's SoundCloud, by the profile in `plugins.soundcloud.profile` (its name 
   to mpv per file (`--{ --cover-art-files-append=… URL --}`): mpv-mpris shows art only from a file.
 - "Включи мой саундклауд", "мои лайки", "play my likes" (`play_likes`) play the latest 50 likes, "перемешай мои лайки"
   shuffled; "включи на саундклауде …" (`play_soundcloud`, `continues`) the first track found. Stewart's own player
-  stops for them.
+  stops for them, and "выключи музыку" (`kill_audio` of `media`) stops both.
 - Other requests that speak of songs, music, tracks or likes go to the agent with a note on `stewart --soundcloud`, so
   that it lists the likes and picks from them ("one of my latest five songs").
 

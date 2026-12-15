@@ -204,12 +204,27 @@ class Phrases(unittest.TestCase):
         for lang, helpers, phrase, query in (
                 ("ru", ru, "включи на саундклауде дом периньон", "дом периньон"),
                 ("ru", ru, "найди на саундклауде её парень", "её парень"),
+                ("ru", ru, "включи металлику на саундклауде", "металлику"),
+                ("ru", ru, "поставь мне дом периньон с саундклауда", "дом периньон"),
+                ("en", en, "play daft punk on soundcloud", "daft punk"),
                 ("en", en, "play on soundcloud daft punk get lucky", "daft punk get lucky")):
             with self.subTest(phrase):
                 self.assertEqual(self.understood(lang, helpers, phrase), [("play_soundcloud", False, query)])
 
     def test_other_songs_are_still_found_as_before(self):
         self.assertEqual(self.understood("en", en, "play daft punk"), [("play_song", False, "daft punk")])
+
+    def test_stopped_with_the_rest_of_the_music(self):
+        for lang, helpers, phrase in (("ru", ru, "выключи музыку"), ("ru", ru, "выключи песню"),
+                                      ("en", en, "stop the song")):
+            with self.subTest(phrase):
+                self.assertEqual(self.understood(lang, helpers, phrase), [("kill_audio", False, "")])
+        if "plugins.media.actions" not in sys.modules:
+            with mock.patch.object(api, "add_commands"), mock.patch.dict(api.actions):
+                load_plugin(api, DEFAULT_PLUGINS_DIR / "media")
+        with mock.patch.object(api.audio, "stop"), mock.patch.object(soundcloud, "stop") as stop:
+            sys.modules["plugins.media.actions"].kill_audio()
+        stop.assert_called_once()
 
 
 TRACKS = [{"title": "One", "url": "https://soundcloud.com/a/one"}]

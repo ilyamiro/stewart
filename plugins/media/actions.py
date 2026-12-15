@@ -7,6 +7,7 @@ import shutil
 import subprocess
 
 from api import app, shown
+from utils import soundcloud
 from utils.levels import parse_level_change
 from utils.system import notify, sanitize_filename
 
@@ -26,6 +27,7 @@ def _run(*args) -> bool:
 @app.action
 def kill_audio(**_):
     app.audio.stop()
+    soundcloud.stop()
 
 
 @app.action

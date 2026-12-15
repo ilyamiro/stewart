@@ -29,6 +29,8 @@ commands:
     responses: ['Yes, sir.', 'Switched it, sir.', 'Going back, sir.']
   music_stop:
     phrases: [turn off music, stop music]
+    synonyms:
+      music: [song, track]
     responses: ['Of course, sir.', 'Stopped the music, sir.']
   music_pause:
     phrases: [pause music, pause audio, pause video, pause playback]

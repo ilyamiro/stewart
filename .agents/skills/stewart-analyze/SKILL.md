@@ -169,7 +169,8 @@ A fix that fails here is taken back, not kept in the hope that it helps.
   for the user), one line each with the date and the user's words. Nothing that worked, and no garbled speech. Remove lines that are settled.
 - Mark each session with the arguments `show` printed at its end: `sessions.py mark ID@TIME ...`. Only those read to the
   end; one waiting for the user's answer is marked too, once it is in the notes.
-- Do not commit; the user decides that.
+- When the checks pass, commit what changed in the repository to master and push it, in the style of `git log`
+  (`feat:`/`fix:` and what Stewart now does), with nothing personal in the message.
 
 Report in short, the most useful first: what the user said, what they meant, what Stewart did, what was changed and how
 it was checked. Then problems left unsolved, what the user has to decide, and that Stewart has to be restarted. Say

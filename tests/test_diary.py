@@ -150,6 +150,11 @@ class Phrases(unittest.TestCase):
             with self.subTest(phrase):
                 self.assertEqual(self.understood(lang, helpers, phrase), [("write_diary", text)])
 
+    def test_what_it_points_at_is_left_to_the_agent(self):
+        for phrase in ("добавь это в дневник", "запиши эту мысль в дневник", "занеси его в дневник"):
+            with self.subTest(phrase):
+                self.assertIsNone(self.understood("ru", ru, phrase))
+
     def test_made_and_opened(self):
         for lang, helpers, phrases in (
                 ("ru", ru, ("открой дневник", "открой мой дневник", "новая запись в дневнике", "создай запись в дневнике",
