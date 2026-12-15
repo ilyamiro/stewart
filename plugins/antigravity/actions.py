@@ -152,8 +152,16 @@ def take_request(request, commands, understood, addressed, typed=False) -> bool:
     if understood and (actions & {"agent_stop", "agent_forget", "stop"}
                        or not (_asked and in_conversation or actions & set(settings["take-over"]))):
         return False
+    if not commands:
+        why = "no command found"
+    elif not understood:
+        why = "not understood"
+    elif actions & set(settings["take-over"]):
+        why = f"left to the agent: {', '.join(sorted(actions & set(settings['take-over'])))}"
+    else:
+        why = f"the reply to its question {time.time() - _answered:.0f} s before"
     print(f"→ Antigravity: {request}")
-    _requests.submit(_answer, request, typed)
+    _requests.submit(_answer, request, typed, app.trace(route="agent", why=why), time.time())
     return True
 
 
@@ -169,6 +177,12 @@ def _notes(request) -> str:
     """What plugins know that helps with the request."""
     notes = "\n".join(filter(None, (source(request) for source in app.note_sources)))
     return f"\n[{notes}]" if notes else ""
+
+
+def _trace(message, **fields):
+    """Records in the request's trace what the agent made of it (see app.trace())."""
+    if message is not None:
+        app.conversations.trace(message, **fields)
 
 
 class _Progress:
@@ -213,7 +227,8 @@ class _Progress:
         app.events.publish("status", thinking=False)
 
 
-def _answer(request, typed=False):
+def _answer(request, typed=False, message=None, taken=None):
+    """Has the agent answer `request`; `message` is the user's, in which what happened is traced, `taken` when."""
     global _answered, _asked
     key = _key()
     last = app.runtime.read(key)
@@ -223,15 +238,21 @@ def _answer(request, typed=False):
     progress = _Progress()
     app.events.publish("status", thinking=True)
     try:
-        started = time.perf_counter()
-        answer = _session.ask(("(typed) " if typed else "") + _since_last_request() + request + _notes(request),
-                              settings["timeout-typed" if typed else "timeout"], progress.step)
-        log.info(f"'{request}' answered in {time.perf_counter() - started:.1f} s: {answer}")
+        started = time.time()
+        sent = ("(typed) " if typed else "") + _since_last_request() + request + _notes(request)
+        asked = time.time()
+        _trace(message, model=settings["model"], sent=sent, waited=round(started - (taken or started), 2),
+               looked_up=round(asked - started, 2))
+        answer = _session.ask(sent, settings["timeout-typed" if typed else "timeout"], progress.step)
+        _trace(message, answered=round(time.time() - asked, 2), silent=answer == NOT_FOR_ME)
+        log.info(f"'{request}' answered in {time.time() - started:.1f} s: {answer}")
         app.runtime.write(key, {"id": _session.conversation, "time": time.time()})
     except Stopped:
+        _trace(message, error="stopped")
         return
     except SessionError as e:
         log.error(f"No answer to '{request}': {e}")
+        _trace(message, error=str(e))
         answer = app.locales.translate("antigravity", "failed")
     finally:
         progress.end()

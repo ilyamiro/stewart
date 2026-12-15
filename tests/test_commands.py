@@ -236,6 +236,9 @@ class Wake(unittest.TestCase):
     def test_returns_the_request(self):
         self.assertEqual(self.wake("enabled", ["стюарт открой ютуб"]), "открой ютуб")
 
+    def test_after_what_is_said_before_it(self):
+        self.assertEqual(self.wake("enabled", ["эээ, ну привет, стюарт открой ютуб"]), "открой ютуб")
+
     def test_any_speech_when_the_wake_word_is_disabled(self):
         self.assertEqual(self.wake("disabled", [b"x" * 7000, b""]), "")
 

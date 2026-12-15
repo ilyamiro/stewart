@@ -50,6 +50,16 @@ class ConversationsTest(unittest.TestCase):
         self.conversations.update(done, state="done")
         self.assertEqual([m.get("state") for m in self.load().messages], [None, "done", "stopped"])
 
+    def test_trace(self):
+        request = self.conversations.add("user", text="a", trace={"build": "1"})
+        tool = self.conversations.add("tool", state="running")
+        self.conversations.trace(request, route="agent")
+        self.conversations.trace(request, why="not understood")
+        self.conversations.update(tool, state="done")
+        stored = self.load().messages
+        self.assertEqual(stored[0]["trace"], {"build": "1", "route": "agent", "why": "not understood"})
+        self.assertGreaterEqual(stored[1]["ended"], stored[1]["time"])
+
     def test_change_in_a_conversation_left_meanwhile(self):
         self.conversations.add("user", text="a")
         chat = self.conversations.current
@@ -225,6 +235,26 @@ class Typed(unittest.TestCase):
             self.assertTrue(session.ask.call_args.args[0].startswith("(typed) "))
             actions._answer("2+2")
             say_sync.assert_called_once()
+
+    def test_traced(self):
+        actions, _ = load_antigravity()
+        session = mock.Mock(conversation="c1", ask=mock.Mock(return_value="-"))
+        handler = lambda request, **kwargs: actions.take_request(request, **kwargs)
+        with mock.patch.object(actions, "_session", session), mock.patch.object(api, "request_handlers", [handler]), \
+                mock.patch.object(actions, "_requests", mock.Mock(submit=lambda func, *args: func(*args))), \
+                mock.patch.dict(actions.settings, {"without-wake-word": True}):
+            assistant.handle("щука открой телеграм")
+        trace = api.conversations.messages[-1]["trace"]
+        self.assertEqual((trace["route"], trace["why"], trace["unaccounted"], trace["commands"]),
+                         ("agent", "not understood", ["щука"], ["открой телеграм"]))
+        self.assertTrue("щука открой телеграм" in trace["sent"] and trace["silent"] and "answered" in trace)
+        self.assertIn("build", trace)
+
+    def test_commands_traced(self):
+        with mock.patch.object(assistant, "do"), mock.patch.object(api, "say"):
+            assistant.handle("открой телеграм")
+        request = next(m for m in reversed(api.conversations.messages) if m["type"] == "user")
+        self.assertEqual((request["trace"]["route"], request["trace"]["unaccounted"]), ("commands", []))
 
     def test_model(self):
         actions, _ = load_antigravity()

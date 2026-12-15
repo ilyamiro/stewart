@@ -20,7 +20,8 @@ class Conversations:
     JSON object per line; a changed message is appended again and replaces the earlier one with its `id`.
 
     Messages have a `type`: user, assistant, tool (`name`, `input`, `output`, `parts`: the views of what it does, see
-    api/shown.py, and `state`: running, done, error or stopped) or unmatched (no command was found in the request).
+    api/shown.py, `state`: running, done, error or stopped, and `ended` once it is no longer running) or unmatched (no
+    command was found in the request). A request has a `trace` too, for the analysis of the sessions (see trace()).
 
     Published events: "message" (added or changed), "chat" (another conversation was opened: `id`, `messages`) and
     "chats" (the list of conversations changed).
@@ -77,11 +78,23 @@ class Conversations:
     def update(self, message: dict, **fields):
         """Changes a message returned by add(), even when another conversation has been opened since."""
         with self._lock:
+            if fields.get("state", "running") != "running" and "ended" not in message:
+                fields["ended"] = time.time()
             message.update(fields)
             if message["chat"] in self._chats:
                 self._write(message["chat"], [message])
             if message["chat"] == self.current:
                 self.events.publish("message", message=dict(message))
+
+    def trace(self, message: dict, **fields):
+        """
+        Records in a request's `trace` what the user does not see but an analysis of the session needs: where the
+        request went and why, what the agent was sent, how long each part took. It is only written, not shown.
+        """
+        with self._lock:
+            message["trace"] = {**message.get("trace", {}), **fields}
+            if message["chat"] in self._chats:
+                self._write(message["chat"], [message])
 
     def new(self):
         with self._lock:

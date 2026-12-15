@@ -1,6 +1,9 @@
+import functools
 import logging
 import re
 from typing import List, Dict, Optional, Any, Set, Tuple, Callable
+
+import pymorphy3
 
 log = logging.getLogger("API: commands")
 
@@ -15,19 +18,43 @@ COMMON_NOISE = {
     "сейчас", "прямо", "пожалуйста", "спасибо", "большое"
 }
 
-# Words that add nothing to a command they are said with ("сделай мне чуть потише"). Others may change what
-# is meant, see Manager.understood().
+# Words that add nothing to a command they are said with ("сделай мне чуть потише"); filler() also knows the Russian
+# ones by their part of speech. Others may change what is meant, see Manager.understood().
 FILLERS = CONNECTORS | COMMON_NOISE | {
     "to", "by", "at", "on", "in", "of", "me", "my", "it", "this", "is", "bit", "little", "can", "could",
-    "на", "в", "до", "с", "к", "по", "мне", "меня", "у", "ли", "мой", "мою", "это", "этот", "эту", "ка", "ну", "же",
-    "чуть", "немного",
-    "привет", "слушай", "понял", "а", "я", "ты", "можешь",  # "понял, а ты можешь открыть ..."
+    "um", "uh", "hmm", "well", "ok", "okay", "hey", "hi", "great", "cool", "alright",
+    # Their part of speech is also that of words that change the request ("завтра", "обратно", "если"): reactions
+    # to the last answer and the like, said before getting to the point ("понял, а можешь открыть ...").
+    "а", "ли", "так", "чуть", "немного", "теперь", "тогда", "привет", "хей", "слушай", "слышишь", "понял", "можешь",
+    "ладно", "хорошо", "отлично", "понятно", "прикольно", "круто", "супер",
 }
 
 # Said shortly before a command marked `exact`, these mean it is not being requested ("don" is how
 # "don't" is tokenized).
 NEGATIONS = {"not", "dont", "don", "never", "не", "ни"}
 NEGATION_REACH = 3
+
+# Russian words said around a command without changing it, by part of speech: interjections, particles, prepositions
+# and parenthetical words ("э", "ну", "же", "к", "короче"), and the pronouns of the speaker, the listener and what is
+# pointed at, in any form ("мне", "тебя", "мою", "эту"). Hesitations ("эээ", "ммм") are not in the dictionary.
+FILLER_PARTS = {"INTJ", "PRCL", "PREP"}
+FILLER_PRONOUNS = {"я", "ты", "мы", "вы", "мой", "твой", "наш", "ваш", "свой", "этот"}
+HESITATION = re.compile(r"э+м*|м+|х+м+|а+|о+")
+# Words of those parts of speech that do change the request.
+MEANINGFUL = NEGATIONS | {"нет", "все", "всё", "разве", "неужели"}
+
+_morph = pymorphy3.MorphAnalyzer()
+
+
+@functools.lru_cache(maxsize=4096)
+def filler(word: str) -> bool:
+    """Whether a word of a request, in lowercase, adds nothing to the command it is said with."""
+    if word in FILLERS or HESITATION.fullmatch(word):
+        return True
+    if word in MEANINGFUL or not re.search("[а-яё]", word):
+        return False
+    parse = _morph.parse(word)[0]
+    return parse.tag.POS in FILLER_PARTS or "Prnt" in parse.tag or parse.normal_form in FILLER_PRONOUNS
 
 # Shorter words are only matched as they are: too little of them is left to tell them apart.
 MIN_INEXACT_LENGTH = 4
@@ -485,16 +512,20 @@ class Manager:
         wrote about physics*", "*don't* open telegram") means the request is not, or not only, those commands.
         A one-word command must have been said exactly.
         """
-        if not matches:
-            return False
+        return (bool(matches) and all(match.k_len > 1 or match.exact_count for match, _ in matches)
+                and not self.unaccounted(tokens, matches, is_quantity))
+
+    @staticmethod
+    def unaccounted(tokens: List[Token], matches: List[Tuple[CandidateMatch, str]], is_quantity) -> List[str]:
+        """The words that keep the request from being understood(): all of them if no command was found."""
         explained = set()
         for i, (match, _) in enumerate(matches):
             if match.k_len == 1 and not match.exact_count:
-                return False
+                continue  # a one-word command said inexactly explains nothing
             explained.update(match.matched_indices)
             if match.command.continues:
                 explained.update(range(match.end + 1, matches[i + 1][0].start if i + 1 < len(matches) else len(tokens)))
-        return all(t.index in explained or t.clean in FILLERS or is_quantity(t.clean) for t in tokens)
+        return [t.clean for t in tokens if t.index not in explained and not filler(t.clean) and not is_quantity(t.clean)]
 
     @staticmethod
     def said(request: str, tokens: List[Token], start: int, next_start: int) -> str:

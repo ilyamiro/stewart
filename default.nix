@@ -105,6 +105,8 @@ pypkgs.buildPythonApplication rec {
     ruamel-yaml
     num2words
     snowballstemmer
+    pymorphy3
+    pymorphy3-dicts-ru
     yt-dlp
     python-dotenv
     numpy
@@ -126,7 +128,12 @@ pypkgs.buildPythonApplication rec {
     huggingface-hub
   ];
 
+  # Which code it is, recorded with each request for the analysis of the sessions (utils/constants.py): the commit
+  # and the start of the source's store hash, too short for Nix to keep the source as a dependency.
+  build = "${if builtins.pathExists ./.git then lib.commitIdFromGitRepo ./.git else "unknown"} ${builtins.substring 11 12 (builtins.unsafeDiscardStringContext (toString src))}";
+
   makeWrapperArgs = [
+    "--set" "STEWART_BUILD" build
     "--prefix" "PATH" ":" "${lib.makeBinPath runtimeDeps}"
     "--prefix" "LD_LIBRARY_PATH" ":" "${lib.makeLibraryPath [ pkgs.mpv pkgs.portaudio pkgs.stdenv.cc.cc.lib ]}"
   ];

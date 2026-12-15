@@ -26,14 +26,18 @@ class Understood(unittest.TestCase):
         self.check("ru", ru, True, (
             "открой телеграм", "сделай чуть громче", "сделай громче на двадцать процентов", "открой ютуб и сделай громче",
             "поставь таймер на двадцать пять минут", "включи песню группа крови на рукаве", "открой мне браузер пожалуйста",
-            "привет открой файлы", "понял а слушай ты можешь найти видео про котов"))
-        self.check("en", en, True, ("open telegram", "set a timer for twenty five minutes", "please open the browser"))
+            "привет открой файлы", "понял а слушай ты можешь найти видео про котов",
+            "э увеличь громкость", "окей закрой окно", "ну короче так закрой окно", "отлично что у меня по здоровью батарее",
+            # known by their part of speech, in any form
+            "эээ ммм закрой окно", "блин закрой окно", "ну-ка закрой своё окно", "закрой окно тоже", "закрой мне это окно"))
+        self.check("en", en, True, ("open telegram", "um okay open telegram", "set a timer for twenty five minutes", "please open the browser"))
 
     def test_more_than_commands(self):
         self.check("ru", ru, False, (
             "не открывай телеграм", "открой телеграм и напиши маме", "открой файлы где я писал про физику",
             "сколько будет два на два", "создай файл идеи", "если громко то сделай тише", "",
-            "привет", "а ты можешь", "понял а почему ты не можешь открыть файлы"))
+            "привет", "а ты можешь", "понял а почему ты не можешь открыть файлы", "отлично", "окей открой файлы про физику", "завтра закрой окно",
+            "закрой все окна", "как закрыть окно", "закрой окно обратно", "закрой его окно", "нет закрой окно"))
         self.check("en", en, False, ("don't open telegram", "open telegram and write to mom", "what is in my downloads"))
 
 
@@ -210,7 +214,9 @@ class Routing(unittest.TestCase):
             self.assertFalse(self.takes(addressed=False, understood=True))
 
     def test_answer_to_its_question(self):
-        with mock.patch.object(self.actions, "_answered", time.time()), mock.patch.object(self.actions, "_asked", True):
+        with mock.patch.object(self.actions, "_answered", time.time()), mock.patch.object(self.actions, "_asked", True), \
+                mock.patch.object(api, "trace") as trace:
             self.assertTrue(self.takes(understood=True, addressed=False))
+            self.assertTrue(trace.call_args.kwargs["why"].startswith("the reply to its question"))
             self.assertFalse(self.takes(understood=True, action="agent_stop"))
             self.assertFalse(self.takes(understood=True, action="stop"))

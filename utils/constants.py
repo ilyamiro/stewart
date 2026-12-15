@@ -28,6 +28,31 @@ def _read_version() -> str:
 
 APP_VERSION = _read_version()
 
+
+def _read_build() -> str:
+    """
+    Which code runs, so that a session can be compared with the repository: the version, the commit and, when built by
+    default.nix (which sets STEWART_BUILD), the start of the source's store hash, else whether there were uncommitted
+    changes.
+    """
+    built = os.environ.get("STEWART_BUILD")
+    if built:
+        commit, source = built.split()
+        return f"{APP_VERSION}, commit {commit[:7]}, source {source}"
+    import subprocess
+    try:
+        git = ["git", "-C", str(PROJECT_DIR)]
+        commit = subprocess.run([*git, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5).stdout.strip()
+        changed = subprocess.run([*git, "status", "--porcelain"], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return APP_VERSION
+    if not commit:
+        return APP_VERSION
+    return f"{APP_VERSION}, commit {commit}" + (" with uncommitted changes" if changed else "")
+
+
+BUILD = _read_build()
+
 APP_ID = hashlib.sha256(f"{APP_NAME}:{APP_VERSION}".encode()).hexdigest()[:16]
 CACHING_MARKER_FILENAME = ".stewart_cache_info.json"
 

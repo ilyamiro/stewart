@@ -10,6 +10,8 @@ import re
 import logging
 from typing import List, Tuple, Set, Dict, Optional
 
+from api.commands import filler
+
 log = logging.getLogger("stt:corrector")
 
 
@@ -310,11 +312,10 @@ class WhisperVoiceCorrector:
 
         tokens = self.repair_split_words(tokens)
 
-        # Remove leading conversational greetings: hey, ok, hi, привет, хей
-        greetings = {"hey", "hi", "ok", "okay", "привет", "хей", "эй", "слушай"}
+        # Skip what is said before it: "э, привет, Стюарт"
         start_idx = 0
-        if tokens and tokens[0].lower() in greetings:
-            start_idx = 1
+        while start_idx < len(tokens) - 1 and filler(tokens[start_idx].lower().strip(",.!?")):
+            start_idx += 1
 
         if start_idx >= len(tokens):
             return " ".join(tokens)

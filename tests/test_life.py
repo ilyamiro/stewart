@@ -101,6 +101,12 @@ class Notes(unittest.TestCase):
         self.assertIn("create-event", notes)
         life.assert_not_called()
 
+    def test_chats_to_write_to(self):
+        life = mock.Mock(return_value={"dialogs": [{"title": "Mom", "type": "user", "id": 5}]})
+        notes, _ = self.notes("а ты можешь написать маме что я опоздаю", life)
+        self.assertIn("send-message", notes)
+        self.assertIn("Mom: 5", notes)
+
     def test_mails_newest_first(self):
         def life(*args):
             if args[1] == "search-emails":

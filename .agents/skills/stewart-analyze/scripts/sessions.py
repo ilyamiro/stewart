@@ -12,9 +12,11 @@ An ID may be shortened. A session goes on when it is continued, so the time of t
 only the session.
 """
 import argparse
+import functools
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -71,6 +73,50 @@ def log_entries() -> list:
     return sorted(entries)
 
 
+@functools.cache
+def source_now():
+    """The start of the store hash default.nix would give the source of the working tree (see default.nix), or None."""
+    try:
+        return subprocess.run(["nix-instantiate", "--eval", "--expr",
+                               "builtins.unsafeDiscardStringContext (toString (import ./default.nix {}).src)"],
+                              cwd=Path(__file__).resolve().parents[4], capture_output=True, text=True,
+                              timeout=60).stdout.strip().strip('"')[11:23] or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def build(running) -> str:
+    """Which code ran (utils/constants.py), and whether it is that of the working tree now."""
+    source = re.search(r"source (\S+)", running)
+    if source and source_now():
+        running += ": the working tree now" if source[1] == source_now() else ": not the working tree now"
+    return running
+
+
+def trace(message, full) -> list:
+    """The lines of what a request's trace tells (app.trace()), by the time each belongs to."""
+    found = message.get("trace") or {}
+    lines = []
+    route = found.get("route")
+    if route:
+        why = [found["why"]] if found.get("why") else []
+        if found.get("unaccounted"):
+            why.append("words nothing accounts for: " + " ".join(found["unaccounted"]))
+        if found.get("commands") and route != "commands":
+            why.append("commands found: " + ", ".join(found["commands"]))
+        lines.append((message["time"] + 0.0002, f"  (→ {route}{': ' if why else ''}{'; '.join(why)})"))
+    if "sent" in found:
+        lines.append((message["time"] + 0.0003, f"  (the agent, {found['model']}, was sent: {cut(found['sent'], full)})"))
+    if "answered" in found or "error" in found:
+        parts = [f"waited {found['waited']} s" if found.get("waited") else "",
+                 f"looked up {found['looked_up']} s" if found.get("looked_up") else "",
+                 f"answered in {found['answered']} s" if "answered" in found else f"failed: {found['error']}",
+                 "and kept silent: it took this for speech not meant for it" if found.get("silent") else ""]
+        end = message["time"] + found.get("waited", 0) + found.get("looked_up", 0) + found.get("answered", 0)
+        lines.append((end, f"  (the agent {', '.join(filter(None, parts))})"))
+    return lines
+
+
 def clock(time) -> str:
     return f"{datetime.fromtimestamp(time):%H:%M:%S}"
 
@@ -90,9 +136,12 @@ def describe(message, full=False) -> str:
         return f"STEWART  {cut(message['text'], full)}"
     if kind == "unmatched":
         return "NOTHING  no command was found"
-    who = "AGENT RAN" if message["name"] == "run_command" else "COMMAND "
+    # The overviews looked up for the agent (plugins/life/client.py) have no input.
+    who = "AGENT RAN" if message["name"] == "run_command" else "COMMAND  " if message["input"] else "LOOKED UP"
+    took = f" {message['ended'] - message['time']:.1f} s" if "ended" in message else ""
     output = cut(message.get("output") or "", full)
-    return f"{who} [{message['state']}] {message['input']}" + (f"\n{' ' * 11}{output}" if output else "")
+    return (f"{who} [{message['state']}{took}] {message['input'] or message['name']}"
+            + (f"\n{' ' * 11}{output}" if output else ""))
 
 
 def show(chat, messages, since, log, full):
@@ -101,6 +150,14 @@ def show(chat, messages, since, log, full):
         print(f"== {chat[:8]}: nothing new\n")
         return
     lines = [(m["time"], describe(m, full)) for m in new]
+    ran = None
+    for message in new:
+        lines += trace(message, full)
+        running = (message.get("trace") or {}).get("build")
+        if running and running != ran:
+            lines.append((message["time"] - 0.0001, f"  (running {build(running)})"))
+            ran = running
+    traced = any("trace" in m for m in new)
     start, end = new[0]["time"] - 10, new[-1]["time"] + 60
     covered = [entry for entry in log if start <= entry[0] <= end]
     heard = []  # the parts of the next request
@@ -115,7 +172,7 @@ def show(chat, messages, since, log, full):
                 how = "heard in parts: " + " | ".join(heard) if heard else "typed"
                 lines.append((request["time"] + 0.0001, f"  ({how})"))
             heard = []
-        elif answered:
+        elif answered and not traced:  # sessions recorded before the trace
             silent = ", and kept silent: it took this for speech not meant for it" if answered[2] == "-" else ""
             lines.append((time, f"  (the agent took {answered[1]} s{silent})"))
         elif text.startswith("Initialized ") or level in ("WARNING", "ERROR", "CRITICAL"):
@@ -142,8 +199,10 @@ def find(pattern, known):
                 became.append("said: " + " ".join(after["text"].split())[:100] if after["type"] == "assistant"
                               else "nothing" if after["type"] == "unmatched"
                               else ("agent: " if after["name"] == "run_command" else "command: ") + after["input"][:100])
+            found = message.get("trace") or {}
+            route = f"[{found['route']}{': ' + found['why'] if found.get('why') else ''}] " if found.get("route") else ""
             print(f"{datetime.fromtimestamp(message['time']):%Y-%m-%d %H:%M} {chat[:8]}  {message['text']}\n"
-                  f"{' ' * 27}→ {'; '.join(became) or 'no reaction'}")
+                  f"{' ' * 27}→ {route}{'; '.join(became) or 'no reaction'}")
 
 
 def main():

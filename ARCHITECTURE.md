@@ -273,8 +273,10 @@ on a change subscribes to the event `setting` (`key`, `value`), published after 
 - `@app.request_handler`: called for each request before its commands run, as
   `func(request, commands=, understood=, addressed=, typed=) -> bool`; returning `True` takes the request over and none of
   its commands run. `understood` (`Manager.understood()`) is true when the commands account for every word said,
-  apart from fillers, quantities and the free text of `continues` commands; `addressed` is false when no wake word
+  apart from fillers (`filler()`: by part of speech in Russian), quantities and the free text of `continues` commands; `addressed` is false when no wake word
   is required and none was said; `typed` is true for a request written in the desktop app. Handlers must return at once and work in their own thread.
+  A handler that takes a request records why with `app.trace(route=..., why=...)`, which returns the request's message
+  for `app.conversations.trace()` later.
 - `@app.agent_notes`: called with each request the agent is about to get, as `func(request) -> str`; what it returns is
   put under the request in brackets. It may take its time.
 
@@ -346,6 +348,10 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   `~/.local/state/stewart/conversations/` and tell the app. What is only true right now (speaking, thinking, the
   speech heard so far) is published with `app.events.publish()`. Subscribers run on the publishing thread, so they
   must return at once.
+- Each request also has a `trace`, written but not shown, for the analysis of the sessions (`.agents/skills/`): the
+  build (commit and source hash, set by `default.nix` in `STEWART_BUILD`), the commands found, the words nothing
+  accounts for, where it went and why, and for the agent what it was sent and how long it waited, looked up and
+  answered. A command's message gets `ended` when it is no longer running.
 - What the app shows is what Stewart continues with. While Stewart is not running, the app lists and opens the saved
   conversations itself (`src/history.cpp`, which reads the format `api/conversations.py` writes) and begins with a new
   one. Its Start button passes the one shown in `STEWART_CHAT` (an id, or `new`); to a Stewart started otherwise the

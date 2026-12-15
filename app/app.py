@@ -7,12 +7,13 @@ import threading
 import time
 from pathlib import Path
 
+from api.commands import filler
 from api.shown import Shown
 from app.early import EarlyCommands
 from app.patience import Held
 from audio.input.corrector import fast_damerau_levenshtein
 from audio.input.loudness import bands
-from utils.constants import DEFAULT_CONFIG_DIR, PROJECT_DIR, USER_DATA_DIR
+from utils.constants import BUILD, DEFAULT_CONFIG_DIR, PROJECT_DIR, USER_DATA_DIR
 from utils.system import load_yaml
 
 log = logging.getLogger("app")
@@ -221,12 +222,16 @@ class App:
             "user_request",
             {"request": request}
         ))
-        self.api.conversations.add("user", text=request.strip())
+        message = self.api.conversations.add("user", text=request.strip(), trace={"build": BUILD})
+        self.api.handling(message)
         for command, _ in early:
             (self._shown_early.pop(command, None) or Shown(self.api.conversations, command)).add("done")
 
         manager = self.api.manager
         tokens, matches = manager.match(request)
+        self.api.trace(commands=[" ".join(match.command.keywords) for match, _ in matches],
+                       unaccounted=manager.unaccounted(self._without_wake_words(tokens), matches,
+                                                       self.api.lang_utils.is_quantity))
         if self._taken_over(request, tokens, matches, early, addressed, typed):
             self.last_time = time.time()
             self.api.events.trim(self.config["settings"]["max-history-length"])
@@ -245,6 +250,8 @@ class App:
                     del remaining[i]
                     break
         commands = [[command, context] for command, context in early] + remaining
+        self.api.trace(route="commands" if commands else "nothing",
+                       **({} if commands else {"why": "no command found" + ("" if addressed else ", and no wake word")}))
 
         if commands:
             self.last_time = time.time()
@@ -378,12 +385,11 @@ class App:
         if not req_clean:
             return "blank", "blank"
 
-        greetings = {"hey", "hi", "ok", "okay", "привет", "хей", "эй", "слушай"}
         tokens = req_clean.split()
         if not tokens:
             return "blank", "blank"
 
-        if tokens[0] in greetings and len(tokens) > 1:
+        while len(tokens) > 1 and filler(tokens[0].strip(",.!?")):  # "э, привет, Стюарт, ..."
             tokens = tokens[1:]
 
         if len(tokens) >= 2 and tokens[0] == "stew" and tokens[1] in ("art", "ward", "ert"):

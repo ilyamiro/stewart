@@ -1,5 +1,6 @@
 import logging
 import random
+import threading
 from typing import Callable
 
 from utils.config import load_config
@@ -50,6 +51,7 @@ class AppAPI:
       app.locales          per-plugin strings (app.locales.translate(plugin, key, **kwargs))
       app.desktop, app.audio, app.runtime, app.manager, app.Command, app.events
       app.conversations    the conversations shown by the desktop app
+      app.trace            records in the session why the request being handled went where it did
       app.add_commands     add commands from commands.yaml data + phrases of the active language
     """
 
@@ -73,6 +75,7 @@ class AppAPI:
         self.start_hooks: list[Callable] = []
         self.request_handlers: list[Callable] = []
         self.note_sources: list[Callable] = []
+        self._handling = threading.local()  # the message of the request being handled on this thread
         user_commands = USER_CONFIG_DIR / "commands" / f"{self.lang}.yaml"
         self.user_commands = (load_yaml(str(user_commands)) if user_commands.exists() else None) or {}
 
@@ -110,6 +113,20 @@ class AppAPI:
         """
         self.note_sources.append(func)
         return func
+
+    def handling(self, message):
+        """Makes `message` (a user message of app.conversations) the request that trace() records in."""
+        self._handling.message = message
+
+    def trace(self, **fields):
+        """
+        Records `fields` in the trace of the request being handled on this thread, as a request handler does when it
+        takes one over: route="agent", why="...". Returns the request's message, for conversations.trace() later.
+        """
+        message = getattr(self._handling, "message", None)
+        if message is not None:
+            self.conversations.trace(message, **fields)
+        return message
 
     def add_commands(self, source: str, shared: dict, local: dict):
         """

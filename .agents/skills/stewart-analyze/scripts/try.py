@@ -76,7 +76,7 @@ class Trial(App):
 class Requests:
     """Stands in for the queue of the agent's requests."""
 
-    def submit(self, _, request, typed=False):
+    def submit(self, _, request, typed=False, *_traced):
         if options.agent:
             ask(request)
         else:

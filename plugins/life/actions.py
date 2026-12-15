@@ -15,7 +15,7 @@ from .client import LifeError, life, overviews
 MOST_MAILS = 100  # each one counted takes a request
 MOST_NAMES = 5
 # A request in which a word begins with one of these only adds something.
-ADDING = ("добав", "запиш", "запланируй", "запомни", "напомни", "напиши", "отправь", "создай",
+ADDING = ("добав", "запиш", "запланируй", "запомни", "напомни", "напиши", "написать", "отправь", "создай",
           "add", "create", "log", "remind", "send", "write")
 
 _notes = load_yaml(str(Path(__file__).with_name("notes.yaml")))

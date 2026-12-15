@@ -9,7 +9,7 @@ mail:
     Its text: life gmail get-email --email-id ID
     Send (confirm first): life gmail send-email --to ADDRESS --subject X --body X
 telegram:
-  words: [телеграм, телег, сообщени, пишут, написал, пишет, напиши, ответь, telegram, message, wrote, texted]
+  words: [телеграм, телег, сообщени, пишут, написал, пишет, напиши, написать, ответь, telegram, message, wrote, texted]
   notes: |
     Telegram chats with ids: life telegram get-dialogs --limit 50
     Read: life telegram get-messages --chat-id ID --limit 10

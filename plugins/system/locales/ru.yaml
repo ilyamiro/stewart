@@ -207,7 +207,7 @@ commands:
   power_confirm:
     phrases: [подтверждаю]
   battery_health:
-    phrases: [проверка батареи]
+    phrases: [проверка батареи, что по здоровью батареи]
     synonyms:
       проверка: [анализ, тест]
   system_status:
