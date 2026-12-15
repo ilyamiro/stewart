@@ -150,15 +150,21 @@ class FindVideo(unittest.TestCase):
 
 
 class Timer(unittest.TestCase):
+    def setUp(self):
+        clock = plugin("clock.actions")
+        with clock._timers_lock:
+            clock._active_timers.clear()
+
     def test_duration(self):
         clock = plugin("clock.actions")
         for text, seconds in (("на двадцать пять минут", 1500), ("на пять", 300), ("на тридцать секунд", 30),
-                              ("один час двадцать минут", 4800)):
+                              ("один час двадцать минут", 4800), ("на полчаса", 1800), ("через полторы минуты", 90)):
             with self.subTest(text):
                 self.assertEqual(clock._parse_duration(text), seconds)
         with mock.patch.object(api, "lang_utils", en):
             self.assertEqual(clock._parse_duration("for twenty five minutes"), 1500)
             self.assertEqual(clock._parse_duration("one hour twenty five minutes"), 5100)
+            self.assertEqual(clock._parse_duration("for half an hour"), 1800)
 
     def test_zero_is_not_started(self):
         clock = plugin("clock.actions")
@@ -168,8 +174,77 @@ class Timer(unittest.TestCase):
 
     def test_beeps_after_the_announcement(self):
         clock = plugin("clock.actions")
-        with mock.patch.object(clock.threading, "Thread") as thread, mock.patch.object(clock.time, "sleep"), \
+        with mock.patch.object(clock.threading, "Thread") as thread, \
+                mock.patch.object(clock, "_sleep_or_cancel", return_value=False), \
                 mock.patch.object(api, "say"), mock.patch.object(api, "speech") as speech:
             clock.timer("на пять минут")
             thread.call_args.kwargs["target"]()
         self.assertEqual([c[0] for c in speech.method_calls], ["say_sync"] + ["play_sound"] * 6)
+
+    def test_status_and_cancel(self):
+        clock = plugin("clock.actions")
+        with mock.patch.object(clock.threading, "Thread") as thread, mock.patch.object(api, "say") as say:
+            clock.timer("на пять минут")
+            say.reset_mock()
+            clock.timer_status()
+            self.assertIn("осталось", say.call_args.args[0].lower())
+            say.reset_mock()
+            clock.timer_cancel()
+            self.assertIn("отменён", say.call_args.args[0].lower())
+            # Cancelled thread must not announce or beep.
+            with mock.patch.object(api, "speech") as speech:
+                thread.call_args.kwargs["target"]()
+            self.assertEqual(speech.method_calls, [])
+            say.reset_mock()
+            clock.timer_status()
+            self.assertIn("нет", say.call_args.args[0].lower())
+
+    def test_date_and_day_of_week(self):
+        from datetime import date, datetime
+        clock = plugin("clock.actions")
+        fixed = datetime(2026, 12, 15, 10, 0)  # Tuesday
+        with mock.patch.object(clock, "datetime") as dt_mock, mock.patch.object(api, "say") as say:
+            dt_mock.now.return_value = fixed
+            clock.tell_date()
+            self.assertIn("пятнадцатое декабря", say.call_args.args[0])
+        self.assertEqual(clock._resolve_date(month=12, context="двадцать пятого", today=date(2026, 12, 15)),
+                         date(2026, 12, 25))
+        self.assertEqual(clock._resolve_date(month=1, context="1 2027", today=date(2026, 12, 15)),
+                         date(2027, 1, 1))
+        self.assertEqual(clock._resolve_date(offset=1, today=date(2026, 12, 15)), date(2026, 12, 16))
+        self.assertIsNone(clock._resolve_date(month=2, context="30", today=date(2026, 12, 15)))
+        with mock.patch.object(api, "say") as say:
+            clock.day_for_date(command(month=12), "25 2026")  # 2026-12-25 is Friday
+            self.assertIn("пятница", say.call_args.args[0].lower())
+
+    def test_alarms(self):
+        from datetime import datetime
+        clock = plugin("clock.actions")
+        now = datetime(2026, 12, 15, 10, 0)
+        for text, expected in (
+            ("в половине восьмого", datetime(2026, 12, 16, 7, 30)),
+            ("на полвосьмого", datetime(2026, 12, 16, 7, 30)),
+            ("без пятнадцати восемь вечера", datetime(2026, 12, 15, 19, 45)),
+            ("на 7:30", datetime(2026, 12, 16, 7, 30)),
+            ("на восемь вечера", datetime(2026, 12, 15, 20, 0)),
+        ):
+            with self.subTest(text):
+                self.assertEqual(clock.parse_alarm_time(text, now=now), expected)
+        with mock.patch.object(api, "lang_utils", en):
+            for text, expected in (
+                ("for half past seven", datetime(2026, 12, 16, 7, 30)),
+                ("for quarter to eight pm", datetime(2026, 12, 15, 19, 45)),
+                ("at 8 pm", datetime(2026, 12, 15, 20, 0)),
+            ):
+                with self.subTest(text):
+                    self.assertEqual(clock.parse_alarm_time(text, now=now), expected)
+
+        with mock.patch.object(clock.threading, "Thread"), mock.patch.object(api, "say") as say:
+            clock.alarm("на 23:30")
+            self.assertIn("будильник", say.call_args.args[0].lower())
+            say.reset_mock()
+            clock.alarm_status()
+            self.assertIn("будильник", say.call_args.args[0].lower())
+            say.reset_mock()
+            clock.alarm_cancel()
+            self.assertIn("отменён", say.call_args.args[0].lower())

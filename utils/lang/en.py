@@ -62,13 +62,21 @@ _EXTRA_QUANTITIES = {
 
 
 def find_ordinal(text: str):
-    """First ordinal or cardinal number in `text` (for workspaces, clock hours, dates), or None."""
+    """First ordinal or cardinal number in `text`, combining compound ordinals ("twenty fifth" -> 25), or None."""
+    pending = None
     for word in re.findall(r"\d+(?:st|nd|rd|th)?|[a-z]+", (text or "").lower()):
         m = re.fullmatch(r"(\d+)(?:st|nd|rd|th)?", word)
         if m:
             return int(m.group(1))
         if word in _ORDINAL_NUMBERS:
-            return _ORDINAL_NUMBERS[word]
+            ord_val = _ORDINAL_NUMBERS[word]
+            if pending is not None and pending % 10 == 0 and pending >= 20 and 1 <= ord_val <= 9:
+                return pending + ord_val
+            return ord_val
+        if word in _WORD_NUMBERS:
+            pending = _WORD_NUMBERS[word]
+        else:
+            pending = None
     nums = find_num(text)
     return nums[0] if nums else None
 

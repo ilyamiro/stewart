@@ -14,15 +14,69 @@ timer:
   show: {icon: timer, doing: Setting a timer, done: Set a timer}
   tts: true
   quantity: true
+timer_status:
+  action: timer_status
+  show: {icon: timer, doing: Checking active timers, done: Checked active timers}
+  tts: true
+timer_cancel:
+  action: timer_cancel
+  show: {icon: cancel, doing: Cancelling timers, done: Cancelled timers}
+  tts: true
+alarm:
+  action: alarm
+  show: {icon: bell, doing: Setting an alarm, done: Set an alarm}
+  tts: true
+  quantity: true
+alarm_status:
+  action: alarm_status
+  show: {icon: bell, doing: Checking alarms, done: Checked alarms}
+  tts: true
+alarm_cancel:
+  action: alarm_cancel
+  show: {icon: cancel, doing: Cancelling alarms, done: Cancelled alarms}
+  tts: true
 tell_time:
   action: tell_time
   show: {icon: clock, doing: Checking the time, done: Checked the time}
   tts: true
-tell_day:
-  action: tell_day
+tell_date:
+  action: tell_date
   show: {icon: calendar, doing: Checking the date, done: Checked the date}
   tts: true
+tell_day:
+  action: tell_day
+  show: {icon: calendar, doing: Checking the day, done: Checked the day}
+  tts: true
+  quantity: true
+day_for_month:
+  action: day_for_date
+  show: {icon: calendar, doing: Checking the day of the week, done: Checked the day of the week}
+  tts: true
+  quantity: true
+  parameter: month
+  links:
+    january: 1
+    february: 2
+    march: 3
+    april: 4
+    may: 5
+    june: 6
+    july: 7
+    august: 8
+    september: 9
+    october: 10
+    november: 11
+    december: 12
+day_relative:
+  action: day_for_date
+  show: {icon: calendar, doing: Checking the day of the week, done: Checked the day of the week}
+  tts: true
+  parameter: offset
+  links:
+    yesterday: -1
+    tomorrow: 1
+    day_after_tomorrow: 2
 tell_month:
   action: tell_month
-  show: {icon: calendar, doing: Checking the date, done: Checked the date}
+  show: {icon: calendar, doing: Checking the month, done: Checked the month}
   tts: true
