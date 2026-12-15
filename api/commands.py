@@ -21,25 +21,50 @@ COMMON_NOISE = {
 # Words that add nothing to a command they are said with ("сделай мне чуть потише"); filler() also knows the Russian
 # ones by their part of speech. Others may change what is meant, see Manager.understood().
 FILLERS = CONNECTORS | COMMON_NOISE | {
-    "to", "by", "at", "on", "in", "of", "me", "my", "it", "this", "is", "bit", "little", "can", "could",
-    "um", "uh", "hmm", "well", "ok", "okay", "hey", "hi", "great", "cool", "alright",
+    "to", "by", "at", "on", "in", "of", "i", "me", "my", "you", "your", "we", "us", "our", "it", "its", "this", "that",
+    "is", "am", "are", "do", "does", "bit", "little", "slightly", "can", "could", "would", "will", "maybe",
+    "it's", "that's", "i'm", "i'd", "i'll", "i've", "you're", "we're", "let's", "there's", "here's",
+    "um", "uh", "hmm", "well", "ok", "okay", "hey", "hi", "hello", "yo", "listen", "great", "cool", "alright",
+    "sure", "fine", "nice", "awesome", "perfect", "yeah", "yep", "sir", "buddy", "mate",
     # Their part of speech is also that of words that change the request ("завтра", "обратно", "если"): reactions
     # to the last answer and the like, said before getting to the point ("понял, а можешь открыть ...").
     "а", "ли", "так", "чуть", "немного", "теперь", "тогда", "привет", "хей", "слушай", "слышишь", "понял", "можешь",
     "ладно", "хорошо", "отлично", "понятно", "прикольно", "круто", "супер",
 }
 
-# Said shortly before a command marked `exact`, these mean it is not being requested ("don" is how
-# "don't" is tokenized).
-NEGATIONS = {"not", "dont", "don", "never", "не", "ни"}
+# English contractions whose base word is a command keyword ("what's the time" -> "what", "how's" -> "how").
+_CONTRACTIONS = {
+    "what's": "what", "how's": "how", "who's": "who", "where's": "where", "when's": "when", "why's": "why",
+    "tomorrow's": "tomorrow", "today's": "today",
+}
+
+# Said shortly before a command, these mean it is not being requested.
+NEGATIONS = {
+    "not", "dont", "don", "don't", "doesn't", "doesnt", "didn't", "didnt", "won't", "wont",
+    "can't", "cant", "cannot", "shouldn't", "wouldn't", "couldn't", "isn't", "aren't", "wasn't", "weren't",
+    "never", "не", "ни",
+}
 NEGATION_REACH = 3
+
+# Asking *about* an action ("как закрыть окно", "how to close window") must not run it unless the word is its keyword.
+QUESTION_WORDS = {
+    "как", "почему", "зачем", "отчего", "где", "куда", "откуда", "когда", "разве", "неужели",
+    "how", "why", "where", "when",
+}
+QUESTION_REACH = 4
+
+# Mid-utterance self-corrections ("открой ютуб, нет, телеграм", "open youtube, actually telegram").
+_CORRECTION_SINGLE = {"нет", "точнее", "вернее", "отставить", "no", "nope", "actually", "nevermind"}
+_CORRECTION_PAIRS = {("то", "есть"), ("не", "то"), ("ой", "нет"), ("wait", "no"), ("oh", "no"),
+                     ("never", "mind"), ("i", "mean")}
+_CANCEL_AFTER = {"не", "надо", "отмена", "забудь", "ничего", "never", "mind", "forget", "it", "cancel", "nope", "no", "нет"}
 
 # Russian words said around a command without changing it, by part of speech: interjections, particles, prepositions
 # and parenthetical words ("э", "ну", "же", "к", "короче"), and the pronouns of the speaker, the listener and what is
-# pointed at, in any form ("мне", "тебя", "мою", "эту"). Hesitations ("эээ", "ммм") are not in the dictionary.
+# pointed at, in any form ("мне", "тебя", "мою", "эту"). Hesitations ("эээ", "ммм", "umm") are not in the dictionary.
 FILLER_PARTS = {"INTJ", "PRCL", "PREP"}
 FILLER_PRONOUNS = {"я", "ты", "мы", "вы", "мой", "твой", "наш", "ваш", "свой", "этот"}
-HESITATION = re.compile(r"э+м*|м+|х+м+|а+|о+")
+HESITATION = re.compile(r"э+м*|м+|х+м+|а+|о+|u+m+|u+h+|h+m+|e+r+m*|a+h+|o+h+")
 # Words of those parts of speech that do change the request.
 MEANINGFUL = NEGATIONS | {"нет", "все", "всё", "разве", "неужели", "максимум"}
 
@@ -66,6 +91,7 @@ _PUNCT_TABLE = str.maketrans(
 
 
 def _fast_levenshtein(s1: str, s2: str, max_dist: int = 2) -> int:
+    """Damerau-Levenshtein distance (adjacent transposition = 1) with early pruning past `max_dist`."""
     if s1 == s2:
         return 0
     l1, l2 = len(s1), len(s2)
@@ -74,6 +100,7 @@ def _fast_levenshtein(s1: str, s2: str, max_dist: int = 2) -> int:
     if l1 > l2:
         s1, s2 = s2, s1
         l1, l2 = l2, l1
+    prev2 = None
     prev = list(range(l1 + 1))
     curr = [0] * (l1 + 1)
     for j in range(1, l2 + 1):
@@ -83,12 +110,14 @@ def _fast_levenshtein(s1: str, s2: str, max_dist: int = 2) -> int:
         for i in range(1, l1 + 1):
             cost = 0 if s1[i - 1] == ch2 else 1
             val = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
+            if prev2 is not None and i > 1 and j > 1 and s1[i - 1] == s2[j - 2] and s1[i - 2] == ch2:
+                val = min(val, prev2[i - 2] + 1)
             curr[i] = val
             if val < min_in_row:
                 min_in_row = val
         if min_in_row > max_dist:
             return max_dist + 1
-        prev, curr = curr, prev
+        prev2, prev, curr = prev, curr, [0] * (l1 + 1)
     return prev[l1]
 
 
@@ -222,28 +251,43 @@ class Manager:
             return set()
         return self._words_by_stem.get(self._stem(word), set()) - {word}
 
-    def _closest_known_word(self, word: str) -> Optional[str]:
+    @staticmethod
+    def _is_antonym_pair(w1: str, w2: str) -> bool:
+        """Russian 'вкл-' (on) and 'выкл-' (off) differ by one letter and must never fuzzy-match each other."""
+        return (w1.startswith("вкл") and w2.startswith("выкл")) or (w1.startswith("выкл") and w2.startswith("вкл"))
+
+    def _closest_known_words(self, word: str) -> frozenset:
         if word in self._all_known_words:
-            return word
+            return frozenset((word,))
         if word in self._fuzzy_word_cache:
             return self._fuzzy_word_cache[word]
         w_len = len(word)
         if w_len < MIN_INEXACT_LENGTH:
-            self._fuzzy_word_cache[word] = None
-            return None
+            self._fuzzy_word_cache[word] = frozenset()
+            return frozenset()
         max_dist = 1 if w_len <= 5 else 2
-        best_word = None
+        best_words = []
         best_sim = 0.0
         for l in range(max(1, w_len - max_dist), w_len + max_dist + 1):
             for cand in self._words_by_len.get(l, []):
+                if self._is_antonym_pair(word, cand):
+                    continue
                 dist = _fast_levenshtein(word, cand, max_dist=max_dist)
                 if dist <= max_dist:
                     sim = 1.0 - (dist / max(w_len, l))
-                    if sim >= 0.75 and sim > best_sim:
-                        best_sim = sim
-                        best_word = cand
-        self._fuzzy_word_cache[word] = best_word
-        return best_word
+                    if sim >= 0.75:
+                        if sim > best_sim:
+                            best_sim = sim
+                            best_words = [cand]
+                        elif sim == best_sim:
+                            best_words.append(cand)
+        result = frozenset(best_words)
+        self._fuzzy_word_cache[word] = result
+        return result
+
+    def _closest_known_word(self, word: str) -> Optional[str]:
+        words = self._closest_known_words(word)
+        return next(iter(words), None)
 
     def add(self, *commands: Command):
         """
@@ -321,10 +365,20 @@ class Manager:
     @staticmethod
     def _tokenize(request: str) -> List[Token]:
         tokens = []
-        for m in re.finditer(r"[^\s,!?;:()[\]{}\"'`~*.]+", request):
-            text = m.group(0)
-            clean = text.lower()
-            tokens.append(Token(text, clean, m.start(), m.end(), len(tokens)))
+        for m in re.finditer(r"[^\s,!?;:()[\]{}\"`~*.—–]+", request):
+            raw = m.group(0)
+            start = m.start()
+            end = m.end()
+            while raw and raw[0] in "'’":
+                raw = raw[1:]
+                start += 1
+            while raw and raw[-1] in "'’":
+                raw = raw[:-1]
+                end -= 1
+            if not raw:
+                continue
+            clean = raw.lower().replace("’", "'")
+            tokens.append(Token(raw, clean, start, end, len(tokens)))
         return tokens
 
     def find_algorithmic(self, request: str):
@@ -349,21 +403,34 @@ class Manager:
         The tokens of `request` and the commands found in it, in order, each with its position (start/end
         token index) and context; find() returns the same commands and contexts. Not cached.
         """
+        tokens, selected = self._match_raw(request)
+        if not tokens:
+            return [], []
+
+        corrected = self._resolve_correction(request, tokens, selected)
+        if corrected is not None:
+            return corrected
+
+        selected = self._expand_conjunction(tokens, selected)
+        return tokens, self._build_matches(tokens, selected)
+
+    def _match_raw(self, request: str) -> Tuple[List[Token], List[CandidateMatch]]:
         tokens = self._tokenize(request)
         if not tokens:
             return [], []
 
-        query_words = set(t.clean for t in tokens)
+        clean_forms = [_CONTRACTIONS.get(t.clean, t.clean) for t in tokens]
+        query_words = set(clean_forms)
         fuzzy_word_map = {}
-        for t in tokens:
-            if t.clean not in self._all_known_words:
-                closest = self._closest_known_word(t.clean)
+        for w in query_words:
+            if w not in self._all_known_words:
+                closest = self._closest_known_words(w)
                 if closest:
-                    fuzzy_word_map[t.clean] = closest
+                    fuzzy_word_map[w] = closest
 
         other_forms = {w: self._other_forms(w) for w in query_words}
 
-        all_query_words = query_words.union(fuzzy_word_map.values(), *other_forms.values())
+        all_query_words = query_words.union(*fuzzy_word_map.values(), *other_forms.values())
         if all_query_words.isdisjoint(self._all_known_words):
             return tokens, []
 
@@ -384,12 +451,12 @@ class Manager:
             possible = True
             for group in req_groups:
                 positions = []
-                for t in tokens:
-                    if t.clean in group:
+                for t, w in zip(tokens, clean_forms):
+                    if w in group:
                         positions.append((t.index, 1))
-                    elif t.clean in fuzzy_word_map and fuzzy_word_map[t.clean] in group:
+                    elif w in fuzzy_word_map and not group.isdisjoint(fuzzy_word_map[w]):
                         positions.append((t.index, 0))
-                    elif k_len > 1 and not group.isdisjoint(other_forms[t.clean]):
+                    elif k_len > 1 and not group.isdisjoint(other_forms[w]):
                         # Not for one word, which has no other word to confirm it.
                         positions.append((t.index, 0))
                 if not positions:
@@ -452,7 +519,7 @@ class Manager:
 
                 search_comb(0, [])
 
-        candidates = [c for c in candidates if not c.command.exact or self._is_exact_request(c, tokens)]
+        candidates = [c for c in candidates if self._is_allowed_candidate(c, tokens, request)]
         if not candidates:
             return tokens, []
 
@@ -494,18 +561,150 @@ class Manager:
 
         selected = dp[n][1]
         selected.sort(key=lambda c: c.start)
+        return tokens, selected
 
+    def _build_matches(self, tokens: List[Token], selected: List[CandidateMatch]) -> List[Tuple[CandidateMatch, str]]:
         matches = []
         m = len(selected)
         for i, match in enumerate(selected):
             next_start = selected[i + 1].start if i + 1 < m else len(tokens)
-            matches.append((match, self.context(match.command, tokens, match.end, next_start, i + 1 < m)))
-        return tokens, matches
+            split = self._split_between(tokens, match.end, next_start) if i + 1 < m else next_start
+            matches.append((match, self.context(match.command, tokens, match.end, split, i + 1 < m)))
+        return matches
+
+    @staticmethod
+    def _split_between(tokens: List[Token], end: int, next_start: int) -> int:
+        """
+        Where the tokens between two commands split: if a connector ("и", "and") is followed by words that
+        precede the second command ("открой ютуб и через десять минут выключи компьютер"), stop the first
+        command at the connector so the second gets its own leading modifier.
+        """
+        for idx in range(end + 1, next_start):
+            if tokens[idx].clean in ("и", "потом", "затем", "также", "and", "then", "also"):
+                if any(tokens[j].clean not in CONNECTORS for j in range(idx + 1, next_start)):
+                    return idx
+        return next_start
+
+    @staticmethod
+    def _is_allowed_candidate(match: CandidateMatch, tokens: List[Token], request: str) -> bool:
+        if match.command.exact and match.exact_count != match.k_len:
+            return False
+        matched_set = set(match.matched_indices)
+        # Reject negated commands unless the negation word is itself part of the command's matched keywords
+        # (e.g. "не выключай экран" / "turn on do not disturb").
+        neg_window = tokens[max(0, match.start - NEGATION_REACH):match.end + 1]
+        if any(t.index not in matched_set and t.clean in NEGATIONS for t in neg_window):
+            return False
+        # Reject meta-questions about an action ("как закрыть окно", "how to close window") within the same clause.
+        for idx in range(match.start - 1, max(-1, match.start - QUESTION_REACH - 1), -1):
+            between = request[tokens[idx].end_char:tokens[idx + 1].start_char]
+            if any(sep in between for sep in ",;.!?"):
+                break
+            w = _CONTRACTIONS.get(tokens[idx].clean, tokens[idx].clean)
+            if idx not in matched_set and w in QUESTION_WORDS:
+                return False
+        return True
+
+    def _resolve_correction(self, request: str, tokens: List[Token],
+                            selected: List[CandidateMatch]) -> Optional[Tuple[List[Token], List[Tuple[CandidateMatch, str]]]]:
+        """
+        Handles mid-utterance self-corrections like "открой ютуб, нет, телеграм" or "выключи компьютер, ой, нет".
+        Ignores markers at index 0 ("нет закрой окно") and markers inside a `continues` payload ("включи песню выхода нет").
+        """
+        if len(tokens) < 2:
+            return None
+        matched_indices = {idx for m in selected for idx in m.matched_indices}
+        continues_start = min((m.end for m in selected if m.command.continues), default=None)
+
+        marker = None  # (index, length) of the last valid mid-utterance correction marker
+        i = 1
+        while i < len(tokens):
+            if continues_start is not None and i > continues_start:
+                break
+            if i + 1 < len(tokens) and (tokens[i].clean, tokens[i + 1].clean) in _CORRECTION_PAIRS:
+                if i not in matched_indices and (i + 1) not in matched_indices:
+                    marker = (i, 2)
+                i += 2
+                continue
+            if tokens[i].clean in _CORRECTION_SINGLE and i not in matched_indices:
+                marker = (i, 1)
+            i += 1
+
+        if marker is None:
+            return None
+
+        idx, length = marker
+        after_tokens = tokens[idx + length:]
+        if not after_tokens or all(t.clean in _CANCEL_AFTER or filler(t.clean) for t in after_tokens):
+            return tokens, []
+
+        after_text = request[after_tokens[0].start_char:]
+        sub_tokens, sub_selected = self._match_raw(after_text)
+        if sub_selected:
+            return sub_tokens, self._build_matches(sub_tokens, sub_selected)
+
+        # Short replacement like "открой ютуб, нет, телеграм" or "поставь таймер на пять, нет, на десять минут".
+        before_matches = [m for m in selected if m.end < idx and not m.command.exact and not m.command.continues]
+        if before_matches:
+            prev = before_matches[-1].command
+            prefixes = [" ".join(prev.keywords[:k]) for k in range(1, len(prev.keywords))]
+            if prev.quantity:
+                prefixes.append(" ".join(prev.keywords))
+            for prefix in prefixes:
+                combined = f"{prefix} {after_text}"
+                c_tokens, c_selected = self._match_raw(combined)
+                if not c_selected:
+                    continue
+                if any(m.command.exact for m in c_selected):
+                    continue
+                prefix_len = len(prefix.split())
+                matched_after = {j for m in c_selected for j in m.matched_indices if j >= prefix_len}
+                # Accept either a new command matching the replacement word(s), or a quantity update for the same command.
+                if matched_after and all(j in matched_after or filler(c_tokens[j].clean) for j in range(prefix_len, len(c_tokens))):
+                    return c_tokens, self._build_matches(c_tokens, c_selected)
+                if prev.quantity and len(c_selected) == 1 and c_selected[0].command.action == prev.action:
+                    return c_tokens, self._build_matches(c_tokens, c_selected)
+
+        # User rejected what came before the marker, and what followed is not a voice command (e.g. goes to agent).
+        return tokens, []
+
+    def _expand_conjunction(self, tokens: List[Token], selected: List[CandidateMatch]) -> List[CandidateMatch]:
+        """
+        Expands shared-verb pairs like "открой ютуб и телеграм" -> [open_site(youtube), open_app(telegram)]
+        when every non-filler word after the conjunction is matched by the reused verb.
+        """
+        if not selected:
+            return selected
+        last = selected[-1]
+        if last.command.continues or last.command.exact or last.k_len < 2 or last.end + 2 >= len(tokens):
+            return selected
+        if tokens[last.end + 1].clean not in ("и", "and"):
+            return selected
+        tail = tokens[last.end + 2:]
+        if not tail:
+            return selected
+        verb = last.command.keywords[0]
+        combined = f"{verb} {' '.join(t.text for t in tail)}"
+        c_tokens, c_selected = self._match_raw(combined)
+        if len(c_selected) != 1 or c_selected[0].command.exact or c_selected[0].command.continues:
+            return selected
+        extra = c_selected[0]
+        tail_matched = tuple(j - 1 + last.end + 2 for j in extra.matched_indices if j >= 1)
+        if not tail_matched:
+            return selected
+        tail_matched_set = set(tail_matched)
+        if not all(t.index in tail_matched_set or filler(t.clean) for t in tail):
+            return selected
+        synthetic = CandidateMatch(
+            extra.command, min(tail_matched), max(tail_matched), tail_matched, True, extra.k_len, extra.exact_count
+        )
+        return [*selected, synthetic]
 
     @staticmethod
     def _is_exact_request(match: CandidateMatch, tokens: List[Token]) -> bool:
         before = tokens[max(0, match.start - NEGATION_REACH):match.end + 1]
-        return match.exact_count == match.k_len and not any(t.clean in NEGATIONS for t in before)
+        matched_set = set(match.matched_indices)
+        return match.exact_count == match.k_len and not any(t.index not in matched_set and t.clean in NEGATIONS for t in before)
 
     def understood(self, tokens: List[Token], matches: List[Tuple[CandidateMatch, str]], is_quantity) -> bool:
         """
@@ -542,7 +741,12 @@ class Manager:
         The part of `request` that belongs to a command matched from token `start`, up to the next command
         (at `next_start`); the first command (`start` 0) also gets the words before it.
         """
-        return request[tokens[start].start_char:tokens[next_start - 1].end_char]
+        first, last = tokens[start], tokens[next_start - 1]
+        if (last.end_char <= len(request)
+                and request[first.start_char:first.end_char] == first.text
+                and request[last.start_char:last.end_char] == last.text):
+            return request[first.start_char:last.end_char]
+        return " ".join(t.text for t in tokens[start:next_start])
 
     @staticmethod
     def context(cmd: Command, tokens: List[Token], end: int, next_start: int, has_next: bool) -> str:

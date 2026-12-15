@@ -114,6 +114,17 @@ class Handle(unittest.TestCase):
                          [("power_off", "через десять минут выключи компьютер")])
         self.assertEqual(self.run_request("открой ютуб и сделай на десять громче")[1],
                          ("volume", "сделай на десять громче"))
+        self.assertEqual(self.run_request("открой ютуб и через десять минут выключи компьютер"),
+                         [("browser", "открой ютуб"), ("power_off", "через десять минут выключи компьютер")])
+
+    def test_correction_and_conjunction_in_handle(self):
+        self.assertEqual(self.run_request("поставь таймер на пять, нет, на десять минут"),
+                         [("timer", "на десять минут")])
+        self.assertEqual(self.run_request("открой ютуб, нет, телеграм"),
+                         [("launch_app", "открой телеграм")])
+        self.assertEqual([name for name, _ in self.run_request("открой ютуб и телеграм")],
+                         ["browser", "launch_app"])
+        self.assertEqual(self.run_request("выключи компьютер, ой, нет"), [])
 
     def test_early_command_is_not_repeated(self):
         request = "сделай громче и поставь таймер на двадцать минут"
@@ -145,6 +156,60 @@ class Handle(unittest.TestCase):
 
     def test_backlight_synonym(self):
         self.assertEqual([n for n, _ in self.run_request("отключи подсветку")], ["backlight"])
+
+
+class GuardsAndCorrections(unittest.TestCase):
+    """Negation, meta-question, self-correction, contraction, and transposition handling."""
+
+    def actions(self, lang, request):
+        return [(c.action, ctx) for c, ctx in manager(lang).find(request)]
+
+    def test_negated_non_exact_commands_do_not_run(self):
+        for lang, request in (
+            ("ru", "не закрывай окно"), ("ru", "не очищай корзину"), ("ru", "не блокируй компьютер"),
+            ("ru", "не включай не беспокоить"), ("en", "don't close window"), ("en", "don't lock screen"),
+            ("en", "won't close window"), ("en", "don't turn on do not disturb"),
+        ):
+            with self.subTest(request):
+                self.assertEqual(self.actions(lang, request), [])
+
+    def test_commands_with_inherent_negation_still_match(self):
+        self.assertEqual([a for a, _ in self.actions("ru", "не выключай экран")], ["caffeine"])
+        self.assertEqual([a for a, _ in self.actions("ru", "не блокируй экран")], ["caffeine"])
+        self.assertEqual([a for a, _ in self.actions("ru", "включи не беспокоить")], ["do_not_disturb"])
+        self.assertEqual([a for a, _ in self.actions("en", "turn on do not disturb")], ["do_not_disturb"])
+
+    def test_questions_about_commands_do_not_run_them(self):
+        for lang, request in (
+            ("ru", "как закрыть окно"), ("ru", "как мне очистить корзину"), ("ru", "почему выключить компьютер"),
+            ("en", "how to close window"), ("en", "how do i empty trash"), ("en", "why lock screen"),
+        ):
+            with self.subTest(request):
+                self.assertEqual(self.actions(lang, request), [])
+        # Question commands whose own keyword is "как"/"how" still work, and "find" keeps its whole query.
+        self.assertEqual([a for a, _ in self.actions("ru", "как система")], ["system_status"])
+        self.assertEqual([a for a, _ in self.actions("en", "how is the system")], ["system_status"])
+        self.assertEqual(self.actions("ru", "найди как закрыть окно"), [("find", "как закрыть окно")])
+
+    def test_self_corrections_and_continues_payloads(self):
+        self.assertEqual([a for a, _ in self.actions("ru", "открой ютуб, нет, телеграм")], ["launch_app"])
+        self.assertEqual([a for a, _ in self.actions("ru", "сделай громче, нет, тише")], ["volume"])
+        self.assertEqual(self.actions("ru", "поставь таймер на пять, нет, на десять минут"),
+                         [("timer", "на десять минут")])
+        self.assertEqual([a for a, _ in self.actions("en", "open youtube, no, telegram")], ["launch_app"])
+        self.assertEqual([a for a, _ in self.actions("en", "turn volume up, actually down")], ["volume"])
+        self.assertEqual(self.actions("ru", "открой ютуб, нет, не надо"), [])
+        self.assertEqual(self.actions("ru", "открой ютуб, нет, напиши маме"), [])
+        self.assertEqual(self.actions("ru", "выключи компьютер, ой, нет"), [])
+        # Free-text payloads containing "нет"/"don't" must not be corrupted.
+        self.assertEqual(self.actions("ru", "включи песню выхода нет"), [("play_song", "выхода нет")])
+        self.assertEqual(self.actions("en", "play don't stop me now"), [("play_song", "don't stop me now")])
+
+    def test_transpositions_and_contractions(self):
+        self.assertEqual([a for a, _ in self.actions("en", "opne telegram")], ["launch_app"])
+        self.assertEqual([a for a, _ in self.actions("en", "close windwo")], ["close_window"])
+        self.assertEqual([a for a, _ in self.actions("ru", "открой юутб")], ["browser"])
+        self.assertEqual([a for a, _ in self.actions("en", "what's the time")], ["tell_time"])
 
 
 class FakeStream:
