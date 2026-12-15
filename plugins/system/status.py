@@ -1,19 +1,27 @@
-"""CPU, memory, temperature, disk space and network status."""
+"""CPU, memory, temperature, disk usage and network status via serpantinum-core."""
 import json
-import shutil
 import subprocess as sp
-from pathlib import Path
+import threading
 
 from api import app
 
-NET_DIR = Path("/sys/class/net")
+
+def _sysinfo() -> dict | None:
+    """Reads one sysinfo JSON sample from serpantinum-core, or None if unavailable."""
+    try:
+        res = sp.run(["serpantinum-core", "sysinfo"], check=False, capture_output=True, text=True, timeout=10)
+        if res.returncode != 0:
+            return None
+        data = json.loads(res.stdout)
+        return data if isinstance(data, dict) else None
+    except (OSError, sp.SubprocessError, ValueError):
+        return None
 
 
 @app.action
 def system_status(**_):
-    try:
-        info = json.loads(sp.run(["serpantinum-core", "sysinfo"], check=False, capture_output=True, text=True, timeout=10).stdout)
-    except (OSError, sp.SubprocessError, ValueError):
+    info = _sysinfo()
+    if info is None or not all(k in info for k in ("cpu", "ramPercent", "temp", "diskPercent")):
         app.say(app.locales.translate("system", "status.unavailable"))
         return
     app.show(detail=f"processor {info['cpu']:.0f}%, memory {info['ramPercent']:.0f}%, {info['temp']:.0f}°, "
@@ -30,69 +38,98 @@ def system_status(**_):
 
 @app.action
 def disk_status(**_):
-    try:
-        usage = shutil.disk_usage("/")
-    except OSError:
+    info = _sysinfo()
+    if info is None or not all(k in info for k in ("diskUsedGb", "diskTotalGb", "diskPercent")):
         app.say(app.locales.translate("system", "disk.unavailable"))
         return
-    free_gb = round(usage.free / (1024 ** 3))
-    used_pct = round(usage.used / usage.total * 100) if usage.total else 0
-    app.show(detail=f"{free_gb} GB free ({used_pct}% used)")
+    used_gb = round(info["diskUsedGb"])
+    total_gb = round(info["diskTotalGb"])
+    percent = round(info["diskPercent"])
+    app.show(detail=f"{used_gb} / {total_gb} GB ({percent}%)")
     count = app.lang_utils.count
     app.say(app.locales.translate(
         "system", "disk.report",
-        free=count(free_gb, "gigabyte"),
-        used=count(used_pct, "percent"),
+        used=count(used_gb, "gigabyte"),
+        total=count(total_gb, "gigabyte"),
+        percent=count(percent, "percent"),
     ))
 
 
-def _read_network():
-    """Returns (kind, name) where kind is 'wifi', 'ethernet', 'connected', or 'offline'."""
-    if shutil.which("nmcli"):
-        try:
-            out = sp.check_output(["nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "dev"], text=True, timeout=5)
-            for line in out.splitlines():
-                parts = line.split(":", 2)
-                if len(parts) == 3 and parts[1] == "connected":
-                    kind, _, name = parts
-                    if kind == "wifi":
-                        return "wifi", name
-                    if kind == "ethernet":
-                        return "ethernet", name
-            return "offline", ""
-        except (OSError, sp.SubprocessError):
-            pass
+def _read_network_state(timeout: float = 5.0) -> dict | None:
+    """Reads the initial JSON line from `serpantinum-core watch network` and terminates the watcher."""
+    try:
+        proc = sp.Popen(["serpantinum-core", "watch", "network"], stdout=sp.PIPE, stderr=sp.DEVNULL, text=True)
+    except (OSError, sp.SubprocessError):
+        return None
 
-    if shutil.which("iwgetid"):
+    timer = threading.Timer(timeout, proc.kill)
+    timer.start()
+    try:
+        line = proc.stdout.readline() if proc.stdout else ""
+    except (OSError, ValueError):
+        line = ""
+    finally:
+        timer.cancel()
         try:
-            ssid = sp.check_output(["iwgetid", "-r"], text=True, timeout=3).strip()
-            if ssid:
-                return "wifi", ssid
+            proc.terminate()
+            proc.wait(timeout=1)
         except (OSError, sp.SubprocessError):
-            pass
-
-    if NET_DIR.exists():
-        for iface in sorted(NET_DIR.iterdir()):
-            if iface.name == "lo":
-                continue
             try:
-                if (iface / "operstate").read_text().strip().lower() == "up":
-                    kind = "wifi" if (iface / "wireless").exists() else "ethernet"
-                    return kind, iface.name
+                proc.kill()
             except OSError:
-                continue
-    return "offline", ""
+                pass
+        if proc.stdout:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
+
+    if not line or not line.strip():
+        return None
+    try:
+        data = json.loads(line)
+        return data if isinstance(data, dict) else None
+    except ValueError:
+        return None
+
+
+def _classify_network(state: dict) -> str:
+    """Maps a `watch network` payload to 'wifi', 'ethernet', 'limited', 'portal', or 'offline'."""
+    interfaces = state.get("interfaces") or {}
+    non_lo = {name: info for name, info in interfaces.items() if name != "lo" and isinstance(info, dict)}
+    has_wifi = any(info.get("frequency") is not None for info in non_lo.values())
+    has_addr = any(bool(info.get("ipv4")) for info in non_lo.values())
+    connectivity = str(state.get("connectivity") or "unknown").lower()
+
+    if connectivity == "full":
+        return "wifi" if has_wifi else "ethernet"
+    if connectivity == "limited":
+        return "limited"
+    if connectivity == "portal":
+        return "portal"
+    if connectivity == "none":
+        return "offline"
+    # connectivity == "unknown" (no NetworkManager): judge by non-lo IPv4 address.
+    if has_addr:
+        return "wifi" if has_wifi else "ethernet"
+    return "offline"
+
+
+_NETWORK_DETAILS = {
+    "wifi": "Wi-Fi",
+    "ethernet": "Ethernet",
+    "limited": "No internet",
+    "portal": "Captive portal",
+    "offline": "Offline",
+}
 
 
 @app.action
 def network_status(**_):
-    kind, name = _read_network()
-    if kind == "wifi" and name:
-        app.show(detail=f"Wi-Fi: {name}")
-        app.say(app.locales.translate("system", "network.wifi", name=name))
-    elif kind == "ethernet":
-        app.show(detail="Ethernet")
-        app.say(app.locales.translate("system", "network.ethernet"))
-    else:
-        app.show(detail="Offline")
-        app.say(app.locales.translate("system", "network.offline"))
+    state = _read_network_state()
+    if state is None:
+        app.say(app.locales.translate("system", "network.unavailable"))
+        return
+    status = _classify_network(state)
+    app.show(detail=_NETWORK_DETAILS[status])
+    app.say(app.locales.translate("system", f"network.{status}"))

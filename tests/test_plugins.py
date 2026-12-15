@@ -358,16 +358,51 @@ class DesktopAndMediaTools(unittest.TestCase):
 
     def test_read_clipboard(self):
         desk = plugin("desktop.actions")
-        with mock.patch.object(api.desktop, "get_clipboard", return_value="hello world"), mock.patch.object(api, "say") as say:
-            desk.read_clipboard()
-            self.assertIn("hello world", say.call_args.args[0])
-        with mock.patch.object(api.desktop, "get_clipboard", return_value=""), mock.patch.object(api, "say") as say:
-            desk.read_clipboard()
-            self.assertIn("пуст", say.call_args.args[0].lower())
-        with mock.patch.object(api.desktop, "get_clipboard", return_value="word " * 80), mock.patch.object(api, "say") as say:
-            desk.read_clipboard()
-            self.assertLess(len(say.call_args.args[0]), 320)
-        with mock.patch.object(api.desktop, "get_clipboard", return_value=None), mock.patch.object(api, "say") as say:
+        # Direct wl-paste --list-types + wl-paste --no-newline flow
+        with mock.patch("api.services.desktop.shutil.which", lambda name: "/bin/wl-paste" if name == "wl-paste" else None):
+            # Normal text
+            with mock.patch("api.services.desktop.sp.run", side_effect=[
+                subprocess.CompletedProcess([], 0, "text/plain;charset=utf-8\n", ""),
+                subprocess.CompletedProcess([], 0, "hello world", ""),
+            ]), mock.patch.object(api, "say") as say:
+                desk.read_clipboard()
+                self.assertIn("hello world", say.call_args.args[0])
+
+            # Password manager hint: never calls wl-paste --no-newline, never shows or speaks content
+            with mock.patch("api.services.desktop.sp.run", side_effect=[
+                subprocess.CompletedProcess([], 0, "text/plain\nx-kde-passwordManagerHint\n", ""),
+            ]) as run, mock.patch.object(api, "say") as say, mock.patch.object(api, "show") as show:
+                desk.read_clipboard()
+                self.assertEqual(run.call_count, 1)
+                self.assertIn("пароль", say.call_args.args[0].lower())
+                show.assert_not_called()
+
+            # Non-text (e.g. image/png) gets its own answer without reading bytes
+            with mock.patch("api.services.desktop.sp.run", side_effect=[
+                subprocess.CompletedProcess([], 0, "image/png\n", ""),
+            ]) as run, mock.patch.object(api, "say") as say:
+                desk.read_clipboard()
+                self.assertEqual(run.call_count, 1)
+                self.assertIn("не текст", say.call_args.args[0].lower())
+
+            # Empty clipboard
+            with mock.patch("api.services.desktop.sp.run", side_effect=[
+                subprocess.CompletedProcess([], 1, "", "Nothing is copied\n"),
+            ]), mock.patch.object(api, "say") as say:
+                desk.read_clipboard()
+                self.assertIn("пуст", say.call_args.args[0].lower())
+
+            # Long text is truncated
+            with mock.patch("api.services.desktop.sp.run", side_effect=[
+                subprocess.CompletedProcess([], 0, "UTF8_STRING\n", ""),
+                subprocess.CompletedProcess([], 0, "word " * 80, ""),
+            ]), mock.patch.object(api, "say") as say:
+                desk.read_clipboard()
+                self.assertLess(len(say.call_args.args[0]), 320)
+
+        # Missing wl-paste reports unavailable (never falls back to xclip/xsel)
+        with mock.patch("api.services.desktop.shutil.which", return_value=None), \
+                mock.patch.object(api, "say") as say:
             desk.read_clipboard()
             self.assertIn("не удалось", say.call_args.args[0].lower())
 
@@ -562,32 +597,72 @@ class DesktopAndMediaTools(unittest.TestCase):
 
 
 class SystemTools(unittest.TestCase):
-    def test_disk_status(self):
+    def test_disk_status_uses_serpantinum_sysinfo(self):
         status = plugin("system.status")
-        usage = type("U", (), {"total": 100 * 1024 ** 3, "used": 40 * 1024 ** 3, "free": 60 * 1024 ** 3})()
-        with mock.patch.object(status.shutil, "disk_usage", return_value=usage), mock.patch.object(api, "say") as say:
+        sample = json.dumps({
+            "temp": 53, "cpu": 8, "diskTotalGb": 468.4, "diskUsedGb": 353.5, "diskPercent": 75,
+            "ramPercent": 23, "ramGb": 3.5, "netTx": 0.0, "netRx": 0.0,
+        })
+        with mock.patch.object(status.sp, "run", return_value=subprocess.CompletedProcess([], 0, sample, "")) as run, \
+                mock.patch.object(api, "say") as say:
             status.disk_status()
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0], ["serpantinum-core", "sysinfo"])
             spoken = say.call_args.args[0].lower()
-            self.assertIn("шестьдесят", spoken)
-            self.assertIn("сорок", spoken)
+            self.assertIn("триста пятьдесят четыре", spoken)
+            self.assertIn("четыреста шестьдесят восемь", spoken)
+            self.assertNotIn("свободно", spoken)
 
-    def test_network_status(self):
+        # Missing or failing serpantinum-core reports unavailable (no shutil fallback)
+        with mock.patch.object(status.sp, "run", side_effect=FileNotFoundError), \
+                mock.patch.object(api, "say") as say:
+            status.disk_status()
+            self.assertIn("не смог", say.call_args.args[0].lower())
+
+    def test_network_status_uses_serpantinum_watch_network(self):
         status = plugin("system.status")
-        with mock.patch.object(status.shutil, "which", lambda name: "/bin/nmcli" if name == "nmcli" else None), \
-                mock.patch.object(status.sp, "check_output", return_value="wifi:connected:OfficeNet\n"), \
+
+        def run_with_line(line):
+            proc = mock.Mock()
+            proc.stdout.readline.return_value = line
+            with mock.patch.object(status.sp, "Popen", return_value=proc) as popen, \
+                    mock.patch.object(api, "say") as say:
+                status.network_status()
+                self.assertEqual(popen.call_args.args[0], ["serpantinum-core", "watch", "network"])
+                proc.terminate.assert_called_once()
+                return say.call_args.args[0].lower()
+
+        # Full Wi-Fi (frequency present)
+        spoken = run_with_line('{"connectivity":"full","interfaces":{"lo":{"ipv4":"127.0.0.1"},"wlan0":{"ipv4":"192.0.2.5","frequency":2412}}}\n')
+        self.assertIn("вайфа", spoken)
+
+        # Full Ethernet (no frequency)
+        spoken = run_with_line('{"connectivity":"full","interfaces":{"lo":{"ipv4":"127.0.0.1"},"eth0":{"ipv4":"192.0.2.10"}}}\n')
+        self.assertIn("проводу", spoken)
+
+        # Limited (connected but no internet)
+        spoken = run_with_line('{"connectivity":"limited","interfaces":{"lo":{"ipv4":"127.0.0.1"},"wlan0":{"ipv4":"192.0.2.5","frequency":2412}}}\n')
+        self.assertIn("интернет", spoken)
+
+        # Captive portal
+        spoken = run_with_line('{"connectivity":"portal","interfaces":{"lo":{"ipv4":"127.0.0.1"},"wlan0":{"ipv4":"192.0.2.5","frequency":2412}}}\n')
+        self.assertIn("авториз", spoken)
+
+        # None (offline)
+        spoken = run_with_line('{"connectivity":"none","interfaces":{"lo":{"ipv4":"127.0.0.1"}}}\n')
+        self.assertIn("нет", spoken)
+
+        # Unknown without NetworkManager: judges by non-lo IPv4 address
+        spoken = run_with_line('{"connectivity":"unknown","interfaces":{"lo":{"ipv4":"127.0.0.1"},"wlan0":{"ipv4":"192.0.2.5","frequency":5180}}}\n')
+        self.assertIn("вайфа", spoken)
+        spoken = run_with_line('{"connectivity":"unknown","interfaces":{"lo":{"ipv4":"127.0.0.1"}}}\n')
+        self.assertIn("нет", spoken)
+
+        # Missing serpantinum-core -> unavailable (no nmcli/iwgetid/sysfs fallback)
+        with mock.patch.object(status.sp, "Popen", side_effect=FileNotFoundError), \
                 mock.patch.object(api, "say") as say:
             status.network_status()
-            self.assertIn("OfficeNet", say.call_args.args[0])
-        with mock.patch.object(status.shutil, "which", lambda name: "/bin/nmcli" if name == "nmcli" else None), \
-                mock.patch.object(status.sp, "check_output", return_value="ethernet:connected:Wired\n"), \
-                mock.patch.object(api, "say") as say:
-            status.network_status()
-            self.assertIn("проводу", say.call_args.args[0].lower())
-        with mock.patch.object(status.shutil, "which", lambda name: "/bin/nmcli" if name == "nmcli" else None), \
-                mock.patch.object(status.sp, "check_output", return_value="wifi:disconnected:--\n"), \
-                mock.patch.object(api, "say") as say:
-            status.network_status()
-            self.assertIn("нет", say.call_args.args[0].lower())
+            self.assertIn("не удалось", say.call_args.args[0].lower())
 
     def test_battery_full_state(self):
         import tempfile
