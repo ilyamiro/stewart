@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(FONT_FILES "" CACHE STRING "Font files installed with the app and loaded at startup")
 
-find_package(Qt6 6.9 REQUIRED COMPONENTS Network Quick QuickControls2 ShaderTools Test)
+find_package(Qt6 6.9 REQUIRED COMPONENTS Network Quick QuickControls2 ShaderTools Test Widgets)
 qt_standard_project_setup(REQUIRES 6.9)
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -19,6 +19,7 @@ qt_add_qml_module(stewart-desktop
         src/history.cpp src/history.h
         src/messages.cpp src/messages.h
         src/prose.cpp src/prose.h
+        src/tray.cpp src/tray.h
         src/visicanvas.cpp src/visicanvas.h
     QML_FILES
         qml/Main.qml
@@ -66,7 +67,7 @@ qt_add_shaders(stewart-desktop shaders
     FILES shaders/glow.frag shaders/orb.frag shaders/visi.frag shaders/visi.vert shaders/voice.frag
 )
 target_include_directories(stewart-desktop PRIVATE src)
-target_link_libraries(stewart-desktop PRIVATE Qt6::Network Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(stewart-desktop PRIVATE Qt6::Network Qt6::Quick Qt6::QuickControls2 Qt6::Widgets)
 
 include(GNUInstallDirs)
 set(FONT_DIR ${CMAKE_INSTALL_FULL_DATADIR}/stewart-desktop/fonts)

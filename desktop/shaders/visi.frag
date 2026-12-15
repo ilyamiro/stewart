@@ -346,28 +346,27 @@ mat3 turnMatrix(vec3 turn) {
   return roll * yaw * pitch;
 }
 
-// A 16-bit value read from two channels of one row, as a share of that row's
-// range. Reading between samples still gives the right value, because the
-// decoding is a plain weighted sum. v picks the row.
-float tableAt(float along, float v) {
+// A 16-bit value in (R, G) and a precomputed 16-bit signed slope in (B, A),
+// both decoded by plain linear weighted sums so hardware linear filtering stays exact.
+vec2 tableSample(float along, float v) {
   float u = mix(0.5, 511.5, clamp(along, 0.0, 1.0)) / 512.0;
   vec4 texel = texture(uOutline, vec2(u, v));
-  return (texel.r * 65280.0 + texel.g * 255.0) / 65535.0;
-}
-
-// The head's rows hold widths squared. Near the crown and the chin the width
-// goes as a square root, so its square runs straight between samples and the
-// ends come out round instead of pointed. Rows 0 and 1 are the head's own jaw
-// and its fullest. A feeling fills the jaw out by reading between the two
-// rows, which blends them.
-float headWidth(float y) {
-  return sqrt(tableAt((y + uHead.y) / (2.0 * uHead.y), (0.5 + gChin) / 3.0) * uRange.x);
+  return vec2(
+    (texel.r * 65280.0 + texel.g * 255.0) / 65535.0,
+    (texel.b * 65280.0 + texel.a * 255.0) / 65535.0 - 0.5
+  );
 }
 
 // The shoulders widen from the neck out, so the neck keeps its own width.
 // Above the top of its widths the body carries on at the width of its neck.
+vec2 bodyWidthAndSlope(float y) {
+  vec2 bs = tableSample((y - uBody.y) / (uBody.x - uBody.y), 5.0 / 6.0);
+  float own = bs.x * uRange.y;
+  return vec2(uBody.z + (own - uBody.z) * uWide.y, bs.y * (16.0 * uWide.y));
+}
+
 float bodyWidth(float y) {
-  float own = tableAt((y - uBody.y) / (uBody.x - uBody.y), 5.0 / 6.0) * uRange.y;
+  float own = tableSample((y - uBody.y) / (uBody.x - uBody.y), 5.0 / 6.0).x * uRange.y;
   return uBody.z + (own - uBody.z) * uWide.y;
 }
 
@@ -380,18 +379,6 @@ vec2 depthAt(float y) {
     uDrift * mix(1.0, -1.0, smoothstep(-0.75000, 0.64000, share)));
 }
 
-// How fast the width squared changes with height. The width itself turns
-// straight down at the crown and the chin, where its slope has no limit. Its
-// square stays smooth there, so the distance and the facing are built on it.
-float headSquareSlope(float y) {
-  float reach = 0.032 * uHead.y;
-  float low = max(y - reach, -uHead.y);
-  float high = min(y + reach, uHead.y);
-  float a = headWidth(low);
-  float b = headWidth(high);
-  return (b * b - a * a) / (high - low);
-}
-
 // A taller head is the resting head stretched up and down from the point it
 // turns about, so it stays seated on the neck. This maps a point on the
 // stretched head back to the resting one.
@@ -399,24 +386,28 @@ vec3 unstretch(vec3 p) {
   return vec3(p.x, uHead.z + (p.y - uHead.z) / uTall, p.z);
 }
 
-// The head seen from the front is exactly its outline. Each level slice is an
-// oval of the outline's width.
-float headDistance(vec3 p) {
-  p = unstretch(p);
+// Fast head SDF directly in unstretched coordinates: 1 texture fetch, 0 width sqrts.
+float headDistanceU(vec3 p, float invTwoHeadY, float vHead, float invWideX, float slopeScale, float minScale) {
   float y = clamp(p.y, -uHead.y, uHead.y);
-  float w = headWidth(y);
-  float lean = headSquareSlope(y);
+  vec2 hs = tableSample((y + uHead.y) * invTwoHeadY, vHead);
+  float w2 = hs.x * uRange.x;
+  float lean = hs.y * slopeScale;
   vec2 depth = depthAt(y);
-  // Widening stretches each slice sideways only. Its depth stays as it was.
-  float r = length(vec2(p.x / uWide.x, (p.z - depth.y) / depth.x));
-  float d = (r * r - w * w) / max(sqrt(4.0 * r * r + lean * lean), 1e-4) * min(min(depth.x, uWide.x), min(uTall, 1.0));
+  vec2 q = vec2(p.x * invWideX, (p.z - depth.y) / depth.x);
+  float r2 = dot(q, q);
+  float d = (r2 - w2) * inversesqrt(max(4.0 * r2 + lean * lean, 1e-8)) * min(depth.x, minScale);
   float past = abs(p.y) - uHead.y;
   return past > 0.0 ? length(vec2(max(d, 0.0), past)) : d;
 }
 
+// The head seen from the front is exactly its outline. Each level slice is an
+// oval of the outline's width.
+float headDistance(vec3 p) {
+  return headDistanceU(unstretch(p), 0.5 / uHead.y, (0.5 + gChin) / 3.0, 1.0 / uWide.x, 32.0 * uRange.x / uHead.y, min(uWide.x, min(uTall, 1.0)));
+}
+
 // Which way the surface faces, worked out from the slice's oval and the slope
-// of the width. Differencing headDistance would difference that slope a second
-// time and every bump in a drawn outline would show in the shading.
+// of the width.
 vec3 headNormal(vec3 p) {
   p = unstretch(p);
   float y = clamp(p.y, -uHead.y, uHead.y);
@@ -426,7 +417,8 @@ vec3 headNormal(vec3 p) {
   vec2 above = depthAt(y + reach);
   vec2 below = depthAt(y - reach);
   float drift = ((p.z - above.y) / above.x - (p.z - below.y) / below.x) / (2.0 * reach);
-  return normalize(vec3(2.0 * q.x / uWide.x, (2.0 * q.y * drift - headSquareSlope(y)) / uTall, 2.0 * q.y / depth.x));
+  float lean = tableSample((y + uHead.y) / (2.0 * uHead.y), (0.5 + gChin) / 3.0).y * (32.0 * uRange.x / uHead.y);
+  return normalize(vec3(2.0 * q.x / uWide.x, (2.0 * q.y * drift - lean) / uTall, 2.0 * q.y / depth.x));
 }
 
 // Set once a pixel in main(): a bulge that travels up through the head as the
@@ -484,9 +476,8 @@ float roundBox(vec2 p, vec2 half_, float radius) {
 float bodyDistance(vec2 p, float top) {
   float past = p.y - top;
   if (past > 0.0) return length(vec2(p.x, past)) - bodyWidth(top);
-  float w = bodyWidth(p.y);
-  float slope = (bodyWidth(p.y + 0.004) - bodyWidth(p.y - 0.004)) / 0.008;
-  return (abs(p.x) - w) / sqrt(1.0 + slope * slope);
+  vec2 ws = bodyWidthAndSlope(p.y);
+  return (abs(p.x) - ws.x) * inversesqrt(1.0 + ws.y * ws.y);
 }
 
 // Where a point of the figure is for the waves: the whole figure bent round as
@@ -527,6 +518,9 @@ vec4 bodyLayer(vec2 p, vec3 headAt, vec3 pivot, float soft, float needles, float
   if (uFace > 0.5) return vec4(0.0);
   float top = uBody.x;
   float rise = smoothstep(0.0, 0.62, uBall);
+  if (rise >= 1.0) return vec4(0.0);
+  float fade = smoothstep(top - 0.45, top - 0.23, p.y);
+  if (rise <= 0.0 && fade <= 0.0) return vec4(0.0);
   // The flat body. The neck bends from the shoulders to the point the head
   // turns about, which moves as the head pushes out towards what it looks at.
   vec2 bp = p;
@@ -567,8 +561,10 @@ vec4 bodyLayer(vec2 p, vec3 headAt, vec3 pivot, float soft, float needles, float
   // The soft edge lies inside the outline, so the figure fades out by the line.
   float bodyAlpha = 1.0 - smoothstep(-soft, soft * 0.25, bd);
   // The bust fades out at the bottom. The fade goes as the rim comes up through it, and the rim is its bottom edge from then on.
-  float fade = smoothstep(top - 0.45, top - 0.23, p.y);
   bodyAlpha *= mix(fade, 1.0, 1.0 - smoothstep(reach0 - 0.32, reach0 - 0.08, mix(reach0, 0.0, rise))) * (1.0 - smoothstep(0.85, 1.0, rise));
+  float fur = uFur * (1.0 - smoothstep(0.0, 0.25, rise));
+  // Skip expensive 10-patch exponential body shading on transparent background pixels.
+  if (bodyAlpha <= 0.0 && (fur <= 0.0 || bd >= fur + 2.0 * px || fade <= 0.0)) return vec4(0.0);
   // The body's colours are pushed along the way the feeling flows and round its middle.
   {
     vec2 middle = vec2(0.0, top - 0.23);
@@ -581,7 +577,6 @@ vec4 bodyLayer(vec2 p, vec3 headAt, vec3 pivot, float soft, float needles, float
   // The ball's fine spikes, on the body too. The body is flat, so they are
   // drawn flat: a lattice of pale dots across it, and spikes along its outline
   // that stand out square to it. The same waves lift them.
-  float fur = uFur * (1.0 - smoothstep(0.0, 0.25, rise));
   if (fur > 0.0 && bd < fur + 2.0 * px) {
     float pitch = uSpike.x * uBallR;
     vec3 round_ = waveAt(p);
@@ -654,15 +649,8 @@ void main() {
 
   // In a portrait the camera follows the middle of the turning head.
   if (uFace > 0.5) headAt.xy = (pivot * turn - pivot).xy;
-  vec4 body = bodyLayer(p, headAt, pivot, soft, needles, px);
-  vec3 paint = body.rgb;
-  float bodyAlpha = body.a;
-  float alpha = bodyAlpha;
 
-  // The head.
-  // Each step is at least STRIDE long, so a ray that skims the head still gets
-  // past it within the loop and its closest pass is measured, which is what
-  // draws the soft edge.
+  // The head is evaluated before the body so solid head pixels skip bodyLayer() completely.
   const float START = 0.38;
   const float STRIDE = 0.008;
   // The solid head stops this far inside its outline and fades out by the line.
@@ -682,9 +670,10 @@ void main() {
   float headR = sqrt(uHead.x * uHead.y);
   // Nothing of the head reaches a pixel this far from it, so the walk is skipped there.
   float headReach = 1.2 * length(vec2(uHead.x * max(uWide.x, 1.04 * uHead.w), uHead.y * max(uTall, 1.0))) + 0.4 * abs(uHead.z) + uFur + 0.04;
-  bool nearHead = dot(ro.xy, ro.xy) < headReach * headReach;
+  float ro2 = dot(ro.xy, ro.xy);
+  bool nearHead = ro2 < headReach * headReach;
   // What grows out of the head can reach further than the head's own walk is run for.
-  if (uBlobs.x > 0.0 && dot(ro.xy, ro.xy) < (headReach + 0.3) * (headReach + 0.3)) {
+  if (uBlobs.x > 0.0 && ro2 < (headReach + 0.3) * (headReach + 0.3)) {
     sprout = sproutDistance(ro.xy, headAt.xy + vec2(0.0, uLift / zoom), 0.5 * uRes * px);
   }
   if (gShape >= 1.0) {
@@ -698,26 +687,95 @@ void main() {
     // Its colour is that of the ball under it, so a spike is made of the same stuff.
     local = foot * gSpin;
   } else if (nearHead) {
-    for (int i = 0; i < 160; i++) {
-      local = turn * (ro - vec3(0.0, 0.0, t) - pivot) + pivot;
-      float d = figureDistance(local) + EDGE;
-      if (d < nearest) { nearest = d; closest = local; }
-      if (d < 0.0004) { hit = true; break; }
-      t += max(d * 0.6, STRIDE);
-      if (t > 2.0 * START) break;
-    }
-    // A long step can land inside the head. Walk back out to the surface.
-    if (hit) {
-      for (int i = 0; i < 3; i++) {
-        t += figureDistance(local) + EDGE;
-        local = turn * (ro - vec3(0.0, 0.0, t) - pivot) + pivot;
+    vec3 lo = turn * (ro - pivot) + pivot;
+    vec3 rd = -turn[2];
+    if (gShape <= 0.0 && gSwell <= 0.0) {
+      // Fast path (figure mode): intersect tight 3D bounding ellipsoid in unstretched space.
+      float invTall = 1.0 / uTall;
+      vec3 loU = vec3(lo.x, uHead.z + (lo.y - uHead.z) * invTall, lo.z);
+      vec3 rdU = vec3(rd.x, rd.y * invTall, rd.z);
+      float maxW = sqrt(uRange.x);
+      float pad = uFur + EDGE + 0.025;
+      vec3 invR = 1.0 / (vec3(maxW * uWide.x, uHead.y, maxW * (1.05 * uHead.w) + abs(uDrift)) + vec3(pad));
+      vec3 oS = loU * invR;
+      vec3 dS = rdU * invR;
+      float qa = dot(dS, dS);
+      float qb = dot(oS, dS);
+      float qc = dot(oS, oS) - 1.0;
+      float disc = qb * qb - qa * qc;
+      if (disc > 0.0) {
+        float sq = sqrt(disc);
+        float tStart = max(0.0, (-qb - sq) / qa);
+        float tEnd = min(2.0 * START, (-qb + sq) / qa);
+        float invTwoHeadY = 0.5 / uHead.y;
+        float vHead = (0.5 + gChin) / 3.0;
+        float invWideX = 1.0 / uWide.x;
+        float slopeScale = 32.0 * uRange.x / uHead.y;
+        float minScale = min(uWide.x, min(uTall, 1.0));
+        t = tStart;
+        vec3 pu = loU + rdU * t;
+        vec3 closestU = pu;
+        for (int i = 0; i < 48; i++) {
+          pu = loU + rdU * t;
+          float d = headDistanceU(pu, invTwoHeadY, vHead, invWideX, slopeScale, minScale) + EDGE;
+          if (d < nearest) { nearest = d; closestU = pu; }
+          if (d < 0.0004) { hit = true; break; }
+          t += max(d * 0.78, STRIDE);
+          if (t > tEnd) break;
+        }
+        if (hit) {
+          for (int i = 0; i < 3; i++) {
+            t += headDistanceU(pu, invTwoHeadY, vHead, invWideX, slopeScale, minScale) + EDGE;
+            pu = loU + rdU * t;
+          }
+          local = vec3(pu.x, uHead.z + (pu.y - uHead.z) * uTall, pu.z);
+        } else {
+          local = vec3(closestU.x, uHead.z + (closestU.y - uHead.z) * uTall, closestU.z);
+        }
+      }
+    } else {
+      // Morphing between figure and ball
+      float bound = max(headReach, uBallR + swellMost() + 0.05);
+      float qb = dot(lo, rd);
+      float qc = dot(lo, lo) - bound * bound;
+      float disc = qb * qb - qc;
+      if (disc > 0.0) {
+        float sq = sqrt(disc);
+        t = max(0.0, -qb - sq);
+        float tEnd = min(2.0 * START, -qb + sq);
+        for (int i = 0; i < 80; i++) {
+          local = lo + rd * t;
+          float d = figureDistance(local) + EDGE;
+          if (d < nearest) { nearest = d; closest = local; }
+          if (d < 0.0004) { hit = true; break; }
+          t += max(d * 0.72, STRIDE);
+          if (t > tEnd) break;
+        }
+        if (hit) {
+          for (int i = 0; i < 3; i++) {
+            t += figureDistance(local) + EDGE;
+            local = lo + rd * t;
+          }
+        }
+        if (!hit) local = closest;
       }
     }
-    // A ray that misses takes its colour from where it passed closest to the head.
-    if (!hit) local = closest;
     headAlpha = hit ? 1.0 : 1.0 - smoothstep(0.0, EDGE, nearest);
-    // The fine spikes on the head. Seen end on they are pale dots. Past the
-    // outline they stand out from the point the ray passed closest to.
+  }
+
+  // Solid head pixels completely occlude the body (cover == 1.0 since hazy == 0.0).
+  vec3 paint = vec3(0.0);
+  float bodyAlpha = 0.0;
+  float alpha = 0.0;
+  if (!hit) {
+    vec4 body = bodyLayer(p, headAt, pivot, soft, needles, px);
+    paint = body.rgb;
+    bodyAlpha = body.a;
+    alpha = bodyAlpha;
+  }
+
+  // The fine spikes on the head (figure mode only).
+  if (gShape < 1.0 && nearHead) {
     float fur = uFur * (1.0 - smoothstep(0.0, 0.25, uBall));
     if (fur > 0.0 && (hit || nearest < fur + EDGE + 2.0 * px)) {
       vec3 dir = normalize(unstretch(local) + 1e-5);
@@ -748,18 +806,20 @@ void main() {
     }
   }
   // What grows out of the head lies behind it and over the body. It runs softly into the head's outline.
-  float joined = hit ? sprout.x : smin(sprout.x, nearest - EDGE, uBlobs.y + 0.004);
-  float edge = max(EDGE, 1.2 * px);
-  float sproutAlpha = uBlobs.x * (1.0 - smoothstep(-edge, 0.0, joined));
+  if (!hit && uBlobs.x > 0.0) {
+    float joined = smin(sprout.x, nearest - EDGE, uBlobs.y + 0.004);
+    float edge = max(EDGE, 1.2 * px);
+    float sproutAlpha = uBlobs.x * (1.0 - smoothstep(-edge, 0.0, joined));
+    if (sproutAlpha > 0.0) {
+      vec3 headHalf = vec3(uHead.x, uHead.y, 1.16 * uHead.x);
+      vec3 at = turn * (vec3(ro.xy, 0.0) - pivot) + pivot;
+      vec3 tone = mix(headColour(unstretch(at) / headHalf, 0.0), vec3(1.0), 0.25 * sprout.y);
+      paint = tone * sproutAlpha + paint * (1.0 - sproutAlpha);
+      alpha = sproutAlpha + alpha * (1.0 - sproutAlpha);
+    }
+  }
   // The head's half sizes, for placing colour.
   vec3 headHalf = vec3(uHead.x, uHead.y, 1.16 * uHead.x);
-  if (sproutAlpha > 0.0) {
-    // One flat tone of the head's colour where it stands, paler towards its tip.
-    vec3 at = turn * (vec3(ro.xy, 0.0) - pivot) + pivot;
-    vec3 tone = mix(headColour(unstretch(at) / headHalf, 0.0), vec3(1.0), 0.25 * sprout.y);
-    paint = tone * sproutAlpha + paint * (1.0 - sproutAlpha);
-    alpha = sproutAlpha + alpha * (1.0 - sproutAlpha);
-  }
   if (headAlpha > 0.0) {
     // The ball's own frame, which spins. Its colours and eyes ride on it.
     vec3 spun = gSpin * local;

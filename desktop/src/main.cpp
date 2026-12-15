@@ -1,7 +1,9 @@
+#include "tray.h"
+
+#include <QApplication>
 #include <QDir>
 #include <QFont>
 #include <QFontDatabase>
-#include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickImageProvider>
@@ -27,22 +29,26 @@ int main(int argc, char *argv[])
     // programs started from here: Stewart, and what Stewart opens.
     const QByteArray theme = qgetenv("QT_QPA_PLATFORMTHEME");
     qputenv("QT_QPA_PLATFORMTHEME", "generic");
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     if (theme.isEmpty())
         qunsetenv("QT_QPA_PLATFORMTHEME");
     else
         qputenv("QT_QPA_PLATFORMTHEME", theme);
 
-    QGuiApplication::setApplicationName("stewart-desktop");
-    QGuiApplication::setApplicationDisplayName("Stewart");
-    QGuiApplication::setDesktopFileName("stewart-desktop");
-    QGuiApplication::setWindowIcon(QIcon(":/qt/qml/Stewart/stewart.png"));
+    QApplication::setApplicationName("stewart-desktop");
+    QApplication::setApplicationDisplayName("Stewart");
+    QApplication::setDesktopFileName("stewart-desktop");
+    QApplication::setWindowIcon(QIcon(":/qt/qml/Stewart/stewart.png"));
+    app.setQuitOnLastWindowClosed(false);
+
+    if (Tray::activateExisting())
+        return 0;
 
     for (const QFileInfo &font : QDir(FONT_DIR).entryInfoList(QDir::Files))
         QFontDatabase::addApplicationFont(font.filePath());
     QFont font("Inter");
     font.setPixelSize(14);
-    QGuiApplication::setFont(font);
+    QApplication::setFont(font);
 
     QQuickStyle::setStyle("Basic");
     QQmlApplicationEngine engine;

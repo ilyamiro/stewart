@@ -7,9 +7,35 @@ ApplicationWindow {
     id: window
 
     readonly property bool narrow: width < 720
+    readonly property bool closeToTray: Client.values["desktop.close-to-tray"] !== false
+    readonly property string statusText: !Client.connected ? "Not running"
+        : Client.status.speaking ? "Speaking"
+        : Client.status.thinking ? "Working"
+        : Client.status.mic === "listening" ? "Listening"
+        : Client.status.mic === "asleep" ? "Asleep" : "Microphone off"
     property bool sidebarOpen: true
     property alias settingsOpen: settings.visible
     property bool starting: false
+    property bool quitting: false
+
+    function showWindow() {
+        show()
+        raise()
+        requestActivate()
+        composer.focusInput()
+    }
+    function hideToTray() {
+        settings.close()
+        hide()
+    }
+    function openSettings() {
+        settings.built = true
+        settings.open()
+    }
+    function quitApp() {
+        quitting = true
+        Tray.quit()
+    }
 
     width: 1120
     height: 780
@@ -19,14 +45,54 @@ ApplicationWindow {
     title: "Stewart"
     color: Theme.background
     onNarrowChanged: sidebarOpen = !narrow
-    Component.onCompleted: composer.focusInput()
+    onVisibleChanged: Tray.windowVisible = visible
+    onCloseToTrayChanged: Tray.visible = closeToTray && Tray.available
+    onStatusTextChanged: Tray.statusText = statusText
+    onClosing: close => {
+        if (!quitting && closeToTray && Tray.available) {
+            close.accepted = false
+            hideToTray()
+        } else {
+            close.accepted = true
+            Tray.quit()
+        }
+    }
+    Component.onCompleted: {
+        Tray.windowVisible = visible
+        Tray.visible = closeToTray && Tray.available
+        Tray.statusText = statusText
+        Client.loadSettings()
+        composer.focusInput()
+    }
 
     Connections {
         target: Client
         function onConnectedChanged() {
             window.starting = false
             launcher.problem = ""
+            Client.loadSettings()
         }
+    }
+    Connections {
+        target: Tray
+        function onToggleRequested() {
+            if (window.visible)
+                window.hideToTray()
+            else
+                window.showWindow()
+        }
+        function onShowRequested() { window.showWindow() }
+        function onHideRequested() { window.hideToTray() }
+        function onSettingsRequested() {
+            window.showWindow()
+            window.openSettings()
+        }
+        function onNewChatRequested() {
+            window.showWindow()
+            settings.close()
+            Client.newChat()
+        }
+        function onQuitRequested() { window.quitApp() }
     }
     Timer {
         interval: 60000
@@ -57,12 +123,17 @@ ApplicationWindow {
     Shortcut {
         sequences: ["Ctrl+,"]
         enabled: !window.settingsOpen
-        onActivated: settings.open()
+        onActivated: window.openSettings()
+    }
+    Shortcut {
+        sequences: ["Ctrl+Q"]
+        onActivated: window.quitApp()
     }
 
     Popup {
         id: settings
 
+        property bool built: false
         readonly property int space: Math.max(12, Math.min(48, window.width * 0.04))
 
         parent: Overlay.overlay
@@ -73,7 +144,7 @@ ApplicationWindow {
         modal: true
         focus: true
         closePolicy: Popup.CloseOnPressOutside // Settings takes Escape
-        onOpened: page.item.opened()
+        onOpened: page.item?.opened()
         onClosed: composer.focusInput()
 
         Overlay.modal: Rectangle {
@@ -97,9 +168,9 @@ ApplicationWindow {
                 color: "#a0000000"
             }
         }
-        contentItem: Loader { // built once, while nobody waits for it
+        contentItem: Loader { // built on first open so layouts polish while visible, then kept for instant reopens
             id: page
-            asynchronous: !settings.visible
+            active: settings.built
             sourceComponent: Settings { onClosed: settings.close() }
         }
     }
@@ -113,7 +184,7 @@ ApplicationWindow {
             Layout.preferredWidth: window.sidebarOpen ? 260 : 0
             visible: Layout.preferredWidth > 0
             onCollapse: window.sidebarOpen = false
-            onSettings: settings.open()
+            onSettings: window.openSettings()
             onChosen: {
                 if (window.narrow)
                     window.sidebarOpen = false
@@ -229,6 +300,7 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: -0.06 * height // it fades out before its lower edge
                 visible: parent.width >= 520
+                paused: settings.visible || !window.visible
             }
 
             Launcher {

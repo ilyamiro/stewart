@@ -525,8 +525,10 @@ function layInto(from, out) {
   return out;
 }
 var ARRIVED = 1e-5;
-var LOOSE = ["headWide", "headTall", "shoulders", "chin", "sag", "lift", "nod", "roll", "lean", "eyeWide", "eyeTall", "eyeTilt", "eyeSize", "uneven", "lidTop", "lidTopLean", "lidBottom", "lidBottomLean"];
+var LOOSE = /* @__PURE__ */ new Set(["headWide", "headTall", "shoulders", "chin", "sag", "lift", "nod", "roll", "lean", "eyeWide", "eyeTall", "eyeTilt", "eyeSize", "uneven", "lidTop", "lidTopLean", "lidBottom", "lidBottomLean"]);
 var SPEEDS = /* @__PURE__ */ new WeakMap();
+var KEYS_CACHE = /* @__PURE__ */ new WeakMap();
+var SPRUNG_OUT = [0, 0];
 var COLOURS = ["ramp", "body"];
 var EYES = /* @__PURE__ */ new Set(["eyeWide", "eyeTall", "eyeTilt", "eyeSize", "uneven", "lidTop", "lidTopLean", "lidBottom", "lidBottomLean", "gazeX", "gazeY"]);
 var COLOUR_SPEEDS = /* @__PURE__ */ new WeakMap();
@@ -546,11 +548,15 @@ var EASED = {
 };
 function sprung(value, speed, target, w, damping, dt, steps) {
   const step = dt / steps;
+  const ww = w * w * step;
+  const damp = 1 / (1 + 2 * damping * w * step);
   for (let i = 0; i < steps; i++) {
-    speed = (speed + w * w * (target - value) * step) / (1 + 2 * damping * w * step);
+    speed = (speed + ww * (target - value)) * damp;
     value += speed * step;
   }
-  return [value, speed];
+  SPRUNG_OUT[0] = value;
+  SPRUNG_OUT[1] = speed;
+  return SPRUNG_OUT;
 }
 function easeNumbers(now, to, dt, over) {
   var _a;
@@ -559,14 +565,22 @@ function easeNumbers(now, to, dt, over) {
   let speeds = SPEEDS.get(now);
   if (!speeds) SPEEDS.set(now, speeds = {});
   const steps = Math.max(1, Math.ceil(dt * 240));
-  const keys = Object.keys(to);
+  let keys = KEYS_CACHE.get(to);
+  if (!keys) {
+    keys = [];
+    for (const key of Object.keys(to)) {
+      if (typeof to[key] === "number") keys.push(key);
+    }
+    KEYS_CACHE.set(to, keys);
+  }
   for (let k = 0; k < keys.length; k++) {
     const key = keys[k];
     const target = to[key];
     const current = now[key];
-    if (typeof target !== "number" || current === void 0 || current === target && !speeds[key]) continue;
-    const shape = LOOSE.includes(key) && !EYES.has(key);
-    const w = base * (EYES.has(key) ? EASED.eyes : shape ? EASED.shapes : 1);
+    if (current === void 0 || current === target && !speeds[key]) continue;
+    const isEye = EYES.has(key);
+    const shape = !isEye && LOOSE.has(key);
+    const w = base * (isEye ? EASED.eyes : shape ? EASED.shapes : 1);
     const next = sprung(current, (_a = speeds[key]) != null ? _a : 0, target, w, shape ? EASED.shapeDamping : 1, dt, steps);
     const value = next[0];
     const speed = next[1];
@@ -1826,13 +1840,39 @@ function tableFor(figure, bytes = new Uint8Array(SAMPLES * 3 * 4)) {
     { values: figure.full, range: headRange, power: 2 },
     { values: figure.body, range: bodyRange, power: 1 }
   ];
+  const norm = new Float32Array(SAMPLES);
+  const sampleNorm = (along) => {
+    const f = Math.min(1, Math.max(0, along)) * (SAMPLES - 1);
+    const i0 = Math.min(SAMPLES - 2, Math.floor(f));
+    return norm[i0] + (norm[i0 + 1] - norm[i0]) * (f - i0);
+  };
+  const bodySpan = Math.max(figure.top - figure.base, 1e-5);
   rows.forEach(({ values, range, power }, row) => {
     for (let i = 0; i < SAMPLES; i++) {
-      const packed = Math.round(Math.min(Math.max(values[i] ** power / range, 0), 1) * 65535);
+      const n = Math.min(Math.max((power === 2 ? values[i] * values[i] : values[i]) / range, 0), 1);
+      norm[i] = n;
+      const packed = Math.round(n * 65535);
       const at = (row * SAMPLES + i) * 4;
       bytes[at] = packed >> 8;
       bytes[at + 1] = packed & 255;
-      bytes[at + 3] = 255;
+    }
+    const reachAlong = row < 2 ? 0.016 : 0.004 / bodySpan;
+    for (let i = 0; i < SAMPLES; i++) {
+      const along = i / (SAMPLES - 1);
+      const low = Math.max(along - reachAlong, 0);
+      const high = Math.min(along + reachAlong, 1);
+      let slopeNorm;
+      if (row < 2) {
+        const sDim = (sampleNorm(high) - sampleNorm(low)) / (2 * (high - low));
+        slopeNorm = sDim / 32 + 0.5;
+      } else {
+        const sBody = (sampleNorm(high) - sampleNorm(low)) * bodyRange / 0.008;
+        slopeNorm = sBody / 16 + 0.5;
+      }
+      const sPacked = Math.round(Math.min(Math.max(slopeNorm, 0), 1) * 65535);
+      const at = (row * SAMPLES + i) * 4;
+      bytes[at + 2] = sPacked >> 8;
+      bytes[at + 3] = sPacked & 255;
     }
   });
   return { width: SAMPLES, height: 3, bytes, headRange, bodyRange };
@@ -2304,12 +2344,15 @@ function spring(value, speed, target, { hz, damping }, pace, dt) {
   return [value + nextSpeed * dt, nextSpeed];
 }
 function springVec(value, speed, target, how, pace, dt) {
-  const x = spring(value.x, speed.x, target.x, how, pace, dt);
-  const y = spring(value.y, speed.y, target.y, how, pace, dt);
-  value.x = x[0];
-  speed.x = x[1];
-  value.y = y[0];
-  speed.y = y[1];
+  const w = 2 * Math.PI * how.hz * pace;
+  const ww = w * w;
+  const dw2 = 2 * how.damping * w;
+  const sx = speed.x + (ww * (target.x - value.x) - dw2 * speed.x) * dt;
+  const sy = speed.y + (ww * (target.y - value.y) - dw2 * speed.y) * dt;
+  value.x += sx * dt;
+  speed.x = sx;
+  value.y += sy * dt;
+  speed.y = sy;
 }
 function newMind() {
   return {
@@ -2733,13 +2776,17 @@ function mount(canvas, visi, options = {}) {
   let raf = 0;
   let last = 0;
   let clock = 0;
+  const sizeObj = { width: 0, height: 0 };
+  const lidsOpen = [1, 1];
+  const lidsShut = [0, 0];
+  const turnArr = [0, 0, 0];
   const step = (dt) => {
     var _a2, _b2, _c2, _d, _e;
     const state = visi.state;
     const still = (_a2 = live.still) != null ? _a2 : false;
     const target = live.target;
     const face = live.framing === "face";
-    const p = __spreadValues(__spreadValues({}, DEFAULTS), live.params);
+    const p = live.params ? __spreadValues(__spreadValues({}, DEFAULTS), live.params) : DEFAULTS;
     syncAccents();
     const speaking = state.activity === "speaking";
     const whole = state.form === "figure" && melt.amount < 0.02;
@@ -2765,7 +2812,9 @@ function mount(canvas, visi, options = {}) {
     const paused = accentPause(accents);
     const moving = dt * (1 - paused);
     if (!still) clock += moving;
-    const size = { width: canvas.clientWidth, height: canvas.clientHeight };
+    sizeObj.width = canvas.clientWidth;
+    sizeObj.height = canvas.clientHeight;
+    const size = sizeObj;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.round(size.width * dpr);
     const height = Math.round(size.height * dpr);
@@ -2804,8 +2853,7 @@ function mount(canvas, visi, options = {}) {
     } else {
       if (accentBlink(accents)) blinkNow(blinker, clock, temperament.blinkGap);
       const shut = blinking(blinker, clock, temperament.blinkGap);
-      const lids = shut ? [0, 0] : [1, 1];
-      think(mind, follows ? seenFrom(pointer, size, lift) : null, temperament, lids, PACE, dt, look);
+      think(mind, follows ? seenFrom(pointer, size, lift) : null, temperament, shut ? lidsShut : lidsOpen, PACE, dt, look);
     }
     const range = figure.turn * Math.PI / 180;
     const headX = accentTurn(accents, mind.head.x);
@@ -2829,11 +2877,18 @@ function mount(canvas, visi, options = {}) {
     } else {
       feelEased(base, goal, dt, over);
       easeNumbers(activity, layer, dt, EASED.over);
-      const w = 2 * Math.PI * POP.hz;
-      const steps = Math.max(1, Math.ceil(dt * 120));
-      for (let i = 0; i < steps; i++) {
-        popSpeed += (-w * w * pop - 2 * POP.damping * w * popSpeed) * (dt / steps);
-        pop += popSpeed * (dt / steps);
+      if (pop !== 0 || popSpeed !== 0) {
+        const w = 2 * Math.PI * POP.hz;
+        const steps = Math.max(1, Math.ceil(dt * 120));
+        const stepDt = dt / steps;
+        for (let i = 0; i < steps; i++) {
+          popSpeed += (-w * w * pop - 2 * POP.damping * w * popSpeed) * stepDt;
+          pop += popSpeed * stepDt;
+        }
+        if (Math.abs(pop) < 1e-5 && Math.abs(popSpeed) < 1e-4) {
+          pop = 0;
+          popSpeed = 0;
+        }
       }
     }
     layered(base, activity, feel);
@@ -2850,8 +2905,11 @@ function mount(canvas, visi, options = {}) {
     program.set("uHead", figure.wide, figure.half, figure.pivot, figure.depth);
     program.set("uDrift", figure.drift * figure.wide);
     program.set("uBody", figure.top, figure.base, figure.neck, figure.widest);
-    const turn = [yaw, mind.head.y * range * 0.6 - drawn.nod, mind.tilt + drawn.roll];
-    program.set("uTurn", ...turn);
+    turnArr[0] = yaw;
+    turnArr[1] = mind.head.y * range * 0.6 - drawn.nod;
+    turnArr[2] = mind.tilt + drawn.roll;
+    program.set("uTurn", turnArr[0], turnArr[1], turnArr[2]);
+    const turn = turnArr;
     program.set("uOpen", mind.openLeft, mind.openRight);
     const gazeX = (mind.gaze.x + drawn.gazeX + dart) * GAZE_REACH.x * figure.wide;
     const gazeY = (mind.gaze.y + drawn.gazeY + 0.3 * dart) * GAZE_REACH.y * figure.half;

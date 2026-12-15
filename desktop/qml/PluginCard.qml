@@ -100,12 +100,15 @@ Rectangle {
             }
         }
 
-        SettingRows {
+        Loader {
             Layout.fillWidth: true
             Layout.bottomMargin: 4
-            visible: card.expanded && card.fields.length > 0
+            active: card.expanded && card.fields.length > 0
+            visible: active
             opacity: Client.values[card.plugin.enabled] === true ? 1 : 0.5
-            fields: card.fields
+            sourceComponent: SettingRows {
+                fields: card.fields
+            }
         }
     }
 }

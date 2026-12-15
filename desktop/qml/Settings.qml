@@ -13,7 +13,7 @@ Rectangle {
     readonly property bool narrow: width < 720
     readonly property int margin: narrow ? 16 : 32
     readonly property int navWidth: narrow ? 56 : 220
-    readonly property real columnWidth: Math.min(720, width - navWidth - 2 * margin)
+    readonly property real columnWidth: Math.max(0, Math.min(720, width - navWidth - 2 * margin))
     readonly property bool loaded: Client.settings.pages !== undefined
 
     property string page: "" // an id of a page, "plugins" or "commands"; "" = the first
@@ -46,7 +46,7 @@ Rectangle {
     radius: Theme.windowRadius
     color: Theme.background
     focus: true
-    Component.onCompleted: Client.loadSettings()
+    Component.onCompleted: if (!loaded) Client.loadSettings()
 
     Timer {
         interval: 60000
@@ -62,7 +62,6 @@ Rectangle {
     Connections {
         target: Client
         function onConnectedChanged() {
-            Client.loadSettings()
             if (!Client.connected)
                 settings.wentDown = true
             else if (settings.wentDown) {
@@ -94,16 +93,19 @@ Rectangle {
             color: Theme.sidebar
             clip: true
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 10
-                anchors.topMargin: 0
+            Column {
+                id: navColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
                 spacing: 2
 
                 Text {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 58
-                    Layout.leftMargin: 10
+                    width: navColumn.width
+                    height: 58
+                    leftPadding: 10
                     verticalAlignment: Text.AlignVCenter
                     text: settings.narrow ? "" : "Settings"
                     color: Theme.text
@@ -116,6 +118,7 @@ Rectangle {
 
                     delegate: NavButton {
                         required property var modelData
+                        width: navColumn.width
                         label: modelData.title
                         iconName: settings.icons[modelData.id] ?? "sliders"
                         current: settings.current === modelData.id
@@ -123,12 +126,14 @@ Rectangle {
                     }
                 }
                 NavButton {
+                    width: navColumn.width
                     label: "Plugins"
                     iconName: "blocks"
                     current: settings.current === "plugins"
                     onClicked: settings.open("plugins")
                 }
                 NavButton {
+                    width: navColumn.width
                     label: "Commands"
                     iconName: "terminal"
                     current: settings.onCommands
@@ -137,7 +142,6 @@ Rectangle {
                         settings.open("commands")
                     }
                 }
-                Item { Layout.fillHeight: true }
             }
         }
 
@@ -179,12 +183,12 @@ Rectangle {
                     anchors.fill: parent
                     visible: settings.loaded && !settings.onCommands
                     contentWidth: width
-                    contentHeight: pageColumn.implicitHeight + 20 + settings.margin
+                    contentHeight: pageColumn.height + 20 + settings.margin
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
                     ScrollBar.vertical: Scroll { bottomPadding: settings.radius }
 
-                    ColumnLayout {
+                    Column {
                         id: pageColumn
                         x: Math.max(0, (flick.width - width) / 2)
                         y: 20
@@ -195,20 +199,22 @@ Rectangle {
                             model: settings.current === "plugins" || !settings.currentPage ? [] : settings.currentPage.groups
                             delegate: SettingGroup {
                                 required property var modelData
-                                Layout.fillWidth: true
+                                width: pageColumn.width
                                 title: modelData.title ?? ""
                                 fields: modelData.fields
                             }
                         }
-                        ColumnLayout {
-                            Layout.fillWidth: true
+                        Column {
+                            id: pluginsColumn
+                            visible: settings.current === "plugins"
+                            width: pageColumn.width
                             spacing: 12
                             Repeater {
                                 model: settings.current === "plugins" ? Client.settings.plugins ?? [] : []
                                 delegate: PluginCard {
                                     required property var modelData
                                     plugin: modelData
-                                    Layout.fillWidth: true
+                                    width: pluginsColumn.width
                                     onCommandsRequested: id => {
                                         settings.commandsPlugin = id
                                         settings.open("commands")
@@ -219,15 +225,14 @@ Rectangle {
                     }
                 }
 
-                ColumnLayout {
-                    visible: settings.loaded && settings.onCommands
+                Loader {
+                    active: settings.loaded && settings.onCommands
+                    visible: active
                     x: Math.max(0, (parent.width - width) / 2)
                     y: 20
                     width: settings.columnWidth
                     height: parent.height - 20
-                    CommandList {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
+                    sourceComponent: CommandList {
                         plugin: settings.commandsPlugin
                     }
                 }
@@ -334,8 +339,8 @@ Rectangle {
         required property string iconName
         property bool current: false
 
-        Layout.fillWidth: true
         implicitHeight: 38
+        height: 38
         text: label
         Accessible.name: label
 

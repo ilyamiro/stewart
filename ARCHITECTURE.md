@@ -381,8 +381,9 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   `live`; for the rest it counts as waiting for a restart until the values are those it started with, and `restart`
   replaces the process by a new one with the same arguments and conversation. While Stewart is not running, the app
   starts `stewart --settings`, which answers the same messages on its standard input. The app knows no setting
-  itself, except the key of the agent's model and those of its face and voice visualizer (`desktop.*`). Their window is built once,
-  in the background, and only shown when it is opened.
+  itself, except the key of the agent's model and those of its window, face and voice visualizer (`desktop.*`). Its window is built
+  on first open and kept afterwards, and closing the main window collapses it to the system tray (`src/tray.cpp`) while
+  `desktop.close-to-tray` is enabled.
 - `src/client.cpp` holds the connection and the state, `src/messages.cpp` the messages of the open conversation,
   `src/blocks.cpp` splits markdown into prose and code, `src/prose.cpp` styles the prose. Everything visible is in
   `qml/`; colours are in `qml/Theme.qml`. What was done is shown by `qml/ToolCard.qml` with the symbols-only Nerd Font, which
@@ -401,12 +402,10 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   started. Otherwise it rests.
   - visi is made for React and WebGL. `visi/build.mjs` makes `qml/visi.mjs`, its engine for Qt's JavaScript, and
     `shaders/visi.*` from its source with `visi/qt.patch`; these are not edited by hand. `src/visicanvas.cpp` draws it.
-  - The engine only computes what moves (0.11 ms a frame at rest, 0.68 before the patch, with the same result), and
-    what never changes is constant in the shader, whose item is only as wide as the figure needs (0.12 ms a frame on an
-    RTX 3050).
-    What is left is that every frame repaints the window: hence the `rate`, as low as the movement allows, and none
-    while the window is hidden. At rest the app takes 2 to 4 % of a core on Mesa, twice that on NVIDIA. A `layer`
-    doubles it.
+  - The engine skips per-frame allocations and precomputes 16-bit outline slopes in `(B, A)` of `uOutline` so each
+    raymarch step uses a single texture fetch with no width `sqrt`s; a tight 3D bounding ellipsoid and head-before-body
+    occlusion skip empty and occluded pixels. `src/visicanvas.cpp` ticks on Qt's vsync-locked animation driver and stops
+    whenever the window is hidden or covered by settings; `FigurePicker.qml` caches unhovered portraits in a layer.
   - A shader that does not compile is tried again at every repaint, so all of them must be valid for OpenGL ES 2 too
     (no array constructors), which Qt uses on Wayland.
   - Qt's engine silently skips calls of the form `a?.b[c]()`.

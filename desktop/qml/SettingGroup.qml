@@ -1,8 +1,7 @@
 import QtQuick
-import QtQuick.Layouts
 
 // A titled card of settings.
-ColumnLayout {
+Column {
     id: group
 
     property string title
@@ -12,17 +11,19 @@ ColumnLayout {
     spacing: 10
 
     Text {
+        width: group.width
         visible: group.title !== ""
         text: group.title
         textFormat: Text.PlainText
         color: Theme.muted
         font.pixelSize: 13
         font.weight: Font.DemiBold
+        wrapMode: Text.Wrap
     }
 
     Rectangle {
-        Layout.fillWidth: true
-        implicitHeight: rows.implicitHeight + 8
+        width: group.width
+        height: rows.height + 8
         radius: Theme.radius
         color: Theme.surface
 

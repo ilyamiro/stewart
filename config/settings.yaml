@@ -90,6 +90,12 @@
           title: Across the whole chat
           description: Large, with a glow, along the bottom of the chat instead of in the text field.
           live: true
+    - title: Window
+      fields:
+        desktop.close-to-tray:
+          title: Collapse to tray when closed
+          description: Keep Stewart running in the system tray instead of quitting when you close the window.
+          live: true
 
 - id: listening
   title: Listening

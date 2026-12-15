@@ -27,22 +27,21 @@ Item {
         Client.setValue(field.key, value)
     }
 
-    implicitHeight: column.implicitHeight + 28
+    implicitHeight: column.height + 28
+    height: implicitHeight
     activeFocusOnTab: false
 
     HoverHandler { id: hover }
 
-    ColumnLayout {
+    Column {
         id: column
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: 16
-        anchors.rightMargin: 16
+        x: 16
+        y: 14
+        width: Math.max(0, row.width - 32)
         spacing: 10
 
         RowLayout {
-            Layout.fillWidth: true
+            width: column.width
             spacing: 12
 
             ColumnLayout {
@@ -98,7 +97,7 @@ Item {
         }
 
         Loader {
-            Layout.fillWidth: true
+            width: column.width
             active: row.isList
             visible: active
             sourceComponent: StringList {
@@ -109,7 +108,7 @@ Item {
         }
 
         Loader {
-            Layout.fillWidth: true
+            width: column.width
             active: row.isFigure
             visible: active
             sourceComponent: FigurePicker {

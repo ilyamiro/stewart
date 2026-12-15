@@ -204,45 +204,56 @@ Item {
                 }
             }
 
-            ColumnLayout {
+            Loader {
                 Layout.fillWidth: true
-                Layout.margins: 16
-                Layout.topMargin: 4
-                visible: cmd.expanded
-                spacing: 14
+                active: cmd.expanded
+                visible: active
+                sourceComponent: Item {
+                    implicitHeight: details.implicitHeight + 20
 
-                Caption { text: "Phrases" }
-                Chips { items: cmd.command.phrases }
-                StringList {
-                    Layout.fillWidth: true
-                    items: cmd.own
-                    placeholder: "Add a phrase…"
-                    onEdited: items => Client.setValue(cmd.command.key + ".phrases", items)
-                }
+                    ColumnLayout {
+                        id: details
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        y: 4
+                        spacing: 14
 
-                Caption { text: "Synonyms" }
-                Chips { items: cmd.command.synonyms }
-                StringList {
-                    Layout.fillWidth: true
-                    items: Client.values[cmd.command.key + ".synonyms"] ?? []
-                    placeholder: "word: synonym, synonym"
-                    onEdited: items => Client.setValue(cmd.command.key + ".synonyms", items)
-                }
+                        Caption { text: "Phrases" }
+                        Chips { items: cmd.command.phrases }
+                        StringList {
+                            Layout.fillWidth: true
+                            items: cmd.own
+                            placeholder: "Add a phrase…"
+                            onEdited: items => Client.setValue(cmd.command.key + ".phrases", items)
+                        }
 
-                Caption { text: "Answers" }
-                Chips { items: cmd.command.responses }
-                StringList {
-                    Layout.fillWidth: true
-                    items: Client.values[cmd.command.key + ".responses"] ?? []
-                    placeholder: "Add an answer…"
-                    onEdited: items => Client.setValue(cmd.command.key + ".responses", items)
-                }
+                        Caption { text: "Synonyms" }
+                        Chips { items: cmd.command.synonyms }
+                        StringList {
+                            Layout.fillWidth: true
+                            items: Client.values[cmd.command.key + ".synonyms"] ?? []
+                            placeholder: "word: synonym, synonym"
+                            onEdited: items => Client.setValue(cmd.command.key + ".synonyms", items)
+                        }
 
-                Caption {
-                    visible: (cmd.command.links ?? []).length > 0
-                    text: "Followed by"
+                        Caption { text: "Answers" }
+                        Chips { items: cmd.command.responses }
+                        StringList {
+                            Layout.fillWidth: true
+                            items: Client.values[cmd.command.key + ".responses"] ?? []
+                            placeholder: "Add an answer…"
+                            onEdited: items => Client.setValue(cmd.command.key + ".responses", items)
+                        }
+
+                        Caption {
+                            visible: (cmd.command.links ?? []).length > 0
+                            text: "Followed by"
+                        }
+                        Chips { items: cmd.command.links ?? [] }
+                    }
                 }
-                Chips { items: cmd.command.links ?? [] }
             }
         }
     }

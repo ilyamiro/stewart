@@ -22,6 +22,7 @@ audio:
       m: aidar
       sex: m
 desktop:
+  close-to-tray: true
   figure: visitor
   visualizer: bars
   visualizer-wide: false
