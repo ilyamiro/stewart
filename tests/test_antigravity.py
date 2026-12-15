@@ -7,6 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from api import shown
+from api.conversations import Conversations
 from api.plugins import load_plugin
 from tests.helpers import api, assistant, manager
 from utils.constants import DEFAULT_PLUGINS_DIR
@@ -319,3 +321,82 @@ class Routing(unittest.TestCase):
         self.assertNotIn("killall", listed)
         self.assertNotIn("bluetoothctl", listed)
         self.assertNotIn("gio trash", listed)
+
+
+class DoneMeanwhile(unittest.TestCase):
+    """What the agent is told of the voice commands."""
+
+    def setUp(self):
+        self.actions, _ = load_antigravity()
+        self.session = mock.Mock(conversation="c1", ask=mock.Mock(return_value="Готово."))
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.chats = Conversations(api.events, mock.Mock(read=mock.Mock(return_value=None)), Path(directory.name))
+        for patcher in (mock.patch.object(self.actions, "_session", self.session), mock.patch.object(api, "say_sync"),
+                        mock.patch.object(api.speech, "say"), mock.patch.object(api, "conversations", self.chats),
+                        mock.patch.object(api, "note_sources", []), mock.patch.object(self.actions, "_answered", 0.0),
+                        mock.patch.object(self.actions, "_asked", False)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def run_command(self, request, action=lambda **_: None, early=False, **options):
+        """A voice command as app/app.py runs it."""
+        command = api.Command(["x"], "x", **options)
+        running = shown.Shown(self.chats, command, request)
+        message = None if early else running.add("running")
+        try:
+            running.shown_by(action)()
+        except RuntimeError:
+            self.chats.update(message, state="error")
+        return message or running.add("done")
+
+    def sent(self, request="верни как было"):
+        self.actions._answer(request, message=self.chats.add("user", text=request))
+        return self.session.ask.call_args.args[0]
+
+    def test_words_result_and_answer(self):
+        def louder(**_):
+            api.show(detail="+25%")
+            api.say("Да, сэр")
+
+        def weather(**_):
+            api.show(detail="0°")
+            api.say("Идёт снег.")
+
+        self.run_command("сделай громче", louder, responses=["Да, сэр"])["time"] -= 190
+        self.run_command("какая погода", weather, early=True)["time"] -= 7300
+        self.assertEqual(self.sent(), "(Done meanwhile by voice commands: 3 min ago сделай громче (+25%); "
+                                      "2 h ago какая погода (0°) → Идёт снег.)\nверни как было")
+
+    def test_told_once(self):
+        self.run_command("открой телеграм")
+        self.assertIn("just now открой телеграм", self.sent())
+        self.assertEqual(self.sent(), "верни как было")
+        self.run_command("закрой окно")
+        self.chats.messages = self.chats._load(self.chats.current)  # as after a restart
+        sent = self.sent()
+        self.assertIn("закрой окно", sent)
+        self.assertNotIn("телеграм", sent)
+
+    def test_only_voice_commands(self):
+        self.chats.add("tool", name="run_command", title="ls", input="ls", output="", state="done", parts=[{}])
+        self.assertEqual(self.sent(), "верни как было")
+
+    def test_failed(self):
+        self.run_command("открой гитхаб", mock.Mock(side_effect=RuntimeError, __name__="x"))
+        self.assertIn("открой гитхаб (failed)", self.sent())
+
+    def test_short(self):
+        for number in range(12):
+            self.run_command(f"команда {number}", lambda **_: api.say("слово " * 100))
+        sent = self.sent()
+        self.assertNotIn("команда 1 ", sent)
+        self.assertIn("команда 2 ", sent)
+        self.assertLess(len(sent), 10 * 200)
+
+    def test_run_by_the_assistant(self):
+        with mock.patch.dict(api.actions, {"volume": lambda **_: api.show(detail="+25%")}), \
+                mock.patch.object(api, "request_handlers", []):
+            assistant.handle("сделай громче")
+        assistant._action_executor.submit(lambda: None).result()
+        self.assertIn("just now сделай громче (+25%)", self.sent())

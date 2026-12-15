@@ -63,9 +63,11 @@ class Shown:
     until then is kept.
     """
 
-    def __init__(self, conversations, command):
+    def __init__(self, conversations, command, request=""):
         self.conversations = conversations
         self.command = command
+        self.request = request or " ".join(command.keywords)  # the words it was said in
+        self.answer = ""  # what its action said, unless it is one of the command's fixed responses
         self.view = {**ICONS["gear"], **_resolved(command.show or _unknown(command))}
         self.message = None
         self._lock = threading.Lock()
@@ -75,7 +77,8 @@ class Shown:
         with self._lock:
             self.message = self.conversations.add(
                 "tool", name=self.command.action, title=" ".join(self.command.keywords),
-                input=f"{self.command.action}({parameters})", output="", state=state, parts=[self.view])
+                input=f"{self.command.action}({parameters})", output="", state=state, parts=[self.view],
+                request=self.request, answer=self.answer)
         return self.message
 
     def change(self, **more):
@@ -84,8 +87,16 @@ class Shown:
             if self.message:
                 self.conversations.update(self.message, parts=[self.view])
 
+    def answered(self, text: str):
+        if text in self.command.responses:
+            return
+        with self._lock:
+            self.answer = f"{self.answer} {text}".strip()
+            if self.message:
+                self.conversations.update(self.message, answer=self.answer)
+
     def shown_by(self, action):
-        """The command's action, made to change() this through app.show()."""
+        """The command's action, made to change() this through app.show() and to note what it says."""
         @functools.wraps(action)
         def run(**arguments):
             _current.shown = self
@@ -97,6 +108,12 @@ def change_current(**more):
     shown = getattr(_current, "shown", None)
     if shown and more:
         shown.change(**more)
+
+
+def answered_by_current(text: str):
+    shown = getattr(_current, "shown", None)
+    if shown and text:
+        shown.answered(text)
 
 
 def _resolved(view: dict) -> dict:

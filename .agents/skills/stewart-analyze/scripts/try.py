@@ -72,18 +72,23 @@ class Trial(App):
         print(f"  → command {command.action}({command.parameters or ''}), known as '{' '.join(command.keywords)}', "
               f"context '{context}'")
 
+    def _show_result(self, *_):
+        """It was not run, which is no failure: the agent is told of it, without what it would have shown or said."""
+
 
 class Requests:
     """Stands in for the queue of the agent's requests."""
 
-    def submit(self, _, request, typed=False, *_traced):
+    def submit(self, _, request, typed=False, message=None, *_traced):
+        done = agent._done_meanwhile()
+        api.conversations.trace(message, told=time.time())
         if options.agent:
-            ask(request)
+            ask(request, done)
         else:
-            print("  → agent, which is told:\n    " + (request + agent._notes(request)).replace("\n", "\n    "))
+            print("  → agent, which is told:\n    " + (done + request + agent._notes(request)).replace("\n", "\n    "))
 
 
-def ask(request):
+def ask(request, done):
     def step(update):
         if update["step_type"] == "tool" and update["state"] == "DONE":
             result = update["tool_info"]
@@ -91,7 +96,7 @@ def ask(request):
             print("    " + " ".join(f"{result.get('output') or ''} {error}".split())[:500])
 
     started = time.perf_counter()
-    answer = session.ask(request + agent._notes(request), 120, step)
+    answer = session.ask(done + request + agent._notes(request), 120, step)
     print(f"  → agent, {time.perf_counter() - started:.1f} s with what was looked up before: "
           f"{answer or '(none: its command was refused)'}")
 

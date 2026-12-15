@@ -311,7 +311,14 @@ plugins:
   seconds to each request.
 - `prompt.txt`: the agent's whole system prompt (`excludeDefaultComponents`), with `run_command` as the only tool.
   Telling the model to act by reflex is what keeps its thinking, and so the latency, low.
-- What was done by voice commands since the last request is passed along, so "put it back" works for those too.
+- What the voice commands did since the agent was last told goes before the request, so that "put it back" and "and
+  tomorrow?" work for those too: `(Done meanwhile by voice commands: 3 min ago сделай громче (+25%); just now какая
+  погода (0°) → Идёт снег, …)`, the latest 10, each with the words, the detail of its view and what its action said
+  (`request`, `parts` and `answer` of its message, see `api/shown.py`). An action shows its result with
+  `app.show(detail=...)`, or the agent does not know it.
+  Measured with 12 follow-ups, three runs each, on gemini-4-hydrogen-low: right with the words alone 7 of 36, with the
+  answers and ages too 24, with the details and ages 32, with all three 36. None was slower, and 20 entries took as long
+  as 5; one line or several, before or below the request, made no difference. Measure again before changing it.
 - Commands run unsandboxed as the user. `deny` lists those refused by their first words; it guards against misheard
   requests and is not a security boundary (`sh -c "rm …"` passes).
 - `shown.py` and `shown.yaml` turn the agent's commands into what the desktop app shows ("Looked for emails: invoice"). What

@@ -20,7 +20,8 @@ class Conversations:
     JSON object per line; a changed message is appended again and replaces the earlier one with its `id`.
 
     Messages have a `type`: user, assistant, tool (`name`, `input`, `output`, `parts`: the views of what it does, see
-    api/shown.py, `state`: running, done, error or stopped, and `ended` once it is no longer running) or unmatched (no
+    api/shown.py, `state`: running, done, error or stopped, `ended` once it is no longer running and, for a voice
+    command, the `request` it was said in and the `answer` its action gave) or unmatched (no
     command was found in the request). A request has a `trace` too, for the analysis of the sessions (see trace()).
 
     Published events: "message" (added or changed), "chat" (another conversation was opened: `id`, `messages`) and

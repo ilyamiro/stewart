@@ -276,7 +276,7 @@ class App:
 
             for command in remaining:
                 print(f"✓ ⚡ Executing: {command[0].action} ({' '.join(command[0].keywords)})")
-                shown = Shown(self.api.conversations, command[0])
+                shown = Shown(self.api.conversations, command[0], command[2])
                 message = shown.add("running")
                 self._show_result(message, self.do(command, request=command[2], shown=shown))
 
@@ -534,7 +534,7 @@ class App:
             log.warning(f"Action '{cmd_obj.action}' not found")
             return None
         if shown is None:
-            shown = self._shown_early[cmd_obj] = Shown(self.api.conversations, cmd_obj)
+            shown = self._shown_early[cmd_obj] = Shown(self.api.conversations, cmd_obj, request)
         future = self._action_executor.submit(shown.shown_by(action), command=cmd_obj, context=ctx,
                                               history=self.api.events.history)
         future.add_done_callback(self._log_action_error)

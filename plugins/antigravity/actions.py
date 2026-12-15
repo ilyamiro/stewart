@@ -26,6 +26,8 @@ log = logging.getLogger("plugin: antigravity")
 
 HOME = USER_STATE_DIR / "antigravity"
 MODELS = "antigravity:models"  # where the list of them is stored
+MOST_DONE = 10  # voice commands the agent is told of, the latest ones
+LONGEST = 150  # characters of what one of them showed or said
 MAX_OUTPUT = 20000  # characters of a command's output shown in the desktop app
 NOT_FOR_ME = "-"  # the agent's answer to overheard speech, see prompt.txt
 # What agy puts before a command's output
@@ -37,7 +39,6 @@ _lookups = ThreadPoolExecutor(thread_name_prefix="antigravity-shown")
 _session = None
 _answered = 0.0  # when the last answer ended
 _asked = False  # whether it was a question
-_told = time.time()  # commands run since then are unknown to the agent
 
 
 _NON_APP_BINS = {"killall", "pkill", "gio", "bluetoothctl", "sudo", "serpantinum"}
@@ -126,10 +127,9 @@ def _key() -> str:
 
 def _resume(conversation):
     """Continues the agent's `conversation`, or starts a new one if None."""
-    global _answered, _asked, _told
+    global _answered, _asked
     _answered = 0.0
     _asked = False
-    _told = time.time()
     _session.stop()
     _session.conversation = conversation
     _session.start()
@@ -179,12 +179,28 @@ def take_request(request, commands, understood, addressed, typed=False) -> bool:
     return True
 
 
-def _since_last_request() -> str:
-    """What the voice commands did meanwhile, so that "put it back" can mean that too."""
-    global _told
-    done = [e.details["user_request"] for e in app.events.history if e.type == "command_detected" and e.timestamp > _told]
-    _told = time.time()
-    return f"(Done meanwhile by voice commands: {'; '.join(done)})\n" if done else ""
+def _done_meanwhile() -> str:
+    """
+    What the voice commands did since the agent was last told, so that "put it back" can mean that too:
+    "3 min ago какая погода (0°) → Идёт снег, ноль градусов". The format was measured, see ARCHITECTURE.md.
+    """
+    messages = list(app.conversations.messages)
+    told = max((message.get("trace", {}).get("told", 0) for message in messages), default=0)
+    done = [message for message in messages if "request" in message and message["time"] > told]
+    return f"(Done meanwhile by voice commands: {'; '.join(map(_described, done[-MOST_DONE:]))})\n" if done else ""
+
+
+def _described(message) -> str:
+    """A voice command's message, in short."""
+    minutes = int((time.time() - message["time"]) / 60)
+    ago = "just now" if minutes < 1 else f"{minutes} min ago" if minutes < 60 else f"{minutes // 60} h ago"
+    detail = message["parts"][0].get("detail") or ""
+    if detail == message["title"]:  # that of a command without a view of its own
+        detail = ""
+    detail, answer = (text if len(text) <= LONGEST else text[:LONGEST].rstrip() + "…"
+                      for text in (detail, message["answer"]))
+    return (f"{ago} {message['request'].strip()}" + (f" ({detail})" if detail else "")
+            + (" (failed)" if message["state"] == "error" else "") + (f" → {answer}" if answer else ""))
 
 
 def _notes(request) -> str:
@@ -254,9 +270,9 @@ def _answer(request, typed=False, message=None, taken=None):
     app.events.publish("status", thinking=True)
     try:
         started = time.time()
-        sent = ("(typed) " if typed else "") + _since_last_request() + request + _notes(request)
+        sent = ("(typed) " if typed else "") + _done_meanwhile() + request + _notes(request)
         asked = time.time()
-        _trace(message, model=settings["model"], sent=sent, waited=round(started - (taken or started), 2),
+        _trace(message, model=settings["model"], sent=sent, told=started, waited=round(started - (taken or started), 2),
                looked_up=round(asked - started, 2))
         answer = _session.ask(sent, settings["timeout-typed" if typed else "timeout"], progress.step)
         _trace(message, answered=round(time.time() - asked, 2), silent=answer == NOT_FOR_ME)

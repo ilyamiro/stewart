@@ -16,7 +16,7 @@ from .plugins import load_plugins
 from .runtime import Runtime
 from .services.audio import AudioService
 from .services.desktop import DesktopService
-from .shown import change_current
+from .shown import answered_by_current, change_current
 from .speech import Speech
 
 log = logging.getLogger("API: app")
@@ -155,9 +155,11 @@ class AppAPI:
         self.speech.is_speaking = value
 
     def say(self, text: str, no_audio=False, prosody=94, speaker=None):
+        answered_by_current(text)
         self.speech.say(text, no_audio=no_audio, prosody=prosody, speaker=speaker)
 
     def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True):
+        answered_by_current(text)
         self.speech.say_sync(text, no_audio=no_audio, prosody=prosody, speaker=speaker, cache=cache)
 
     @staticmethod
