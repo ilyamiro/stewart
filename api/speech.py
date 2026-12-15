@@ -23,6 +23,7 @@ class Speech:
         self.conversations = conversations
         self.tts = TTS(config, lang)
         self.is_speaking = False
+        self.last_spoken = ""
         self._lock = threading.Lock()
         # While the user is still talking (commands run before the utterance ended), speech is held:
         # speaking would stop the listening. say() calls are queued in `_held` until release().
@@ -39,6 +40,8 @@ class Speech:
 
     def _show(self, text: str):
         """Shows what is being said in the terminal animation and the desktop app."""
+        if text:
+            self.last_spoken = text
         try:
             from gui.animation import set_assistant_text
             set_assistant_text(text)

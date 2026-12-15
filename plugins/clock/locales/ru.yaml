@@ -24,7 +24,7 @@ strings:
     - Сейчас {day_of_week}.
     - Сегодня {day_of_week}. Чем могу помочь?
     - На данный момент {day_of_week}.
-    - Сегодня чудесный {day_of_week}, не так ли?
+    - Сегодня {day_of_week}, хорошего дня, сэр.
   tell_month:
     mapping:
       January: Январь

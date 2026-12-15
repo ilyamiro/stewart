@@ -245,6 +245,17 @@ class Routing(unittest.TestCase):
             self.assertTrue(trace.call_args.kwargs["why"].startswith("the reply to its question"))
             self.assertFalse(self.takes(understood=True, action="agent_stop"))
             self.assertFalse(self.takes(understood=True, action="stop"))
+            self.assertFalse(self.takes(understood=True, action="sleep"))
+            self.assertFalse(self.takes(understood=True, action="repeat_answer"))
+
+    def test_question_detection_and_reset(self):
+        session = mock.Mock(conversation="c1", ask=mock.Mock(return_value='Отправить письмо?» '))
+        with mock.patch.object(self.actions, "_session", session), mock.patch.object(api, "say_sync"):
+            self.actions._answer("отправь письмо")
+            self.assertTrue(self.actions._asked)
+            self.actions._resume(None)
+            self.assertFalse(self.actions._asked)
+            self.assertEqual(self.actions._answered, 0.0)
 
     def test_programs_filters_non_apps(self):
         listed = self.actions._programs()

@@ -67,37 +67,10 @@ answers:
   - Certainly, sir.
   - Understood, sir.
   - On it, sir.
+  - Done, sir.
+  - All set, sir.
   - At once, sir.
-  - Processing, sir.
-  - Working, sir.
-  - Executing, sir.
-  - Processing your commands, sir.
-  - Executing your request, sir.
-  - Working on that now, sir.
-  - Taking care of it, sir.
-  - Processing multiple tasks, sir.
-  - Working on your requests, sir.
-  - Starting the process, sir.
-  - Beginning execution, sir.
-  - Managing your tasks, sir.
-  - I'll handle all of that, sir.
-  - Processing each command, sir.
-  - Taking care of everything, sir.
-  - Working on all tasks, sir.
-  - Handling each request, sir.
-  - Processing in sequence, sir.
-  - Managing all commands, sir.
-  - Executing in order, sir.
-  - Processing multiple steps, sir.
-  - Working through the queue, sir.
-  - One moment, sir.
-  - Just a moment, sir.
-  - Please stand by, sir.
-  - Processing in progress, sir.
-  - Nearly complete, sir.
-  - Working on completion, sir.
-  - Almost finished, sir.
-  - Wrapping up, sir.
+  - Consider it done, sir.
   multiple_hours:
   - What can I help you with today, sir?
   - Welcome back, sir. I trust you're well?
@@ -107,6 +80,7 @@ answers:
   - Back at your service after your break, sir.
   - How may I help you today, sir?
   - I hope you had a productive break, sir. Shall we begin?
+  nothing_spoken: ['I have not said anything yet, sir.']
   over_hour:
   - How may I assist you today, sir?
   - Welcome back, sir. What's next?
@@ -157,7 +131,7 @@ commands:
     - I have enabled unrestricted speech recognition mode, sir
     - Word recognition is set to free mode, sir
     - Voice recognition systems were unrestrained
-    - Restrains were turned off, sir
+    - Restraints were turned off, sir
   free_mode_off:
     phrases:
     - disable free speech mode
@@ -178,6 +152,8 @@ commands:
     - Restricted recognition enabled, sir
   repeat:
     phrases: [repeat action, do it again, repeat previous action, repeat an action]
+  repeat_answer:
+    phrases: [what did you say, say that again, repeat answer, repeat last answer]
   stop:
     phrases: [exit, stop running, kill yourself]
     synonyms:

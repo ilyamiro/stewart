@@ -48,12 +48,12 @@ strings:
     - As of now, it's {month}.
     - It's {month} at the moment.
   timer:
-    no_duration: I couldn't find any time specifications in your request. Please try again.
+    no_duration: I couldn't find a duration in your request. Please try again.
     started: Starting a timer for {duration}.
-    finished: Time is up! Your {duration} are over.
+    finished: Time is up! Your {duration} timer is done.
   stopwatch:
     not_started: The stopwatch was not started yet, sir.
-    elapsed: '{duration} have passed, sir.'
+    elapsed: '{duration} elapsed, sir.'
 commands:
   stopwatch_off:
     phrases: [stop stopwatch, stop track time]
@@ -64,11 +64,10 @@ commands:
     synonyms:
       stopwatch: [countdown]
     responses:
-    - Started the stopwatch, sir
-    - The countdown begun, sir
-    - Tracking time, sir
-    - The time is being tracked, sir
-    - The stopwatch started, sir
+    - Started the stopwatch, sir.
+    - The countdown has begun, sir.
+    - Tracking time, sir.
+    - The stopwatch is running, sir.
   timer:
     phrases: [set timer, timer, count]
     synonyms:

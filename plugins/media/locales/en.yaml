@@ -1,7 +1,7 @@
 strings:
   song:
     playing: Playing a requested song
-    not_found: Sorry, I couldn't find a suitable song under twenty megabytes, sir.
+    not_found: Sorry, I couldn't find that song, sir.
 commands:
   chill_stream:
     phrases: [play relaxing music, play chill music, add some atmosphere, add some vibe]
@@ -62,8 +62,7 @@ commands:
   play_song:
     phrases: [play]
     responses:
-    - Searching for it, sir
-    - One moment, sir
-    - I am on it, sir
-    - Wait a second, please
-    - Downloading it, sir
+    - Searching for it, sir.
+    - One moment, sir.
+    - On it, sir.
+    - Playing it, sir.

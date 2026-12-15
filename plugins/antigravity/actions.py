@@ -126,6 +126,10 @@ def _key() -> str:
 
 def _resume(conversation):
     """Continues the agent's `conversation`, or starts a new one if None."""
+    global _answered, _asked, _told
+    _answered = 0.0
+    _asked = False
+    _told = time.time()
     _session.stop()
     _session.conversation = conversation
     _session.start()
@@ -159,7 +163,7 @@ def take_request(request, commands, understood, addressed, typed=False) -> bool:
     if not (addressed or in_conversation or settings["without-wake-word"]):
         return False
     actions = {command.action for command in commands}
-    if understood and (actions & {"agent_stop", "agent_forget", "stop"}
+    if understood and (actions & {"agent_stop", "agent_forget", "stop", "sleep", "repeat_answer"}
                        or not (_asked and in_conversation or actions & set(settings["take-over"]))):
         return False
     if not commands:
@@ -240,6 +244,7 @@ class _Progress:
 def _answer(request, typed=False, message=None, taken=None):
     """Has the agent answer `request`; `message` is the user's, in which what happened is traced, `taken` when."""
     global _answered, _asked
+    _asked = False
     key = _key()
     last = app.runtime.read(key)
     if last and time.time() - last["time"] > settings["forget-after"] * 3600 and _session.conversation == last["id"]:
@@ -269,7 +274,7 @@ def _answer(request, typed=False, message=None, taken=None):
     if answer == NOT_FOR_ME:
         return
     print(f'Stewart: "{answer}"')
-    _asked = answer.endswith("?")
+    _asked = answer.rstrip(' \t\n"\'»)\u201d').endswith("?")
     if typed:
         app.conversations.add("assistant", text=answer)
     else:
@@ -279,6 +284,8 @@ def _answer(request, typed=False, message=None, taken=None):
 
 @app.action
 def agent_stop(**_):
+    global _asked
+    _asked = False
     if _session:
         _session.stop()
         _session.start()
