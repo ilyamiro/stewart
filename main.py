@@ -1,4 +1,5 @@
 
+import json
 import logging
 import os
 import random
@@ -29,6 +30,7 @@ Options:
   --set-lang <lang>       Set default language permanently in ~/.config/stewart/lang.txt
   --text-mode             Force text mode input instead of voice recognition
   --model [WORDS]         Show or switch the agent's model: --model neon high, --model smarter, --model low
+  --food ...              Log and show what was eaten, for the agent (see utils/food.py)
   --settings              Read and change the settings, for the desktop app (see utils/settings.py)
   -v, --version           Show version and exit
   -h, --help              Show this help message and exit
@@ -48,6 +50,14 @@ Environment Variables:
         from utils.models import switch
         try:
             print(switch(sys.argv[sys.argv.index("--model") + 1:]))
+        except (ValueError, OSError) as e:
+            sys.exit(f"stewart: {e}")
+        sys.exit(0)
+
+    if "--food" in sys.argv:
+        from utils import food
+        try:
+            print(json.dumps(food.run(sys.argv[sys.argv.index("--food") + 1:]), ensure_ascii=False))
         except (ValueError, OSError) as e:
             sys.exit(f"stewart: {e}")
         sys.exit(0)

@@ -44,9 +44,8 @@ homework:
   notes: |
     Assignments: life studieplus get-assignments --status open --days-ahead 14 [--subject X] [--with-details]
 log:
-  words: [съел, поел, выпил, тренировк, запиши, ate, drank, workout]
+  words: [тренировк, запиши, workout]
   notes: |
-    Log food (estimate the numbers): life log add --kind food --text X --data '{"kcal": N, "protein_g": N}'
     Log gym: life log gym-log --exercise 'bench press' --sets '[{"reps": N, "weight_kg": N}, ...]'
     Other kinds: study, habit, sleep, mood. Logged: life log query --start YYYY-MM-DD --summary
 bus:

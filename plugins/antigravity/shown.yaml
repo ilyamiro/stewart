@@ -48,6 +48,9 @@ life log: {show: [note, Using the log, Used the log]}
 life log add: {show: [note, Logging, Logged], with: [--text]}
 life log gym-log: {show: [dumbbell, Logging a workout, Logged a workout], with: [--exercise]}
 life log query: {show: [note, Reading the log, Read the log]}
+stewart --food add: {show: [food, Logging food, Logged food], result: summary}
+stewart --food show: {show: [food, Reading the food log, Read the food log]}
+stewart --food remove: {show: [food, Removing food from the log, Removed food from the log]}
 life drive: {show: [google-drive, Using Google Drive, Used Google Drive], with: [--query]}
 life github: {show: [github, Using GitHub, Used GitHub]}
 life system weather-get-forecast: {show: [weather, Checking the weather, Checked the weather], with: [--location]}

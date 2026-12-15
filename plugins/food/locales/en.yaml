@@ -1,0 +1,15 @@
+strings:
+  none:
+    today: Nothing you ate today is logged yet, sir.
+    yesterday: Nothing you ate yesterday is logged, sir.
+  some:
+    today: 'Calories today: {kcal}. Protein {protein}, fat {fat}, carbohydrates {carbs} grams.'
+    yesterday: 'Calories yesterday: {kcal}. Protein {protein}, fat {fat}, carbohydrates {carbs} grams.'
+commands:
+  calories:
+    phrases: [how many calories, how many calories have i eaten, how many calories did i eat, how much have i eaten]
+  calories_of:
+    phrases: [how many calories, how many calories have i eaten, how many calories did i eat, how much have i eaten, how much did i eat]
+    links:
+      today: [today]
+      yesterday: [yesterday]

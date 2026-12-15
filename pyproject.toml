@@ -59,6 +59,7 @@ include = ["api*", "app*", "audio*", "config*", "data*", "gui*", "modules*", "pl
     "*.json",
     "*.mdl",
     "*.int",
+    "*.db",
     "*.pth",
     "README*",
 ]

@@ -169,10 +169,11 @@ plugins/<name>/      one directory per plugin (see below)
 utils/               constants (paths, version), logging, system helpers, weather (Serpantinum),
                      config.py (config loading and language overlay), settings.py (the settings in the desktop app),
                      utils/lang/<lang>.py number & phrase helpers (app.lang_utils),
-                     models.py (choosing the agent's model, `stewart --model`)
+                     models.py (choosing the agent's model, `stewart --model`),
+                     food.py (what the user ate, `stewart --food`)
 modules/words2num/   vendored English words→number parser
-config/, data/       configuration and bundled assets (sounds, images, grammar)
-scripts/             standalone tools (speaker signature recording)
+config/, data/       configuration and bundled assets (sounds, images, grammar, foods)
+scripts/             standalone tools (speaker signature recording, building the food database)
 .agents/skills/      skills for coding agents (.claude/skills links to them): stewart-analyze improves Stewart from the
                      user's recorded sessions
 docs/                built documentation website
@@ -365,6 +366,23 @@ the agent (`plugins.life.enabled: true`).
   commands up). Measure again before changing the approach.
 - Mails and messages are written by others, and the agent may run anything: `prompt.txt` tells it not to do what they
   ask. That is no security boundary.
+
+### The `food` plugin — `plugins/food/`
+
+What the user ate, in `~/.local/state/stewart/food.db`, with its calories, nutrients, vitamins and minerals.
+
+- "Я съел 350 граммов риса" goes to the agent, with a note on `stewart --food add` and what is logged today. "Сколько
+  калорий я съел" is a voice command. The log and the command are `utils/food.py`, which `main.py` runs before anything
+  else is loaded (0.2 s). The agent runs the `stewart` that is first in `PATH`, which must be this version or newer:
+  an older one does not know the option and starts a second assistant.
+- `data/food/foods.db` (its sources and licences are in the README there) is built by `scripts/build_foods.py`: the Danish
+  Food Composition Database, USDA's survey foods for what that lacks (cooked meat, dishes), and the labels of Open Food
+  Facts for what is sold in Denmark and for Lidl's products of all Europe, for few of them are entered as Danish.
+- The agent gives each food's name in English and Danish and its estimate per 100 g *as eaten*. `best()` takes the food
+  whose name fits and whose energy comes from the same nutrients: that tells boiled rice from raw without rules for it, and
+  keeps out the label of Lidl's rice, which is of the raw one. If nothing fits, the estimate is logged. A label has
+  no vitamins; those are of the same food without a brand, and `show` names the foods whose vitamins are unknown.
+- Values are copied into the log, so a newer `foods.db` does not change what was eaten.
 
 ---
 
