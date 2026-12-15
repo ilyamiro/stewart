@@ -66,6 +66,7 @@ class AudioService:
             return
         try:
             self.player.stop()
+            self.player.pause = False
             self.player.play(value)
         except Exception as e:
             log.error(f"Error streaming {value}: {e}")
@@ -79,9 +80,30 @@ class AudioService:
             raise FileNotFoundError(f"The file {path} does not exist.")
         try:
             self.player.stop()
+            self.player.pause = False
             self.player.play(path)
         except Exception as e:
             log.error(f"Failed to play sound: {e}")
+
+    @property
+    def is_playing(self) -> bool:
+        """Whether Stewart's own mpv player is actively playing (never triggers lazy init)."""
+        if self._player is None:
+            return False
+        try:
+            return not getattr(self._player, "idle_active", True) and not bool(getattr(self._player, "pause", False))
+        except Exception:
+            return False
+
+    @property
+    def is_paused(self) -> bool:
+        """Whether Stewart's own mpv player has loaded media currently paused (never triggers lazy init)."""
+        if self._player is None:
+            return False
+        try:
+            return not getattr(self._player, "idle_active", True) and bool(getattr(self._player, "pause", False))
+        except Exception:
+            return False
 
     def stop(self):
         if self.player:
