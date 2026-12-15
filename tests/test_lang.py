@@ -25,7 +25,37 @@ class FindNum(unittest.TestCase):
         self.check(ru, {
             "": [], "двадцать пять": [25], "сто": [100], "сто двадцать": [120], "сто двадцать пять": [125],
             "сто пять": [105], "один час двадцать пять минут": [1, 25], "до нуля": [0], "50%": [50],
+            "до пятидесяти": [50], "до сорока": [40], "до ста": [100], "от десяти до двадцати пяти": [10, 25],
+            "с трёх": [3], "на двух": [2], "двести пятьдесят": [250], "1 час двадцать минут": [1, 20],
+            "две тысячи двадцать шесть": [2026],
         })
+
+    def test_duration_russian(self):
+        for text, expected in (
+            ("на двадцать пять минут", 1500), ("на пять", 300), ("на тридцать секунд", 30),
+            ("на полчаса", 1800), ("на полминуты", 30), ("через полторы минуты", 90),
+            ("через полтора часа", 5400), ("на два с половиной часа", 9000), ("на час с половиной", 5400),
+            ("на четверть часа", 900), ("на минуту", 60), ("через час", 3600), ("на пару минут", 120),
+            ("на час тридцать", 5400), ("1 час 20 минут", 4800), ("на ноль минут", 0), ("без чисел", 0),
+        ):
+            with self.subTest(text):
+                self.assertEqual(ru.parse_duration(text), expected)
+
+    def test_duration_english(self):
+        for text, expected in (
+            ("for twenty five minutes", 1500), ("one hour twenty five minutes", 5100),
+            ("for half an hour", 1800), ("for an hour and a half", 5400), ("for one and a half minutes", 90),
+            ("for a quarter of an hour", 900), ("for a minute", 60), ("in an hour", 3600),
+            ("for a couple of minutes", 120), ("for 1.5 hours", 5400), ("for zero minutes", 0), ("plain text", 0),
+        ):
+            with self.subTest(text):
+                self.assertEqual(en.parse_duration(text), expected)
+
+    def test_ordinals(self):
+        self.assertEqual(ru.find_ordinal("в половине восьмого"), 8)
+        self.assertEqual(ru.find_ordinal("на третий рабочий стол"), 3)
+        self.assertEqual(en.find_ordinal("third workspace"), 3)
+        self.assertEqual(en.find_ordinal("21st"), 21)
 
 
 class Stem(unittest.TestCase):

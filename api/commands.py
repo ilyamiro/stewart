@@ -41,7 +41,7 @@ FILLER_PARTS = {"INTJ", "PRCL", "PREP"}
 FILLER_PRONOUNS = {"я", "ты", "мы", "вы", "мой", "твой", "наш", "ваш", "свой", "этот"}
 HESITATION = re.compile(r"э+м*|м+|х+м+|а+|о+")
 # Words of those parts of speech that do change the request.
-MEANINGFUL = NEGATIONS | {"нет", "все", "всё", "разве", "неужели"}
+MEANINGFUL = NEGATIONS | {"нет", "все", "всё", "разве", "неужели", "максимум"}
 
 _morph = pymorphy3.MorphAnalyzer()
 
@@ -95,7 +95,7 @@ def _fast_levenshtein(s1: str, s2: str, max_dist: int = 2) -> int:
 class Command:
     def __init__(self, keywords: List[str], action: str, synonyms: Dict[str, List[str]] = None, responses: List = None,
                  parameters: Dict = None, continues: bool = False, equivalents: List = None, tts: bool = False,
-                 exact: bool = False, show: Dict = None):
+                 exact: bool = False, quantity: bool = False, show: Dict = None):
         if synonyms is None:
             synonyms = {}
         if parameters is None:
@@ -114,6 +114,7 @@ class Command:
         self.equivalents = equivalents
         self.tts = tts
         self.exact = exact  # no fuzzy word matches and no negation before it (shutdown and the like)
+        self.quantity = quantity  # command accepts numbers, units, ordinals or durations in its context
         self.show = show  # how the desktop app shows it, see api/shown.py
         self._action_callable = None
 
@@ -132,7 +133,7 @@ class Command:
 
     def copy(self, keywords):
         return Command(keywords, self.action, self.synonyms, self.responses, self.parameters, self.continues,
-                       tts=self.tts, exact=self.exact, show=self.show)
+                       tts=self.tts, exact=self.exact, quantity=self.quantity, show=self.show)
 
 
 class Token:
@@ -286,7 +287,8 @@ class Manager:
             params = dict(entry.get("parameters") or {})
             options = dict(responses=entry.get("responses") or [], synonyms=entry.get("synonyms") or {},
                            tts=entry.get("tts", False), continues=entry.get("continues", False),
-                           exact=entry.get("exact", False), show=entry.get("show"))
+                           exact=entry.get("exact", False), quantity=entry.get("quantity", False),
+                           show=entry.get("show"))
             if "parameter" not in entry:
                 built.append(Command(phrases[0], entry["action"], parameters=params, equivalents=phrases[1:],
                                      **options))
@@ -519,13 +521,20 @@ class Manager:
     def unaccounted(tokens: List[Token], matches: List[Tuple[CandidateMatch, str]], is_quantity) -> List[str]:
         """The words that keep the request from being understood(): all of them if no command was found."""
         explained = set()
+        quantity_allowed = set()
+        total = max((t.index for t in tokens), default=-1) + 1
         for i, (match, _) in enumerate(matches):
             if match.k_len == 1 and not match.exact_count:
                 continue  # a one-word command said inexactly explains nothing
             explained.update(match.matched_indices)
+            next_start = matches[i + 1][0].start if i + 1 < len(matches) else total
             if match.command.continues:
-                explained.update(range(match.end + 1, matches[i + 1][0].start if i + 1 < len(matches) else len(tokens)))
-        return [t.clean for t in tokens if t.index not in explained and not filler(t.clean) and not is_quantity(t.clean)]
+                explained.update(range(match.end + 1, next_start))
+            if match.command.quantity:
+                prev_end = matches[i - 1][0].end + 1 if i > 0 else 0
+                quantity_allowed.update(range(prev_end, next_start))
+        return [t.clean for t in tokens if t.index not in explained and not filler(t.clean)
+                and not (t.index in quantity_allowed and is_quantity(t.clean))]
 
     @staticmethod
     def said(request: str, tokens: List[Token], start: int, next_start: int) -> str:

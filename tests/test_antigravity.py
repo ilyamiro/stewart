@@ -29,16 +29,26 @@ class Understood(unittest.TestCase):
             "привет открой файлы", "понял а слушай ты можешь найти видео про котов",
             "э увеличь громкость", "окей закрой окно", "ну короче так закрой окно", "отлично что у меня по здоровью батарее",
             # known by their part of speech, in any form
-            "эээ ммм закрой окно", "блин закрой окно", "ну-ка закрой своё окно", "закрой окно тоже", "закрой мне это окно"))
-        self.check("en", en, True, ("open telegram", "um okay open telegram", "set a timer for twenty five minutes", "please open the browser"))
+            "эээ ммм закрой окно", "блин закрой окно", "ну-ка закрой своё окно", "закрой окно тоже", "закрой мне это окно",
+            # oblique numerals, fractions, extrema and units on quantity commands
+            "установи громкость до пятидесяти", "поставь таймер на полчаса", "поставь таймер на полторы минуты",
+            "установи яркость на минимум", "выключи компьютер через полчаса"))
+        self.check("en", en, True, (
+            "open telegram", "um okay open telegram", "set a timer for twenty five minutes", "please open the browser",
+            "set timer for half an hour", "set timer for a minute", "set volume to fifty percent"))
 
     def test_more_than_commands(self):
         self.check("ru", ru, False, (
             "не открывай телеграм", "открой телеграм и напиши маме", "открой файлы где я писал про физику",
             "сколько будет два на два", "создай файл идеи", "если громко то сделай тише", "",
             "привет", "а ты можешь", "понял а почему ты не можешь открыть файлы", "отлично", "окей открой файлы про физику", "завтра закрой окно",
-            "закрой все окна", "как закрыть окно", "закрой окно обратно", "закрой его окно", "нет закрой окно"))
-        self.check("en", en, False, ("don't open telegram", "open telegram and write to mom", "what is in my downloads"))
+            "закрой все окна", "как закрыть окно", "закрой окно обратно", "закрой его окно", "нет закрой окно",
+            # quantities must not be ignored on commands that do not accept them
+            "открой телеграм через десять минут", "закрой два окна", "закрой третье окно",
+            "погода на три дня", "сделай скриншот через пять секунд"))
+        self.check("en", en, False, (
+            "don't open telegram", "open telegram and write to mom", "what is in my downloads",
+            "close two windows", "open telegram in ten minutes", "weather for three days"))
 
 
 class RequestHandlers(unittest.TestCase):

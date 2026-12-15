@@ -1,5 +1,5 @@
-import re
 import random
+import re
 from datetime import datetime
 
 from num2words import num2words
@@ -9,7 +9,7 @@ from utils.weather import fetch_weather
 UNITS = {
     "day": "day", "hour": "hour", "minute": "minute", "second": "second", "percent": None,
     "degree": "degree", "cycle": "charge cycle", "volt": "volt", "watt": "watt",
-    "meters_per_second": None,
+    "meters_per_second": None, "gigabyte": "gigabyte",
 }
 _IRREGULAR = {"percent": ("percent", "percent"), "meters_per_second": ("meter per second", "meters per second")}
 
@@ -40,6 +40,38 @@ _WORD_NUMBERS = {
     "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
 }
 
+_ORDINAL_NUMBERS = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+    "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
+    "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14,
+    "fifteenth": 15, "sixteenth": 16, "seventeenth": 17, "eighteenth": 18,
+    "nineteenth": 19, "twentieth": 20, "thirtieth": 30,
+}
+
+_DURATION_UNITS = {
+    "day": 86400, "days": 86400,
+    "hour": 3600, "hours": 3600, "hr": 3600, "hrs": 3600,
+    "minute": 60, "minutes": 60, "min": 60, "mins": 60,
+    "second": 1, "seconds": 1, "sec": 1, "secs": 1,
+}
+
+_EXTRA_QUANTITIES = {
+    "half", "quarter", "couple", "max", "maximum", "min", "minimum",
+    "percentage", "hr", "hrs", "mins", "sec", "secs", "past", "o'clock", "oclock", "am", "pm",
+}
+
+
+def find_ordinal(text: str):
+    """First ordinal or cardinal number in `text` (for workspaces, clock hours, dates), or None."""
+    for word in re.findall(r"\d+(?:st|nd|rd|th)?|[a-z]+", (text or "").lower()):
+        m = re.fullmatch(r"(\d+)(?:st|nd|rd|th)?", word)
+        if m:
+            return int(m.group(1))
+        if word in _ORDINAL_NUMBERS:
+            return _ORDINAL_NUMBERS[word]
+    nums = find_num(text)
+    return nums[0] if nums else None
+
 
 def find_num(text):
     """The numbers in `text`, in order: "one hour twenty five minutes" -> [1, 25]."""
@@ -53,6 +85,11 @@ def find_num(text):
                 current *= 100
                 continue
             value = 100
+        elif word == "thousand":
+            if current is not None and 1 <= current < 1000:
+                current *= 1000
+                continue
+            value = 1000
         elif word == "and" and current and current % 100 == 0 and words[i + 1:i + 2] and words[i + 1] in _WORD_NUMBERS:
             continue  # "one hundred and twenty"
         if value is None:
@@ -62,7 +99,9 @@ def find_num(text):
             if word.isdigit():
                 numbers.append(int(word))
         elif current and 0 < value and (
-                (current % 100 == 0 and value < 100) or (current % 100 >= 20 and current % 10 == 0 and value < 10)):
+                (current % 1000 == 0 and value < 1000)
+                or (current % 100 == 0 and value < 100)
+                or (current % 100 >= 20 and current % 10 == 0 and value < 10)):
             current += value
         else:
             if current is not None:
@@ -73,9 +112,102 @@ def find_num(text):
     return numbers
 
 
+def parse_duration(text: str) -> int:
+    """Seconds described by e.g. 'half an hour', 'one and a half minutes', '1 hour 20 minutes', '5'."""
+    if not text:
+        return 0
+    tokens = re.findall(r"\d+\.\d+|\d+|[a-z]+", text.lower())
+    items = []
+    current_int = None
+
+    def flush_int():
+        nonlocal current_int
+        if current_int is not None:
+            items.append(("num", current_int))
+            current_int = None
+
+    for i, tok in enumerate(tokens):
+        if re.fullmatch(r"\d+\.\d+", tok):
+            flush_int()
+            items.append(("num", float(tok)))
+        elif tok.isdigit():
+            flush_int()
+            items.append(("num", int(tok)))
+        elif tok == "half":
+            flush_int()
+            items.append(("half", 0.5))
+        elif tok == "quarter":
+            flush_int()
+            items.append(("num", 0.25))
+        elif tok == "couple":
+            flush_int()
+            items.append(("num", 2))
+        elif tok == "and" and current_int and current_int % 100 == 0 and tokens[i + 1:i + 2] and tokens[i + 1] in _WORD_NUMBERS:
+            continue
+        elif tok in _WORD_NUMBERS or tok in ("hundred", "thousand"):
+            val = _WORD_NUMBERS.get(tok)
+            if tok == "hundred":
+                if current_int is not None and 1 <= current_int <= 9:
+                    current_int *= 100
+                    continue
+                val = 100
+            elif tok == "thousand":
+                if current_int is not None and 1 <= current_int < 1000:
+                    current_int *= 1000
+                    continue
+                val = 1000
+            if current_int and 0 < val and (
+                    (current_int % 1000 == 0 and val < 1000)
+                    or (current_int % 100 == 0 and val < 100)
+                    or (current_int % 100 >= 20 and current_int % 10 == 0 and val < 10)):
+                current_int += val
+            else:
+                flush_int()
+                current_int = val
+        else:
+            flush_int()
+            if tok in _DURATION_UNITS:
+                items.append(("unit", _DURATION_UNITS[tok]))
+    flush_int()
+
+    total = 0.0
+    pending = None
+    last_unit = None
+    saw_unit = False
+
+    for i, (kind, value) in enumerate(items):
+        if kind == "num":
+            if pending is not None and last_unit == 3600:
+                total += pending * 60
+                last_unit = 60
+            pending = value
+        elif kind == "half":
+            next_is_unit = i + 1 < len(items) and items[i + 1][0] == "unit"
+            if pending is not None:
+                pending += 0.5
+            elif next_is_unit:
+                pending = 0.5
+            elif last_unit is not None:
+                total += 0.5 * last_unit
+        elif kind == "unit":
+            saw_unit = True
+            qty = 1 if pending is None else pending
+            total += qty * value
+            pending = None
+            last_unit = value
+
+    if pending is not None and (not saw_unit or last_unit == 3600):
+        total += pending * 60
+    return round(total)
+
+
 def is_quantity(word: str) -> bool:
-    """Whether `word` is a number or a unit: "twenty", "minutes", "percent"."""
-    return bool(find_num(word)) or word.removesuffix("s") in UNITS
+    """Whether `word` is a number, ordinal, fraction, extremum or unit: "twenty", "minutes", "half"."""
+    w = (word or "").lower()
+    if not w:
+        return False
+    return (bool(find_num(w)) or w in _EXTRA_QUANTITIES or w in _ORDINAL_NUMBERS
+            or w.removesuffix("s") in UNITS or bool(re.fullmatch(r"\d+(?:st|nd|rd|th)", w)))
 
 
 def format_time_passed(seconds):

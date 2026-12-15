@@ -13,6 +13,7 @@ timer:
   action: timer
   show: {icon: timer, doing: Setting a timer, done: Set a timer}
   tts: true
+  quantity: true
 tell_time:
   action: tell_time
   show: {icon: clock, doing: Checking the time, done: Checked the time}

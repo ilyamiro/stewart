@@ -128,6 +128,7 @@ night_light_on:
   show: {icon: night, doing: Turning the night light on, done: Turned the night light on}
   parameters:
     way: 'on'
+  quantity: true
 night_light_off:
   action: night_light
   show: {icon: night, doing: Turning the night light off, done: Turned the night light off}

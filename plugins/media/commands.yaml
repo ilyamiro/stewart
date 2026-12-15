@@ -33,16 +33,19 @@ volume_up:
   show: {icon: volume-up, doing: Turning the volume up, done: Turned the volume up}
   parameters:
     command: up
+  quantity: true
 volume_down:
   action: volume
   show: {icon: volume-down, doing: Turning the volume down, done: Turned the volume down}
   parameters:
     command: down
+  quantity: true
 volume_set:
   action: volume
   show: {icon: volume, doing: Setting the volume, done: Set the volume}
   parameters:
     command: set
+  quantity: true
 mute:
   action: mute_volume
   show: {icon: volume-off, doing: Muting the sound, done: Muted the sound}

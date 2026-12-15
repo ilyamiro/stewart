@@ -1,5 +1,4 @@
 """Time, date, timers and the stopwatch."""
-import re
 import threading
 import time
 from datetime import datetime, timedelta
@@ -47,24 +46,13 @@ def tell_month(**_):
 
 
 def _parse_duration(context: str) -> int:
-    """Seconds described by e.g. "1 hour 20 minutes" / "30 seconds"; a number without a unit is minutes."""
-    values = app.lang_utils.find_num(context)
-    lowered = context.lower()
-    hours = minutes = seconds = 0
-    if re.search(r"\b(hour|час)", lowered):
-        hours = values[0]
-    if re.search(r"\b(minute|минут)", lowered):
-        minutes = values[1] if hours and len(values) > 1 else (values[0] if not hours else 0)
-    if re.search(r"\b(second|секунд)", lowered):
-        seconds = values[-1] if (hours or minutes) and len(values) > 1 else (values[0] if not (hours or minutes) else 0)
-    if values and not re.search(r"\b(hour|час|minute|минут|second|секунд)", lowered):
-        minutes = values[0]
-    return hours * 3600 + minutes * 60 + seconds
+    """Seconds described by e.g. '1 hour 20 minutes' / 'полчаса' / 'half an hour' / '30 seconds'."""
+    return app.lang_utils.parse_duration(context)
 
 
 @app.action
 def timer(context="", **_):
-    total = _parse_duration(context) if app.lang_utils.find_num(context) else 0
+    total = _parse_duration(context)
     if not total:
         app.say(_t("timer.no_duration"))
         return
