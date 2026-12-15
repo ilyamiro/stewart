@@ -97,6 +97,8 @@ def trace(message, full) -> list:
     """The lines of what a request's trace tells (app.trace()), by the time each belongs to."""
     found = message.get("trace") or {}
     lines = []
+    if found.get("read_as"):
+        lines.append((message["time"] + 0.00015, f"  (read as: {found['read_as']})"))
     route = found.get("route")
     if route:
         why = [found["why"]] if found.get("why") else []

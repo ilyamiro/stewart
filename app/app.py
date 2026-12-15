@@ -211,13 +211,14 @@ class App:
             if self.config["settings"]["trigger"]["trigger-mode"] != "disabled":
                 self.api.acknowledge()
             return
-        request = self._in_right_layout(request)
+        raw_request = request
+        request = self._in_right_layout(raw_request)
         if not typed and not early:
             request = self._with_follow_up(request)
 
         try:
             from gui.animation import set_user_text
-            set_user_text(request.strip())
+            set_user_text(raw_request.strip())
         except Exception:
             pass
 
@@ -225,7 +226,10 @@ class App:
             "user_request",
             {"request": request}
         ))
-        message = self.api.conversations.add("user", text=request.strip(), trace={"build": BUILD})
+        initial_trace = {"build": BUILD}
+        if request.strip() != raw_request.strip():
+            initial_trace["read_as"] = request.strip()
+        message = self.api.conversations.add("user", text=raw_request.strip(), trace=initial_trace)
         self.api.handling(message)
         for command, _ in early:
             (self._shown_early.pop(command, None) or Shown(self.api.conversations, command)).add("done")
@@ -313,7 +317,7 @@ class App:
 
     _FOLLOW_UP_WINDOW = 25.0
     _SAME_CUES = (
-        ("то", "же", "самое"), ("and", "the", "same"), ("the", "same"),
+        ("то", "же", "самое"), ("тоже", "самое"), ("and", "the", "same"), ("the", "same"),
         ("а", "ещё"), ("а", "еще"), ("и",), ("ещё",), ("еще",),
         ("также",), ("тоже",), ("and",), ("also",), ("same",),
     )

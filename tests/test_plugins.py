@@ -229,14 +229,30 @@ class Timer(unittest.TestCase):
             dt_mock.now.return_value = fixed
             clock.tell_date()
             self.assertIn("пятнадцатое декабря", say.call_args.args[0])
-        self.assertEqual(clock._resolve_date(month=12, context="двадцать пятого", today=date(2026, 12, 15)),
+        today = date(2026, 12, 15)
+        self.assertEqual(clock._resolve_date(month=12, context="двадцать пятого", today=today),
                          date(2026, 12, 25))
-        self.assertEqual(clock._resolve_date(month=1, context="1 2027", today=date(2026, 12, 15)),
+        # Without a year, a date that already passed this year means the NEXT one (2027-01-01, not 2026-01-01)
+        self.assertEqual(clock._resolve_date(month=1, context="первого", today=today),
                          date(2027, 1, 1))
-        self.assertEqual(clock._resolve_date(offset=1, today=date(2026, 12, 15)), date(2026, 12, 16))
-        self.assertIsNone(clock._resolve_date(month=2, context="30", today=date(2026, 12, 15)))
+        # Unless the request is about the past ("был", "was")
+        self.assertEqual(clock._resolve_date(month=1, context="был первого", today=today),
+                         date(2026, 1, 1))
+        self.assertEqual(clock._resolve_date(month=12, context="был 25", today=date(2026, 3, 1)),
+                         date(2025, 12, 25))
+        with mock.patch.object(api, "lang_utils", en):
+            self.assertEqual(clock._resolve_date(month=1, context="1st", today=today), date(2027, 1, 1))
+            self.assertEqual(clock._resolve_date(month=1, context="was 1st", today=today), date(2026, 1, 1))
+        self.assertEqual(clock._resolve_date(month=1, context="первое 2027", today=today), date(2027, 1, 1))
+        self.assertEqual(clock._resolve_date(month=1, context="2027 года первое", today=today), date(2027, 1, 1))
+        self.assertEqual(clock._resolve_date(month=1, context="1 2027", today=today), date(2027, 1, 1))
+        self.assertEqual(clock._resolve_date(offset=1, today=today), date(2026, 12, 16))
+        self.assertIsNone(clock._resolve_date(month=2, context="30", today=today))
         with mock.patch.object(api, "say") as say:
             clock.day_for_date(command(month=12), "25 2026")  # 2026-12-25 is Friday
+            self.assertIn("пятница", say.call_args.args[0].lower())
+        with mock.patch.object(api, "say") as say:
+            clock.day_for_date(command(month=1), "первое 2027")  # 2027-01-01 is Friday
             self.assertIn("пятница", say.call_args.args[0].lower())
 
     def test_alarms_parsing_and_rejection(self):

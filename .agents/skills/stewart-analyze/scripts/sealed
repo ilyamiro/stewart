@@ -2,6 +2,7 @@
 # Runs a command where it cannot do anything to this computer: no screen, sound, devices, system services or running
 # programs, and whatever it writes is gone afterwards. It can read the files and use the network. Only the password store
 # is reachable outside, for the agent's login. Run it inside nix-shell, which has the two programs needed.
+repo=$(CDPATH= cd -- "$(dirname "$0")/../../../.." && pwd)
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 outside=$(mktemp -d)
 mkfifo "$outside/ready"
@@ -11,7 +12,28 @@ trap 'exec 4>&-; kill %1 2>/dev/null; rm -r "$outside"' EXIT
 head -c 1 <&4 >/dev/null
 nscd=$([ -d /run/nscd ] && echo "--ro-bind /run/nscd /run/nscd")
 system=$([ -e /run/current-system ] && echo "--symlink $(readlink /run/current-system) /run/current-system")
-bwrap --ro-bind / / --overlay-src "$HOME" --tmp-overlay "$HOME" --dev /dev --proc /proc --tmpfs /tmp \
+# Overlay only writable subdirs and the repo, not $HOME itself (which fails when mounts like ~/.gvfs live inside it).
+count=$#
+for dir in "$HOME/.cache" "$HOME/.config" "$HOME/.local"; do
+  if [ -d "$dir" ]; then
+    set -- "$@" --overlay-src "$dir" --tmp-overlay "$dir"
+  else
+    set -- "$@" --tmpfs "$dir"
+  fi
+done
+case "$repo" in
+  "$HOME/.cache"|"$HOME/.cache/"*|"$HOME/.config"|"$HOME/.config/"*|"$HOME/.local"|"$HOME/.local/"*) ;;
+  *) set -- "$@" --overlay-src "$repo" --tmp-overlay "$repo" ;;
+esac
+set -- "$@" --
+i=0
+while [ "$i" -lt "$count" ]; do
+  arg="$1"
+  shift
+  set -- "$@" "$arg"
+  i=$((i + 1))
+done
+bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp \
   --tmpfs /run $nscd $system --dir "$runtime" --bind "$outside/bus" "$runtime/bus" \
   --unshare-pid --unshare-ipc --die-with-parent --new-session \
   --unsetenv DISPLAY --unsetenv WAYLAND_DISPLAY --unsetenv HYPRLAND_INSTANCE_SIGNATURE \
