@@ -149,7 +149,11 @@ A fix that fails here is taken back, not kept in the hope that it helps.
   commands that answer a question. Mid-utterance self-corrections ("открой ютуб, нет, телеграм") and shared-verb pairs
   ("открой ютуб и телеграм") are resolved in `Manager.match()`.
 - Word order does not matter to the matcher, and words with the same stem stand for each other: phrases that differ only
-  in these are needless.
+  in these are needless. The free text of a `continues` command is what follows its words or stands between them.
+- When a phrase fails, try it in another order or with one word fewer in the same `try.py` call: which variant works
+  points at the cause faster than reading the code.
+- A feature added since the session may not be reached by the commands of its kind that were there before (stop, pause,
+  volume): check those too.
 - Topics match the beginnings of words, so each verb form needs its own: "написал" does not cover "написать". `ADDING` in
   `plugins/life/actions.py` is a second such list, for requests that get no full overview.
 - The agent remembers what it was told earlier in the conversation, so a request may have worked only thanks to the one
@@ -163,13 +167,25 @@ A fix that fails here is taken back, not kept in the hope that it helps.
   nor the user's phrases.
 - The tests print a lot: append `2>&1 | grep -aE '^(Ran|OK|FAILED|FAIL:|ERROR:)'`.
 
-## 6. Remember and report
+## 6. Improve this skill
+
+Before committing, make this file better for the next analysis, from what this one taught:
+
+- What would have led you to the cause or the fix sooner: a general pattern ("Stewart failed because X; such failures
+  are solved by Y"), a check, a shortcut. Only what holds for many kinds of requests, never one case or a lead that
+  rarely pays.
+- What here misled you or is no longer true: correct it where it stands, or rewrite the part; do not add an exception
+  beside it.
+- Rather sharpen a sentence than add one, and remove what has stopped helping. The file must stay short and dense:
+  every line is read on every analysis. Nothing personal. If nothing would help, change nothing.
+
+## 7. Remember and report
 
 - Write to `~/.local/state/stewart/analysis/notes.md` the problems that were not solved (cause not found, waiting
   for the user), one line each with the date and the user's words. Nothing that worked, and no garbled speech. Remove lines that are settled.
 - Mark each session with the arguments `show` printed at its end: `sessions.py mark ID@TIME ...`. Only those read to the
   end; one waiting for the user's answer is marked too, once it is in the notes.
-- When the checks pass, commit what changed in the repository to master and push it, in the style of `git log`
+- When the checks pass, commit what changed in the repository, this file included, to master and push it, in the style of `git log`
   (`feat:`/`fix:` and what Stewart now does), with nothing personal in the message.
 
 Report in short, the most useful first: what the user said, what they meant, what Stewart did, what was changed and how
