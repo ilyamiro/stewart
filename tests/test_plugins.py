@@ -154,6 +154,15 @@ class Timer(unittest.TestCase):
         clock = plugin("clock.actions")
         with clock._timers_lock:
             clock._active_timers.clear()
+        self.store = {}
+        runtime = mock.Mock(
+            read=lambda k, d=None: self.store.get(k, d),
+            write=lambda k, v: self.store.__setitem__(k, v),
+            delete=lambda k: self.store.pop(k, None),
+        )
+        patcher = mock.patch.object(api, "runtime", runtime)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_duration(self):
         clock = plugin("clock.actions")
@@ -168,22 +177,34 @@ class Timer(unittest.TestCase):
 
     def test_zero_is_not_started(self):
         clock = plugin("clock.actions")
-        with mock.patch.object(clock.threading, "Thread") as thread, mock.patch.object(api, "say"):
+        with mock.patch.object(clock, "_ensure_scheduler") as sched, mock.patch.object(api, "say"):
             clock.timer("на ноль минут")
-        thread.assert_not_called()
+        sched.assert_not_called()
 
-    def test_beeps_after_the_announcement(self):
+    def test_beeps_after_the_announcement_with_injected_clock(self):
+        from datetime import datetime, timedelta
         clock = plugin("clock.actions")
-        with mock.patch.object(clock.threading, "Thread") as thread, \
-                mock.patch.object(clock, "_sleep_or_cancel", return_value=False), \
+        current = [datetime(2026, 12, 15, 10, 0, 0)]
+        with mock.patch.object(clock, "_now", side_effect=lambda: current[0]), \
+                mock.patch.object(clock, "_ensure_scheduler"), \
                 mock.patch.object(api, "say"), mock.patch.object(api, "speech") as speech:
             clock.timer("на пять минут")
-            thread.call_args.kwargs["target"]()
+            # Not due yet at 10:04
+            current[0] = datetime(2026, 12, 15, 10, 4, 0)
+            clock._tick()
+            self.assertEqual(speech.method_calls, [])
+            # Laptop slept and woke at 10:07: wall-clock comparison fires immediately
+            current[0] = datetime(2026, 12, 15, 10, 7, 0)
+            clock._tick()
         self.assertEqual([c[0] for c in speech.method_calls], ["say_sync"] + ["play_sound"] * 6)
+        self.assertEqual(self.store.get(clock.SCHEDULE_KEY, []), [])
 
     def test_status_and_cancel(self):
+        from datetime import datetime
         clock = plugin("clock.actions")
-        with mock.patch.object(clock.threading, "Thread") as thread, mock.patch.object(api, "say") as say:
+        current = [datetime(2026, 12, 15, 10, 0, 0)]
+        with mock.patch.object(clock, "_now", side_effect=lambda: current[0]), \
+                mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "say") as say:
             clock.timer("на пять минут")
             say.reset_mock()
             clock.timer_status()
@@ -191,9 +212,10 @@ class Timer(unittest.TestCase):
             say.reset_mock()
             clock.timer_cancel()
             self.assertIn("отменён", say.call_args.args[0].lower())
-            # Cancelled thread must not announce or beep.
+            # Cancelled timer must not ring even after its due time
+            current[0] = datetime(2026, 12, 15, 10, 10, 0)
             with mock.patch.object(api, "speech") as speech:
-                thread.call_args.kwargs["target"]()
+                clock._tick()
             self.assertEqual(speech.method_calls, [])
             say.reset_mock()
             clock.timer_status()
@@ -217,37 +239,102 @@ class Timer(unittest.TestCase):
             clock.day_for_date(command(month=12), "25 2026")  # 2026-12-25 is Friday
             self.assertIn("пятница", say.call_args.args[0].lower())
 
-    def test_alarms(self):
+    def test_alarms_parsing_and_rejection(self):
         from datetime import datetime
         clock = plugin("clock.actions")
         now = datetime(2026, 12, 15, 10, 0)
         for text, expected in (
+            ("на десять минут восьмого", datetime(2026, 12, 16, 7, 10)),
             ("в половине восьмого", datetime(2026, 12, 16, 7, 30)),
             ("на полвосьмого", datetime(2026, 12, 16, 7, 30)),
+            ("без десяти восемь", datetime(2026, 12, 16, 7, 50)),
             ("без пятнадцати восемь вечера", datetime(2026, 12, 15, 19, 45)),
             ("на 7:30", datetime(2026, 12, 16, 7, 30)),
             ("на восемь вечера", datetime(2026, 12, 15, 20, 0)),
+            ("через час", datetime(2026, 12, 15, 11, 0)),
+            ("через полчаса", datetime(2026, 12, 15, 10, 30)),
+            ("на час дня", datetime(2026, 12, 15, 13, 0)),
+            ("в час ночи", datetime(2026, 12, 16, 1, 0)),
+            ("завтра в семь", datetime(2026, 12, 16, 7, 0)),
+            ("послезавтра в восемь", datetime(2026, 12, 17, 8, 0)),
+            ("в полдень", datetime(2026, 12, 15, 12, 0)),
+            ("в полночь", datetime(2026, 12, 16, 0, 0)),
         ):
             with self.subTest(text):
-                self.assertEqual(clock.parse_alarm_time(text, now=now), expected)
-        with mock.patch.object(api, "lang_utils", en):
-            for text, expected in (
-                ("for half past seven", datetime(2026, 12, 16, 7, 30)),
-                ("for quarter to eight pm", datetime(2026, 12, 15, 19, 45)),
-                ("at 8 pm", datetime(2026, 12, 15, 20, 0)),
-            ):
-                with self.subTest(text):
-                    self.assertEqual(clock.parse_alarm_time(text, now=now), expected)
+                self.assertEqual(clock.parse_alarm_time(text, now=now, lang="ru"), expected)
 
-        with mock.patch.object(clock.threading, "Thread"), mock.patch.object(api, "say") as say:
+        for bad in ("на встречу в семь", "на десять минут", "послезавтра", "когда приедет такси", ""):
+            with self.subTest(bad=bad):
+                self.assertIsNone(clock.parse_alarm_time(bad, now=now, lang="ru"))
+
+        for text, expected in (
+            ("for half past seven", datetime(2026, 12, 16, 7, 30)),
+            ("ten past seven", datetime(2026, 12, 16, 7, 10)),
+            ("for quarter to eight pm", datetime(2026, 12, 15, 19, 45)),
+            ("at 8 pm", datetime(2026, 12, 15, 20, 0)),
+            ("in an hour", datetime(2026, 12, 15, 11, 0)),
+            ("in half an hour", datetime(2026, 12, 15, 10, 30)),
+            ("tomorrow at 7", datetime(2026, 12, 16, 7, 0)),
+            ("day after tomorrow at 8", datetime(2026, 12, 17, 8, 0)),
+            ("at noon", datetime(2026, 12, 15, 12, 0)),
+            ("at midnight", datetime(2026, 12, 16, 0, 0)),
+        ):
+            with self.subTest(text):
+                self.assertEqual(clock.parse_alarm_time(text, now=now, lang="en"), expected)
+
+        for bad in ("for my dentist at 7", "tomorrow", "when the train arrives", ""):
+            with self.subTest(bad=bad):
+                self.assertIsNone(clock.parse_alarm_time(bad, now=now, lang="en"))
+
+        # Confirmation says the day when it is not today
+        with mock.patch.object(clock, "_now", return_value=now), \
+                mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "say") as say:
             clock.alarm("на 23:30")
-            self.assertIn("будильник", say.call_args.args[0].lower())
+            self.assertNotIn("завтра", say.call_args.args[0].lower())
+            say.reset_mock()
+            clock.alarm("завтра в семь")
+            self.assertIn("завтра", say.call_args.args[0].lower())
+            say.reset_mock()
+            clock.alarm("послезавтра в восемь")
+            self.assertIn("послезавтра", say.call_args.args[0].lower())
             say.reset_mock()
             clock.alarm_status()
             self.assertIn("будильник", say.call_args.args[0].lower())
             say.reset_mock()
             clock.alarm_cancel()
-            self.assertIn("отменён", say.call_args.args[0].lower())
+            self.assertIn("отменены", say.call_args.args[0].lower())
+
+    def test_persistence_restore_and_missed_announcement(self):
+        from datetime import datetime
+        clock = plugin("clock.actions")
+        t0 = datetime(2026, 12, 15, 10, 0, 0)
+        with mock.patch.object(clock, "_now", return_value=t0), \
+                mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "say"):
+            clock.alarm("на 11:00")
+            clock.alarm("на 14:00")
+            clock.timer("на пять минут")
+        self.assertEqual(len(self.store[clock.SCHEDULE_KEY]), 3)
+
+        # Simulate restart at 12:00: 11:00 alarm and 5-min timer were missed; 14:00 alarm stays active
+        with clock._timers_lock:
+            clock._active_timers.clear()
+        t_restart = datetime(2026, 12, 15, 12, 0, 0)
+        with mock.patch.object(clock, "_now", return_value=t_restart), \
+                mock.patch.object(clock, "_ensure_scheduler"), \
+                mock.patch.object(api, "say") as say, \
+                mock.patch.object(api, "play_sound") as beep:
+            clock.restore_scheduled()
+            # Missed entries announced as missed, without ringing
+            self.assertEqual(say.call_count, 2)
+            beep.assert_not_called()
+            spoken = " ".join(c.args[0].lower() for c in say.call_args_list)
+            self.assertIn("пропустили", spoken)
+            # Only the future 14:00 alarm remains persisted
+            self.assertEqual(len(self.store[clock.SCHEDULE_KEY]), 1)
+            # A second restore does not announce missed alarms again
+            say.reset_mock()
+            clock.restore_scheduled()
+            say.assert_not_called()
 
 
 class DesktopAndMediaTools(unittest.TestCase):
