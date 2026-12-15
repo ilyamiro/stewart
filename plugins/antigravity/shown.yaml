@@ -53,6 +53,10 @@ stewart --food show: {show: [food, Reading the food log, Read the food log]}
 stewart --food remove: {show: [food, Removing food from the log, Removed food from the log]}
 stewart --diary add: {show: [book, Writing in the diary, Wrote in the diary]}
 stewart --diary open: {show: [book, Opening the diary, Opened the diary]}
+stewart --soundcloud likes: {show: [soundcloud, Reading your SoundCloud likes, Read your SoundCloud likes]}
+stewart --soundcloud search: {show: [soundcloud, Searching SoundCloud, Searched SoundCloud]}
+stewart --soundcloud play: {show: [soundcloud, Playing from SoundCloud, Played from SoundCloud]}
+stewart --soundcloud stop: {show: [soundcloud, Stopping SoundCloud, Stopped SoundCloud]}
 life drive: {show: [google-drive, Using Google Drive, Used Google Drive], with: [--query]}
 life github: {show: [github, Using GitHub, Used GitHub]}
 life system weather-get-forecast: {show: [weather, Checking the weather, Checked the weather], with: [--location]}

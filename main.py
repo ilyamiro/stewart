@@ -32,6 +32,7 @@ Options:
   --model [WORDS]         Show or switch the agent's model: --model neon high, --model smarter, --model low
   --food ...              Log and show what was eaten, for the agent (see utils/food.py)
   --diary ...             Write in the diary in Obsidian, for the agent (see utils/diary.py)
+  --soundcloud ...        List and play SoundCloud likes and tracks, for the agent (see utils/soundcloud.py)
   --settings              Read and change the settings, for the desktop app (see utils/settings.py)
   -v, --version           Show version and exit
   -h, --help              Show this help message and exit
@@ -67,6 +68,14 @@ Environment Variables:
         from utils import diary
         try:
             print(json.dumps(diary.run(sys.argv[sys.argv.index("--diary") + 1:]), ensure_ascii=False))
+        except (ValueError, OSError) as e:
+            sys.exit(f"stewart: {e}")
+        sys.exit(0)
+
+    if "--soundcloud" in sys.argv:
+        from utils import soundcloud
+        try:
+            print(json.dumps(soundcloud.run(sys.argv[sys.argv.index("--soundcloud") + 1:]), ensure_ascii=False))
         except (ValueError, OSError) as e:
             sys.exit(f"stewart: {e}")
         sys.exit(0)

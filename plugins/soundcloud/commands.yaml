@@ -1,0 +1,14 @@
+play_likes:
+  action: play_likes
+  show: {icon: soundcloud, doing: Playing your SoundCloud likes, done: Played your SoundCloud likes}
+  tts: true
+shuffle_likes:
+  action: play_likes
+  show: {icon: soundcloud, doing: Shuffling your SoundCloud likes, done: Shuffled your SoundCloud likes}
+  tts: true
+  parameters: {shuffle: true}
+play_soundcloud:
+  action: play_soundcloud
+  show: {icon: soundcloud, doing: Looking for it on SoundCloud, done: Played it from SoundCloud}
+  tts: true
+  continues: true

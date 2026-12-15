@@ -1,0 +1,11 @@
+name: soundcloud
+title: SoundCloud
+description: Plays your latest likes and what you ask for from SoundCloud in a player of its own, with each track's artwork, that the system's media controls pause and skip. Antigravity lists your likes and picks from them.
+enabled: false
+settings:
+  profile: ""
+fields:
+  profile:
+    title: Profile
+    description: Your SoundCloud profile, its name or its link. Your likes are read without logging in.
+    live: true

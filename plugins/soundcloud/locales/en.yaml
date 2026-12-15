@@ -1,0 +1,18 @@
+strings:
+  playing: Playing it, sir.
+  not_found: I couldn't find that on SoundCloud, sir.
+  failed: I couldn't reach SoundCloud, sir.
+commands:
+  play_likes:
+    phrases: [play my soundcloud, play my likes, play my liked songs, play my latest songs, play my latest likes]
+    synonyms:
+      play: [start, put]
+      songs: [tracks, music]
+  shuffle_likes:
+    phrases: [shuffle my soundcloud, shuffle my likes, shuffle my liked songs]
+    synonyms:
+      songs: [tracks, music]
+  play_soundcloud:
+    phrases: [play on soundcloud, play from soundcloud, find on soundcloud]
+    synonyms:
+      play: [start, put]

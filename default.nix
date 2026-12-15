@@ -61,7 +61,8 @@ let
   };
 
   runtimeDeps = with pkgs; [
-    mpv
+    (mpv.override { scripts = [ mpvScripts.mpris ]; }) # SoundCloud's player shows in the media controls
+    yt-dlp # with which that mpv opens SoundCloud's tracks
     brightnessctl
     upower
     wireplumber

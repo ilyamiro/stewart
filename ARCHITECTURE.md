@@ -170,7 +170,8 @@ utils/               constants (paths, version), logging, system helpers, weathe
                      config.py (config loading and language overlay), settings.py (the settings in the desktop app),
                      utils/lang/<lang>.py number & phrase helpers (app.lang_utils),
                      models.py (choosing the agent's model, `stewart --model`),
-                     food.py (what the user ate, `stewart --food`), diary.py (the diary in Obsidian, `stewart --diary`)
+                     food.py (what the user ate, `stewart --food`), diary.py (the diary in Obsidian, `stewart --diary`),
+                     soundcloud.py (SoundCloud's likes and search played in mpv, `stewart --soundcloud`)
 modules/words2num/   vendored English words→number parser
 config/, data/       configuration and bundled assets (sounds, images, grammar, foods)
 scripts/             standalone tools (speaker signature recording, building the food database)
@@ -400,6 +401,25 @@ The user's diary in the Obsidian vault `~/Life/Obsidian`. Opt-in (`plugins.diary
   `stewart` first in `PATH` to be this version or newer, as for food.
 - Dictated text that contains a command ("write in diary i will open youtube later") is split like any `continues`
   payload: the entry gets the words before it and the command runs.
+
+### The `soundcloud` plugin — `plugins/soundcloud/`
+
+The user's SoundCloud, by the profile in `plugins.soundcloud.profile` (its name or link). Opt-in.
+
+- Likes and search are read with yt-dlp without logging in: liked playlists and the 30-second previews of tracks only
+  subscribers hear are left out.
+- Tracks play in an mpv of their own, apart from Stewart's player and outliving it, so that they show in the system's
+  media controls (MPRIS, through the `mpvScripts.mpris` mpv the package puts in `PATH`): playerctl and the panel pause
+  and skip them. One plays at a time: the next quits the last through its IPC socket
+  (`$XDG_RUNTIME_DIR/stewart-soundcloud.sock`). mpv opens each page with yt-dlp itself when it comes to it, so that
+  SoundCloud's stream links, which expire, are never fetched ahead.
+- Each track's artwork, from SoundCloud's oEmbed, is kept in `~/.cache/stewart/soundcloud` (the 300 newest) and given
+  to mpv per file (`--{ --cover-art-files-append=… URL --}`): mpv-mpris shows art only from a file.
+- "Включи мой саундклауд", "мои лайки", "play my likes" (`play_likes`) play the latest 50 likes, "перемешай мои лайки"
+  shuffled; "включи на саундклауде …" (`play_soundcloud`, `continues`) the first track found. Stewart's own player
+  stops for them.
+- Other requests that speak of songs, music, tracks or likes go to the agent with a note on `stewart --soundcloud`, so
+  that it lists the likes and picks from them ("one of my latest five songs").
 
 ---
 
