@@ -308,8 +308,20 @@ class App:
         tokens, matches = self.api.manager.match(request)
         return self.api.manager.understood(self._without_wake_words(tokens), matches, self.api.lang_utils.is_quantity)
 
+    _STANDARD_TRIGGERS = ("стюарт", "стюард", "stewart", "steward", "stuart", "stewert")
+    _EDGE_PUNCT = ",.!?;:—–-()[]{}\"'`~*"
+
+    def _all_triggers(self) -> list:
+        configured = self.config.get("settings", {}).get("trigger", {}).get("triggers") or []
+        triggers = []
+        for trigger in (*configured, *self._STANDARD_TRIGGERS):
+            clean = trigger.strip().lower()
+            if clean and clean not in triggers:
+                triggers.append(clean)
+        return triggers
+
     def _without_wake_words(self, tokens) -> list:
-        wake_words = {word.lower() for word in self.config["settings"]["trigger"].get("triggers") or []}
+        wake_words = {word for trigger in self._all_triggers() for word in trigger.split()}
         return [t for t in tokens if t.clean not in wake_words]
 
     def _show_result(self, message, future):
@@ -380,6 +392,11 @@ class App:
                 pass
             self.handle(request)
 
+    @classmethod
+    def _clean_after_trigger(cls, tokens: list) -> str:
+        text = " ".join(tokens).strip().lstrip(cls._EDGE_PUNCT).rstrip(",;:—–-").strip()
+        return text if any(ch.isalnum() for ch in text) else ""
+
     def remove_trigger_word(self, request):
         req_clean = request.strip().lower()
         if not req_clean:
@@ -389,41 +406,42 @@ class App:
         if not tokens:
             return "blank", "blank"
 
-        while len(tokens) > 1 and filler(tokens[0].strip(",.!?")):  # "э, привет, Стюарт, ..."
+        while len(tokens) > 1 and filler(tokens[0].strip(self._EDGE_PUNCT)):  # "э, привет, Стюарт, ..."
             tokens = tokens[1:]
 
-        if len(tokens) >= 2 and tokens[0] == "stew" and tokens[1] in ("art", "ward", "ert"):
+        if (len(tokens) >= 2 and tokens[0].strip(self._EDGE_PUNCT) == "stew"
+                and tokens[1].strip(self._EDGE_PUNCT) in ("art", "ward", "ert")):
             tokens = ["stewart"] + tokens[2:]
 
-        configured_triggers = self.config.get("settings", {}).get("trigger", {}).get("triggers", [])
-        all_triggers = list(configured_triggers)
-        for standard in ("стюарт", "стюард", "stewart", "steward", "stuart", "stewert"):
-            if standard not in all_triggers:
-                all_triggers.append(standard)
+        clean_tokens = [tok.strip(self._EDGE_PUNCT) for tok in tokens]
+        all_triggers = self._all_triggers()
+
+        # Check multi-word and single-word triggers on whole tokens (no substring hits inside words).
+        for trigger in all_triggers:
+            trig_words = trigger.split()
+            tlen = len(trig_words)
+            if tlen <= len(clean_tokens) and clean_tokens[:tlen] == trig_words:
+                return trigger, self._clean_after_trigger(tokens[tlen:])
 
         for trigger in all_triggers:
-            trig_clean = trigger.strip().lower()
-            if tokens[0] == trig_clean:
-                return trig_clean, " ".join(tokens[1:]).strip()
+            trig_words = trigger.split()
+            tlen = len(trig_words)
+            for i in range(1, len(clean_tokens) - tlen + 1):
+                if clean_tokens[i:i + tlen] == trig_words:
+                    after = self._clean_after_trigger(tokens[i + tlen:])
+                    if after:
+                        return trigger, after
+                    return trigger, self._clean_after_trigger(tokens[:i])
 
-        cleaned_str = " ".join(tokens)
-        for trigger in all_triggers:
-            trig_clean = trigger.strip().lower()
-            if cleaned_str == trig_clean:
-                return trig_clean, ""
-            if cleaned_str.startswith(trig_clean + " "):
-                return trig_clean, cleaned_str[len(trig_clean) + 1:].strip()
-            if trig_clean in cleaned_str:
-                parts = cleaned_str.split(trig_clean, 1)
-                return trig_clean, parts[1].strip()
-
-        first = tokens[0]
-        for trigger in all_triggers:
-            trig_clean = trigger.strip().lower()
-            if abs(len(first) - len(trig_clean)) <= 2:
-                d = fast_damerau_levenshtein(first, trig_clean, max_dist=2)
-                if d <= 1 or (len(trig_clean) >= 6 and d <= 2):
-                    return trig_clean, " ".join(tokens[1:]).strip()
+        first = clean_tokens[0]
+        if first:
+            for trigger in all_triggers:
+                if " " in trigger:
+                    continue
+                if abs(len(first) - len(trigger)) <= 2:
+                    d = fast_damerau_levenshtein(first, trigger, max_dist=2)
+                    if d <= 1 or (len(trigger) >= 6 and d <= 2):
+                        return trigger, self._clean_after_trigger(tokens[1:])
 
         return "blank", "blank"
 

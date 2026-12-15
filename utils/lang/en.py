@@ -14,6 +14,17 @@ UNITS = {
 _IRREGULAR = {"percent": ("percent", "percent"), "meters_per_second": ("meter per second", "meters per second")}
 
 
+_RUSSIAN_KEYS = "ёйцукенгшщзхъфывапролджэячсмитьбю"
+_LATIN_KEYS = "`qwertyuiop[]asdfghjkl;'zxcvbnm,."
+_LATIN_SHIFT = '~QWERTYUIOP{}ASDFGHJKL:"ZXCVBNM<>'
+_LAYOUT = str.maketrans(_RUSSIAN_KEYS + _RUSSIAN_KEYS.upper(), _LATIN_KEYS + _LATIN_SHIFT)
+
+
+def other_layout(text: str) -> str:
+    """`text` typed with the Russian keyboard layout as it would read with the English one: "ыещз" -> "stop"."""
+    return text.translate(_LAYOUT)
+
+
 def count(n, unit: str, accusative: bool = False) -> str:
     """Number in words followed by the unit in the right form, e.g. count(2, "hour") -> "two hours".
     `accusative` exists for parity with languages that inflect; English ignores it."""

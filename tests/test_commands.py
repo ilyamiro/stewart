@@ -220,6 +220,8 @@ class Patience(unittest.TestCase):
 
     def test_talk_before_the_wake_word(self):
         self.assertEqual(self.listen("мама сказала ужин готов", 0.5, "стюарт сделай громче"), [("стюарт сделай громче", 0)])
+        self.assertEqual(self.listen("мама сказала ужин готов", 0.5, "привет, стюарт, сделай громче"),
+                         [("привет, стюарт, сделай громче", 0)])
 
 
 class Wake(unittest.TestCase):
@@ -238,6 +240,22 @@ class Wake(unittest.TestCase):
 
     def test_after_what_is_said_before_it(self):
         self.assertEqual(self.wake("enabled", ["эээ, ну привет, стюарт открой ютуб"]), "открой ютуб")
+
+    def test_punctuation_and_positions(self):
+        for raw, expected in (
+            ("Стюарт, открой ютуб", ("стюарт", "открой ютуб")),
+            ("Стюарт — открой ютуб", ("стюарт", "открой ютуб")),
+            ("Стюарт!", ("стюарт", "")),
+            ("Стюарт?", ("стюарт", "")),
+            ("Привет, Стюарт!", ("стюарт", "")),
+            ("Открой ютуб, Стюарт!", ("стюарт", "открой ютуб")),
+            ("Turn volume up, Stewart!", ("stewart", "turn volume up")),
+            ("Стюар, открой ютуб", ("стюарт", "открой ютуб")),
+            ("мама сказала ужин готов, стюарт, открой ютуб", ("стюарт", "открой ютуб")),
+            ("стюартесса открой окно", ("blank", "blank")),
+        ):
+            with self.subTest(raw):
+                self.assertEqual(assistant.remove_trigger_word(raw), expected)
 
     def test_any_speech_when_the_wake_word_is_disabled(self):
         self.assertEqual(self.wake("disabled", [b"x" * 7000, b""]), "")
