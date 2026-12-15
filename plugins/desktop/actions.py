@@ -97,12 +97,18 @@ _MAX_CLIPBOARD_SPEAK = 240
 
 @app.action
 def read_clipboard(**_):
-    text = app.desktop.get_clipboard()
-    if text is None:
+    status, text = app.desktop.get_clipboard()
+    if status == "password":
+        app.say(app.locales.translate("desktop", "clipboard.password"))
+        return
+    if status == "non_text":
+        app.say(app.locales.translate("desktop", "clipboard.non_text"))
+        return
+    if status == "unavailable" or text is None:
         app.say(app.locales.translate("desktop", "clipboard.unavailable"))
         return
     cleaned = " ".join(text.split())
-    if not cleaned:
+    if status == "empty" or not cleaned:
         app.say(app.locales.translate("desktop", "clipboard.empty"))
         return
     if len(cleaned) > _MAX_CLIPBOARD_SPEAK:

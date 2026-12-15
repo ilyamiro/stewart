@@ -3,12 +3,15 @@ strings:
     report: The processor is at {cpu}, memory at {ram}, the temperature is {temperature}, and the disk is {disk} full.
     unavailable: I couldn't read the system status, sir.
   disk:
-    report: You have {free} free on disk, {used} used, sir.
-    unavailable: I couldn't check free disk space, sir.
+    report: '{used} out of {total} is used on disk, {percent}, sir.'
+    unavailable: I couldn't check disk usage, sir.
   network:
-    wifi: Connected to Wi-Fi network {name}, sir.
+    wifi: Connected over Wi-Fi, sir.
     ethernet: Connected over Ethernet, sir.
+    limited: Connected to the network, but there is no internet access, sir.
+    portal: Connected to a network that requires signing in, sir.
     offline: You are currently offline, sir.
+    unavailable: I couldn't check the network status, sir.
   brightness:
     level: 'The brightness is at {percent}, sir.'
     unavailable: I couldn't read or change the brightness, sir.

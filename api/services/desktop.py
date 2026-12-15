@@ -222,20 +222,45 @@ class DesktopService:
         """Moves the active window to the given workspace number."""
         return self._ask_compositor("move-workspace", workspace)
 
-    def get_clipboard(self):
-        """Reads clipboard text via wl-paste, xclip, or xsel; None if unavailable."""
-        for cmd in (["wl-paste", "--no-newline"], ["xclip", "-o", "-selection", "clipboard"], ["xsel", "-ob"]):
-            if not shutil.which(cmd[0]):
-                continue
-            try:
-                res = sp.run(cmd, capture_output=True, text=True, timeout=3)
-                if res.returncode == 0:
-                    return res.stdout
-                if "nothing is copied" in (res.stderr or "").lower():
-                    return ""
-            except (OSError, sp.SubprocessError) as e:
-                log.debug(f"Failed to read clipboard via {cmd[0]}: {e}")
-        return None
+    _TEXT_MIME_NAMES = {"utf8_string", "string", "text"}
+
+    def get_clipboard(self) -> tuple[str, str | None]:
+        """
+        Inspects and reads clipboard via wl-paste only.
+        Returns (status, text) where status is 'text', 'empty', 'password', 'non_text', or 'unavailable'.
+        Selections marked with x-kde-passwordManagerHint are never read.
+        """
+        if not shutil.which("wl-paste"):
+            return "unavailable", None
+        try:
+            listed = sp.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=3)
+        except (OSError, sp.SubprocessError) as e:
+            log.debug(f"Failed to list clipboard types via wl-paste: {e}")
+            return "unavailable", None
+
+        if listed.returncode != 0:
+            if "nothing is copied" in (listed.stderr or "").lower():
+                return "empty", ""
+            return "unavailable", None
+
+        types = [line.strip() for line in listed.stdout.splitlines() if line.strip()]
+        if not types:
+            return "empty", ""
+        if any(t == "x-kde-passwordManagerHint" for t in types):
+            return "password", ""
+        if not any(t.lower().startswith("text/plain") or t.lower() in self._TEXT_MIME_NAMES for t in types):
+            return "non_text", ""
+
+        try:
+            res = sp.run(["wl-paste", "--no-newline"], capture_output=True, text=True, timeout=3)
+        except (OSError, sp.SubprocessError) as e:
+            log.debug(f"Failed to read clipboard via wl-paste: {e}")
+            return "unavailable", None
+        if res.returncode == 0:
+            return "text", res.stdout
+        if "nothing is copied" in (res.stderr or "").lower():
+            return "empty", ""
+        return "unavailable", None
 
     def toggle_widget(self, widget: str = "launcher") -> bool:
         """Toggles a shell widget (e.g. launcher, clipboard, music, calendar)."""

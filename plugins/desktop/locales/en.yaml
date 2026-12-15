@@ -3,6 +3,8 @@ strings:
     text: 'In your clipboard: {text}.'
     truncated: 'Your clipboard has long text. It starts with: {text}.'
     empty: Your clipboard is empty, sir.
+    password: The clipboard holds a password, so I won't read it aloud, sir.
+    non_text: The clipboard doesn't contain text, sir.
     unavailable: I couldn't read the clipboard, sir.
 commands:
   lock_session:
