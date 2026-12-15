@@ -2,6 +2,13 @@ strings:
   status:
     report: The processor is at {cpu}, memory at {ram}, the temperature is {temperature}, and the disk is {disk} full.
     unavailable: I couldn't read the system status, sir.
+  disk:
+    report: You have {free} free on disk, {used} used, sir.
+    unavailable: I couldn't check free disk space, sir.
+  network:
+    wifi: Connected to Wi-Fi network {name}, sir.
+    ethernet: Connected over Ethernet, sir.
+    offline: You are currently offline, sir.
   nothing_to_confirm: There is nothing to confirm, sir.
   power_reload:
     x_minutes: The computer will be restarted in {minutes}, sir.
@@ -17,6 +24,7 @@ strings:
     cancel: Shutdown was cancelled.
   battery:
     not_found: No battery detected or unable to read battery information.
+    full: Your battery is fully charged at {percent}, sir.
     charging:
       high: Your laptop is charging and already at {percent}. You might consider unplugging soon.
       mid: Your laptop is charging and currently at {percent}. Keep it plugged in for now.
@@ -213,6 +221,10 @@ commands:
       check: [analyze, monitor, test]
   system_status:
     phrases: [system status, system load, how is the system]
+  disk_status:
+    phrases: [disk space, free disk space, how much disk space, check disk]
+  network_status:
+    phrases: [network status, wifi status, check network, check internet, what wifi]
   suspend:
     phrases: [suspend computer, put computer to sleep]
     synonyms:

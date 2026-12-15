@@ -42,7 +42,11 @@ class Understood(unittest.TestCase):
             # dates, day-of-week, timers, alarms
             "какое сегодня число", "какой день недели двадцать пятого декабря", "какой день недели завтра",
             "отмени таймер", "сколько осталось на таймере", "поставь будильник в половине восьмого",
-            "разбуди меня в семь утра", "отмени будильник"))
+            "разбуди меня в семь утра", "отмени будильник",
+            # workspace, clipboard, volume readout, disk, network
+            "переключи на третий рабочий стол", "перенеси окно на второй рабочий стол",
+            "прочитай буфер обмена", "какая громкость", "громкость на максимум",
+            "сколько места на диске", "статус сети"))
         self.check("en", en, True, (
             "open telegram", "um okay open telegram", "set a timer for twenty five minutes", "please open the browser",
             "set timer for half an hour", "set timer for a minute", "set volume to fifty percent",
@@ -54,7 +58,10 @@ class Understood(unittest.TestCase):
             "brighter", "dimmer", "how much battery", "restart computer", "open github", "open translate",
             # dates, day-of-week, timers, alarms
             "what's today's date", "what day of the week is december 25", "what day is tomorrow",
-            "cancel timer", "list timers", "set an alarm for half past seven", "wake me up at 8 pm", "cancel alarm"))
+            "cancel timer", "list timers", "set an alarm for half past seven", "wake me up at 8 pm", "cancel alarm",
+            # workspace, clipboard, volume readout, disk, network
+            "switch to workspace 3", "move window to workspace 2", "read clipboard",
+            "what is the volume", "volume max", "how much disk space", "wifi status"))
 
     def test_more_than_commands(self):
         self.check("ru", ru, False, (

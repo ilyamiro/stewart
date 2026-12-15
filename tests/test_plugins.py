@@ -248,3 +248,105 @@ class Timer(unittest.TestCase):
             say.reset_mock()
             clock.alarm_cancel()
             self.assertIn("отменён", say.call_args.args[0].lower())
+
+
+class DesktopAndMediaTools(unittest.TestCase):
+    def test_extract_workspace_ordinals(self):
+        self.assertEqual(api.desktop.extract_workspace("переключи на третий рабочий стол"), "3")
+        self.assertEqual(api.desktop.extract_workspace("move window to fourth workspace"), "4")
+        self.assertEqual(api.desktop.extract_workspace("workspace 7"), "7")
+
+    def test_move_window_to_workspace_compositors(self):
+        for variable, expected in (
+            ("HYPRLAND_INSTANCE_SIGNATURE", 'hl.dsp.window.move({ workspace = "3" })'),
+            ("NIRI_SOCKET", "move-column-to-workspace 3"),
+            ("SWAYSOCK", "move container to workspace number 3"),
+            ("MANGO_INSTANCE_SIGNATURE", "tag,3"),
+            ("UMBRIEL_SOCKET", "window-move-to-workspace --index 3"),
+        ):
+            with self.subTest(variable), mock.patch.dict(os.environ, {variable: "x"}, clear=True), \
+                    mock.patch("api.services.desktop.sp.run", return_value=subprocess.CompletedProcess([], 0, "ok", "")) as run:
+                plugin("desktop.actions").move_window_to_workspace(command(), "на третий рабочий стол")
+                self.assertTrue(" ".join(run.call_args.args[0]).endswith(expected))
+
+    def test_read_clipboard(self):
+        desk = plugin("desktop.actions")
+        with mock.patch.object(api.desktop, "get_clipboard", return_value="hello world"), mock.patch.object(api, "say") as say:
+            desk.read_clipboard()
+            self.assertIn("hello world", say.call_args.args[0])
+        with mock.patch.object(api.desktop, "get_clipboard", return_value=""), mock.patch.object(api, "say") as say:
+            desk.read_clipboard()
+            self.assertIn("пуст", say.call_args.args[0].lower())
+        with mock.patch.object(api.desktop, "get_clipboard", return_value="word " * 80), mock.patch.object(api, "say") as say:
+            desk.read_clipboard()
+            self.assertLess(len(say.call_args.args[0]), 320)
+        with mock.patch.object(api.desktop, "get_clipboard", return_value=None), mock.patch.object(api, "say") as say:
+            desk.read_clipboard()
+            self.assertIn("не удалось", say.call_args.args[0].lower())
+
+    def test_volume_extremes_clamping_and_readout(self):
+        media = plugin("media.actions")
+        with mock.patch.object(media.shutil, "which", lambda name: "/bin/wpctl" if name == "wpctl" else None), \
+                mock.patch.object(media, "_run") as run:
+            media.volume(command(command="set"), "на максимум")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "100%")
+            media.volume(command(command="set"), "на половину")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "50%")
+            media.volume(command(command="set"), "на минимум")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "0%")
+            media.volume(command(command="set"), "150")
+            run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "100%")
+
+        with mock.patch.object(media.shutil, "which", lambda name: "/bin/wpctl" if name == "wpctl" else None), \
+                mock.patch.object(media.subprocess, "check_output", return_value="Volume: 0.45\n"), \
+                mock.patch.object(api, "say") as say:
+            media.volume_get()
+            self.assertIn("сорок пять", say.call_args.args[0].lower())
+
+        with mock.patch.object(media.shutil, "which", lambda name: "/bin/wpctl" if name == "wpctl" else None), \
+                mock.patch.object(media.subprocess, "check_output", return_value="Volume: 0.45 [MUTED]\n"), \
+                mock.patch.object(api, "say") as say:
+            media.volume_get()
+            self.assertIn("выключен", say.call_args.args[0].lower())
+
+
+class SystemTools(unittest.TestCase):
+    def test_disk_status(self):
+        status = plugin("system.status")
+        usage = type("U", (), {"total": 100 * 1024 ** 3, "used": 40 * 1024 ** 3, "free": 60 * 1024 ** 3})()
+        with mock.patch.object(status.shutil, "disk_usage", return_value=usage), mock.patch.object(api, "say") as say:
+            status.disk_status()
+            spoken = say.call_args.args[0].lower()
+            self.assertIn("шестьдесят", spoken)
+            self.assertIn("сорок", spoken)
+
+    def test_network_status(self):
+        status = plugin("system.status")
+        with mock.patch.object(status.shutil, "which", lambda name: "/bin/nmcli" if name == "nmcli" else None), \
+                mock.patch.object(status.sp, "check_output", return_value="wifi:connected:OfficeNet\n"), \
+                mock.patch.object(api, "say") as say:
+            status.network_status()
+            self.assertIn("OfficeNet", say.call_args.args[0])
+        with mock.patch.object(status.shutil, "which", lambda name: "/bin/nmcli" if name == "nmcli" else None), \
+                mock.patch.object(status.sp, "check_output", return_value="ethernet:connected:Wired\n"), \
+                mock.patch.object(api, "say") as say:
+            status.network_status()
+            self.assertIn("проводу", say.call_args.args[0].lower())
+        with mock.patch.object(status.shutil, "which", lambda name: "/bin/nmcli" if name == "nmcli" else None), \
+                mock.patch.object(status.sp, "check_output", return_value="wifi:disconnected:--\n"), \
+                mock.patch.object(api, "say") as say:
+            status.network_status()
+            self.assertIn("нет", say.call_args.args[0].lower())
+
+    def test_battery_full_state(self):
+        import tempfile
+        from pathlib import Path
+        bat_mod = plugin("system.battery")
+        with tempfile.TemporaryDirectory() as tmp:
+            bat = Path(tmp) / "BAT0"
+            bat.mkdir()
+            (bat / "capacity").write_text("100\n")
+            (bat / "status").write_text("Full\n")
+            with mock.patch.object(bat_mod, "POWER_SUPPLY", Path(tmp)), mock.patch.object(api, "say") as say:
+                bat_mod.battery()
+                self.assertIn("полностью заряжена", say.call_args.args[0].lower())
