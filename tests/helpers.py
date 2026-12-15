@@ -18,7 +18,7 @@ def plugin(name):
 
 def manager(lang):
     """The bundled plugins' commands in `lang`."""
-    result = Manager(lang_helpers(lang).stem)
+    result = Manager(lang_helpers(lang).stem, lang=lang)
     for directory in DEFAULT_PLUGINS_DIR.iterdir():
         shared = directory / "commands.yaml"
         if shared.exists():

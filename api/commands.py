@@ -192,14 +192,25 @@ class CandidateMatch:
         self.score = (k_len * 1000) - (self.span * 10) + (50 if in_order else 0) - fuzzy_penalty
 
 
+_VALIDATORS: Dict[str, Callable[[str, Optional[str]], bool]] = {}
+
+
+def register_validator(action: str, validator: Callable[[str, Optional[str]], bool]):
+    """Registers a payload predicate `validator(context, lang) -> bool` that gates `understood()` for `action`."""
+    _VALIDATORS[action] = validator
+
+
 class Manager:
     """
     `stem` gives a word without its ending (utils/lang/<lang>.py). Words of one stem stand for each other in
     commands of several words, unless the command is `exact`.
     """
-    def __init__(self, stem: Callable[[str], str] = lambda word: word):
+    def __init__(self, stem: Callable[[str], str] = lambda word: word, lang: Optional[str] = None,
+                 validators: Optional[Dict[str, Callable[[str, Optional[str]], bool]]] = None):
         self.Command = Command
         self._stem = stem
+        self.lang = lang
+        self._validators = _VALIDATORS if validators is None else validators
         self.commands: List[Command] = []
         self._first_keywords = {}
         self._commands_by_first_kw = {}
@@ -706,28 +717,33 @@ class Manager:
         matched_set = set(match.matched_indices)
         return match.exact_count == match.k_len and not any(t.index not in matched_set and t.clean in NEGATIONS for t in before)
 
+    def _accepts(self, command: Command, context: str) -> bool:
+        validator = self._validators.get(command.action)
+        return True if validator is None else bool(validator(context, self.lang))
+
     def understood(self, tokens: List[Token], matches: List[Tuple[CandidateMatch, str]], is_quantity) -> bool:
         """
         Whether the commands of match() account for everything said: what is left are fillers, quantities
-        (`is_quantity(word)`) and the free text of `continues` commands. Anything else ("open the files *where I
-        wrote about physics*", "*don't* open telegram") means the request is not, or not only, those commands.
-        A one-word command must have been said exactly.
+        (`is_quantity(word)`) and the free text of `continues` commands whose validator accepts it. Anything else
+        ("open the files *where I wrote about physics*", "*don't* open telegram") means the request is not, or not
+        only, those commands. A one-word command must have been said exactly.
         """
-        return (bool(matches) and all(match.k_len > 1 or match.exact_count for match, _ in matches)
+        return (bool(matches)
+                and all(match.k_len > 1 or match.exact_count for match, _ in matches)
+                and all(self._accepts(match.command, context) for match, context in matches)
                 and not self.unaccounted(tokens, matches, is_quantity))
 
-    @staticmethod
-    def unaccounted(tokens: List[Token], matches: List[Tuple[CandidateMatch, str]], is_quantity) -> List[str]:
+    def unaccounted(self, tokens: List[Token], matches: List[Tuple[CandidateMatch, str]], is_quantity) -> List[str]:
         """The words that keep the request from being understood(): all of them if no command was found."""
         explained = set()
         quantity_allowed = set()
         total = max((t.index for t in tokens), default=-1) + 1
-        for i, (match, _) in enumerate(matches):
+        for i, (match, context) in enumerate(matches):
             if match.k_len == 1 and not match.exact_count:
                 continue  # a one-word command said inexactly explains nothing
             explained.update(match.matched_indices)
             next_start = matches[i + 1][0].start if i + 1 < len(matches) else total
-            if match.command.continues:
+            if match.command.continues and self._accepts(match.command, context):
                 explained.update(range(match.end + 1, next_start))
             if match.command.quantity:
                 prev_end = matches[i - 1][0].end + 1 if i > 0 else 0

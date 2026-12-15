@@ -77,15 +77,19 @@ _WORD_NUMBERS = {
     "семьдесят": 70, "восемьдесят": 80, "девяносто": 90,
     "сто": 100, "сотня": 100, "двести": 200, "триста": 300, "четыреста": 400,
     "пятьсот": 500, "шестьсот": 600, "семьсот": 700, "восемьсот": 800, "девятьсот": 900,
-    "тысяча": 1000,
+    "тысяча": 1000, "миллион": 1_000_000, "миллиард": 1_000_000_000,
 }
+
+_SCALE_NUMBERS = {1000, 1_000_000, 1_000_000_000}
 
 _ORDINAL_NUMBERS = {
     "первый": 1, "второй": 2, "третий": 3, "четвертый": 4, "пятый": 5,
     "шестой": 6, "седьмой": 7, "восьмой": 8, "девятый": 9, "десятый": 10,
     "одиннадцатый": 11, "двенадцатый": 12, "тринадцатый": 13, "четырнадцатый": 14,
     "пятнадцатый": 15, "шестнадцатый": 16, "семнадцатый": 17, "восемнадцатый": 18,
-    "девятнадцатый": 19, "двадцатый": 20, "тридцатый": 30,
+    "девятнадцатый": 19, "двадцатый": 20, "тридцатый": 30, "сороковой": 40,
+    "пятидесятый": 50, "шестидесятый": 60, "семидесятый": 70, "восьмидесятый": 80,
+    "девяностый": 90, "сотый": 100,
 }
 
 _UNIT_NOMINATIVES = {forms[0].split()[0] for *forms, _ in UNITS.values()}
@@ -111,7 +115,10 @@ def _cardinal_value(word: str):
         return None
     for parse in _morph.parse(word)[:3]:
         base = parse.normal_form.replace("ё", "е")
-        if base in _WORD_NUMBERS and (parse.tag.POS == "NUMR" or base in ("один", "ноль", "нуль", "тысяча", "сотня")):
+        if base in _WORD_NUMBERS and (
+            parse.tag.POS == "NUMR"
+            or base in ("один", "ноль", "нуль", "тысяча", "сотня", "миллион", "миллиард")
+        ):
             return _WORD_NUMBERS[base]
     return None
 
@@ -163,36 +170,55 @@ def find_num(text):
         return []
     text_lower = text.lower()
     numbers = []
+    total = 0
     current = None
+    last_scale = None
+
+    def flush():
+        nonlocal total, current, last_scale
+        if current is not None or last_scale is not None:
+            numbers.append(total + (current or 0))
+            total = 0
+            current = None
+            last_scale = None
 
     for tok in re.findall(r"\d+(?:ти|ми|ка|%|процент[а-яё]*)?|[а-яё]+", text_lower):
         digits = re.match(r"^(\d+)", tok)
         if digits:
-            if current is not None:
-                numbers.append(current)
-                current = None
+            flush()
             numbers.append(int(digits.group(1)))
             continue
 
         val = _cardinal_value(tok)
         if val is None:
-            if current is not None:
-                numbers.append(current)
+            flush()
+            continue
+
+        if val in _SCALE_NUMBERS:
+            if last_scale is not None and val >= last_scale:
+                if current is not None:
+                    numbers.append(total)
+                    total = current * val
+                    current = None
+                else:
+                    flush()
+                    total = val
+            else:
+                mult = current if current is not None else 1
+                total += mult * val
                 current = None
+            last_scale = val
             continue
 
         if current is None:
             current = val
-        elif val == 1000 and 1 <= current < 1000:
-            current *= 1000
         elif _can_combine(current, val):
             current += val
         else:
-            numbers.append(current)
+            flush()
             current = val
 
-    if current is not None:
-        numbers.append(current)
+    flush()
     return numbers
 
 

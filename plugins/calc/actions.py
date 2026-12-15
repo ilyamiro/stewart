@@ -24,36 +24,55 @@ def _t(key: str, **kwargs) -> str:
     return app.locales.translate("calc", key, **kwargs)
 
 
+def _is_real_finite(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def _safe_eval(node):
     if isinstance(node, ast.Expression):
         return _safe_eval(node.body)
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-        return float(node.value)
+        val = float(node.value)
+        return val if math.isfinite(val) else None
     if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
-        return _UNARY_OPS[type(node.op)](_safe_eval(node.operand))
+        operand = _safe_eval(node.operand)
+        if operand is None:
+            return None
+        res = _UNARY_OPS[type(node.op)](operand)
+        return res if _is_real_finite(res) else None
     if isinstance(node, ast.BinOp):
         left = _safe_eval(node.left)
         right = _safe_eval(node.right)
+        if left is None or right is None:
+            return None
         if isinstance(node.op, ast.Pow):
             if abs(right) > _MAX_EXPONENT:
                 raise ValueError("exponent too large")
-            return left ** right
+            try:
+                res = left ** right
+            except OverflowError:
+                return None
+            return res if _is_real_finite(res) else None
         if type(node.op) in _BIN_OPS:
-            return _BIN_OPS[type(node.op)](left, right)
+            try:
+                res = _BIN_OPS[type(node.op)](left, right)
+            except OverflowError:
+                return None
+            return res if _is_real_finite(res) else None
     raise ValueError("unsupported expression")
 
 
 def _replace_word_numbers(text: str, lang: str) -> str:
     """Replaces contiguous spoken cardinal number sequences with digits while preserving operators."""
     helpers = ru if lang == "ru" else en
-    tokens = re.findall(r"\d+[.,]\d+|\d+|[а-яёa-z]+|\*\*|[+\-*/^()%]", text.lower())
+    tokens = re.findall(r"\d+(?:[.,]\d+)?e[+-]?\d+|\d+[.,]\d+|\d+|[а-яёa-z]+|\*\*|[+\-*/^()%]", text.lower())
     out = []
     num_buf = []
 
     def is_num_word(tok: str) -> bool:
         if lang == "ru":
             return bool(re.fullmatch(r"[а-яё]+", tok)) and ru._cardinal_value(tok) is not None
-        return tok in en._WORD_NUMBERS or tok in ("hundred", "thousand")
+        return tok in en._WORD_NUMBERS or tok in ("hundred", "thousand", "million", "billion")
 
     def flush():
         if num_buf:
@@ -71,26 +90,100 @@ def _replace_word_numbers(text: str, lang: str) -> str:
     return " ".join(out)
 
 
-def evaluate_expression(text: str, lang: str | None = None) -> float | None:
+_RU_DENOMS = {
+    "десятая": 10, "десятых": 10,
+    "сотая": 100, "сотых": 100,
+    "тысячная": 1000, "тысячных": 1000,
+    "десятитысячная": 10000, "десятитысячных": 10000,
+}
+
+
+def _replace_ordinal_powers(s: str, lang: str) -> str:
+    """Rewrites 'в десятой степени' / 'to the tenth power' before cardinal replacement."""
+    if lang == "ru":
+        def ru_pow(m):
+            sign = "-" if m.group(1) else ""
+            raw = m.group(2).strip()
+            parts = raw.split()
+            if not all(re.fullmatch(r"\d+(?:-?[а-яё]+)?", p) or ru._ordinal_value(p) is not None or ru._cardinal_value(p) is not None for p in parts):
+                return m.group(0)
+            exp = ru.find_ordinal(raw)
+            if exp is None:
+                return m.group(0)
+            return f" ** ({sign}{exp}) " if sign else f" ** {exp} "
+        return re.sub(
+            r"\bв\s+(минус\s+)?((?:[а-яё]+|\d+(?:-?[а-яё]+)?)(?:\s+(?:[а-яё]+|\d+(?:-?[а-яё]+)?)){0,2})\s+степени\b",
+            ru_pow, s,
+        )
+
+    def en_pow(m):
+        sign = "-" if m.group(1) else ""
+        raw = m.group(2).strip()
+        parts = raw.split()
+        if not all(re.fullmatch(r"\d+(?:st|nd|rd|th)?", p) or p in en._ORDINAL_NUMBERS or p in en._WORD_NUMBERS for p in parts):
+            return m.group(0)
+        exp = en.find_ordinal(raw)
+        if exp is None:
+            return m.group(0)
+        return f" ** ({sign}{exp}) " if sign else f" ** {exp} "
+    return re.sub(
+        r"\bto\s+the\s+(minus\s+|negative\s+)?((?:[a-z]+|\d+(?:st|nd|rd|th)?)(?:\s+[a-z]+)?)\s+power\b",
+        en_pow, s,
+    )
+
+
+def _normalize_numbers(text: str, lang: str) -> str:
+    """Normalizes spoken numerals, fractions, and decimals into numeric literals."""
+    s = text.lower().replace("ё", "е").replace("×", "*").replace("÷", "/").replace("−", "-")
+    s = re.sub(r"(\d),(\d)", r"\1.\2", s)
+    s = _replace_ordinal_powers(s, lang)
+    s = _replace_word_numbers(s, lang)
+
+    # Compound Russian fractions/scales and mixed fractions in both languages.
+    s = re.sub(r"\bполмиллиона\b", "500000", s)
+    s = re.sub(r"\bполтысячи\b", "500", s)
+    s = re.sub(r"\bполтор[аы]\b", "1.5", s)
+    s = re.sub(r"\b(\d+)\s+с\s+половиной\b", lambda m: str(int(m.group(1)) + 0.5), s)
+    s = re.sub(r"\b(\d+)\s+с\s+четвертью\b", lambda m: str(int(m.group(1)) + 0.25), s)
+    s = re.sub(r"\b(\d+)\s+and\s+(?:a\s+)?half\b", lambda m: str(int(m.group(1)) + 0.5), s)
+    s = re.sub(r"\b(\d+)\s+and\s+(?:a\s+)?quarter\b", lambda m: str(int(m.group(1)) + 0.25), s)
+
+    # Spoken Russian decimals with denominators: "0 целых 5 десятых" -> 0.5, "0 целых 5 сотых" -> 0.05.
+    def ru_decimal(m):
+        whole, frac, denom_word = int(m.group(1)), int(m.group(2)), m.group(3)
+        denom = _RU_DENOMS.get(denom_word)
+        if not denom:
+            return m.group(0)
+        return str(whole + frac / denom)
+
+    s = re.sub(
+        r"\b(\d+)\s+цел(?:ая|ых)\s+(\d+)\s+(десят(?:ая|ых)|сот(?:ая|ых)|тысячн(?:ая|ых)|десятитысячн(?:ая|ых))\b",
+        ru_decimal, s,
+    )
+    # Spoken decimals without denominator: "3 точка 5" / "3 point 5" / "3 целых 5" / "0 point 0 5"
+    s = re.sub(
+        r"\b(\d+)\s+(?:точка|запятая|целых|целая|point)\s+(\d+(?:\s+\d+)*)",
+        lambda m: f"{m.group(1)}.{''.join(m.group(2).split())}",
+        s,
+    )
+    return s
+
+
+def evaluate_expression(text: str, lang: str | None = None, *, require_op: bool = False) -> float | None:
     """Safely evaluates spoken or typed arithmetic ("25 умножить на 4", "15% of 240", "sqrt 144")."""
     if not text or not text.strip():
         return None
     lang = lang or app.lang
-    s = text.lower().replace("ё", "е").replace("×", "*").replace("÷", "/").replace("−", "-")
-    s = re.sub(r"(\d),(\d)", r"\1.\2", s)
-
-    # Convert spoken number words first so multi-word phrases like "двадцать пять" become "25".
-    s = _replace_word_numbers(s, lang)
-
-    # Spoken decimals: "3 точка 5" / "3 point 5" / "3 целых 5"
-    s = re.sub(r"(\d+)\s+(?:точка|запятая|целых|point)\s+(\d+)", r"\1.\2", s)
+    s = _normalize_numbers(text, lang)
 
     # Square root: "квадратный корень из 144" / "корень из 144" / "square root of 144" / "sqrt 144"
-    sqrt_match = re.fullmatch(r"\s*(?:квадратный\s+корень|корень|square\s+root|sqrt)\s+(?:из|of)?\s*(-?\d+(?:\.\d+)?)\s*", s)
+    sqrt_match = re.fullmatch(
+        r"\s*(?:квадратный\s+корень|корень|square\s+root|sqrt)\s+(?:из|of)?\s*(?:(минус|minus|-)\s*)?(\d+(?:\.\d+)?)\s*", s
+    )
     if sqrt_match:
-        val = float(sqrt_match.group(1))
-        if val < 0:
-            raise ValueError("negative sqrt")
+        val = float(sqrt_match.group(2))
+        if sqrt_match.group(1):
+            return None
         return math.sqrt(val)
 
     # Percentage: "15 процентов от 240" / "15% от 240" / "15 percent of 240" / "15% of 240"
@@ -98,7 +191,8 @@ def evaluate_expression(text: str, lang: str | None = None) -> float | None:
         r"\s*(-?\d+(?:\.\d+)?)\s*(?:%|процент[а-я]*|percent)\s+(?:от|of)\s+(-?\d+(?:\.\d+)?)\s*", s
     )
     if pct_match:
-        return float(pct_match.group(1)) / 100.0 * float(pct_match.group(2))
+        res = float(pct_match.group(1)) / 100.0 * float(pct_match.group(2))
+        return res if _is_real_finite(res) else None
 
     # Multi-word operators before single-word ones.
     replacements = (
@@ -130,17 +224,21 @@ def evaluate_expression(text: str, lang: str | None = None) -> float | None:
         s = re.sub(pattern, f" {repl} ", s)
 
     s = re.sub(r"\s+", " ", s).strip()
-    if not re.fullmatch(r"[\d.\s+\-*/()]+", s):
+    if not re.fullmatch(r"(?:\d+(?:\.\d+)?e[+-]?\d+|[\d.\s+\-*/()])+", s):
         return None
     if not re.search(r"\d", s):
         return None
 
     tree = ast.parse(s, mode="eval")
+    if require_op and not isinstance(tree.body, ast.BinOp):
+        return None
     return _safe_eval(tree)
 
 
 def _format_number(value: float, lang: str) -> tuple[str, str]:
     """Returns (display_str, spoken_str) for `value`."""
+    if not _is_real_finite(value):
+        raise ValueError("not a finite real number")
     if abs(value - round(value)) < 1e-9:
         n = round(value)
         return str(n), num2words(n, lang=lang)
@@ -271,9 +369,7 @@ def convert_value(text: str, lang: str | None = None) -> tuple[float, str] | str
     if not text:
         return "unknown_units"
     lang = lang or app.lang
-    s = text.lower().replace("ё", "е").replace("−", "-")
-    s = re.sub(r"(\d),(\d)", r"\1.\2", s)
-    s = _replace_word_numbers(s, lang)
+    s = _normalize_numbers(text, lang)
     s = re.sub(r"\b(?:минус|minus)\s+(\d)", r"-\1", s)
 
     # Protect compound Russian speed units ("километров в час", "метров в секунду") from the separator split.
@@ -311,7 +407,22 @@ def _unit_label(value: float, code: str, lang: str) -> str:
     return en_one if abs(value - 1.0) < 1e-9 else en_many
 
 
-@app.action
+def can_convert(context: str, lang: str | None = None) -> bool:
+    return isinstance(convert_value(context, lang), tuple)
+
+
+def can_calculate(context: str, lang: str | None = None) -> bool:
+    if can_convert(context, lang):
+        return True
+    try:
+        return evaluate_expression(context, lang, require_op=True) is not None
+    except ZeroDivisionError:
+        return True
+    except (ValueError, SyntaxError, OverflowError, TypeError):
+        return False
+
+
+@app.action(accepts=can_calculate)
 def calculate(context="", **_):
     # If the user asked "посчитай 100 километров в мили", handle unit conversion directly too.
     converted = convert_value(context)
@@ -328,19 +439,23 @@ def calculate(context="", **_):
     except ZeroDivisionError:
         app.say(_t("div_zero"))
         return
-    except (ValueError, SyntaxError, OverflowError):
+    except (ValueError, SyntaxError, OverflowError, TypeError):
         app.say(_t("invalid"))
         return
 
     if result is None:
         app.say(_t("invalid"))
         return
-    display, spoken = _format_number(result, app.lang)
+    try:
+        display, spoken = _format_number(result, app.lang)
+    except (ValueError, OverflowError):
+        app.say(_t("invalid"))
+        return
     app.show(detail=display)
     app.say(_t("result", value=spoken))
 
 
-@app.action
+@app.action(accepts=can_convert)
 def convert_units(context="", **_):
     converted = convert_value(context)
     if isinstance(converted, str):
