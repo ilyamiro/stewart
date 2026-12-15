@@ -324,8 +324,10 @@ plugins:
   the `feeling` of the message, for Stewart's face in the desktop app. Measured with 12 requests, two runs each, on
   gemini-4-hydrogen-low: the 5 with a mood (thanks, good and bad news, a scolding, good night) got a fitting one every
   time, plain questions none, and the answers took as long as without it (1.9 s on average).
-- Commands run unsandboxed as the user. `deny` lists those refused by their first words; it guards against misheard
-  requests and is not a security boundary (`sh -c "rm …"` passes).
+- Commands run unsandboxed as the user. `deny` lists those refused by their first words. While `rm` is among them,
+  `guard.py`, which agy runs before each command (a PreToolUse hook), also refuses what deletes files for good anywhere in
+  it: `xargs rm`, `bash -c "rm …"`, `find -delete`, `unlink`, Python's `os.remove`. `gio trash` stays allowed. Both guard
+  against misheard requests and are no security boundary: a script the agent writes and runs is not looked into.
 - `shown.py` and `shown.yaml` turn the agent's commands into what the desktop app shows ("Looked for emails: invoice"). What
   they do not know, and scripts, are shown as they were run, so that nothing the agent does is hidden.
 - With the wake word disabled, speech reaches the agent only if it contains the wake word or follows an answer within

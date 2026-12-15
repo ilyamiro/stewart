@@ -1,0 +1,34 @@
+"""
+Refuses the agent's commands that delete files for good. agy runs this file before each of its tools (a PreToolUse hook)
+with the call as JSON on stdin, and obeys the decision printed. The `deny` setting alone compares only the first words
+of a command, and so misses "find … -delete", "… | xargs rm" and "bash -c 'rm …'".
+"""
+import json
+import re
+import sys
+
+DELETES = re.compile(r"""
+    (?<![\w.-])rm(?![\w.-])                         # also "/bin/rm" and "git rm", but not "docker run --rm"
+    | \b(unlink|shred|rmtree|rmSync|unlinkSync)\b | \bos\.(remove|removedirs)\b
+    | (?<!\w)--?delete\b                            # find, rsync
+    | \bgit\s+clean\b | \bgio\s+remove\b | \bgio\s+trash\s+--empty\b | \btrash-empty\b
+""", re.VERBOSE)
+REASON = ("Deleting files for good is forbidden here, in any way. Do not try another one: "
+          "if the user agreed to the deletion, use gio trash FILE, otherwise ask.")
+
+
+def decide(call: str) -> dict:
+    return {"decision": "deny", "reason": REASON} if DELETES.search(call) else {"decision": "allow"}
+
+
+def _texts(value) -> list:
+    """All the strings in a tool's arguments."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [text for item in value for text in _texts(item)]
+    return [value] if isinstance(value, str) else []
+
+
+if __name__ == "__main__":
+    print(json.dumps(decide("\n".join(_texts(json.load(sys.stdin).get("toolCall"))))))

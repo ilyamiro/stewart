@@ -1,3 +1,5 @@
+import json
+import subprocess
 import sys
 import tempfile
 import threading
@@ -321,6 +323,30 @@ class Routing(unittest.TestCase):
         self.assertNotIn("killall", listed)
         self.assertNotIn("bluetoothctl", listed)
         self.assertNotIn("gio trash", listed)
+
+
+class Guard(unittest.TestCase):
+    """The hook that refuses commands which delete files for good."""
+
+    def decision(self, command):
+        call = {"toolCall": {"name": "run_command", "args": {"CommandLine": command}}}
+        guard = Path(__file__).parents[1] / "plugins/antigravity/guard.py"
+        return json.loads(subprocess.run([sys.executable, "-S", "-I", str(guard)], input=json.dumps(call), text=True,
+                                         capture_output=True, check=True).stdout)["decision"]
+
+    def test_refused(self):
+        for command in ("rm a", "cd b && rm -rf a", "ls | xargs rm", "/bin/rm a", "\\rm a", "bash -c 'rm a'",
+                        "$(which rm) a", "find . -name a -delete", "find . -exec rm {} +", "unlink a", "git rm a",
+                        "git clean -fd", "rsync -a --delete a/ b/", "gio remove a", "gio trash --empty",
+                        "python3 -c 'import os; os.remove(\"a\")'", "python3 -c 'import shutil; shutil.rmtree(\"a\")'"):
+            with self.subTest(command):
+                self.assertEqual(self.decision(command), "deny")
+
+    def test_allowed(self):
+        for command in ("gio trash a", "docker run --rm a", "ls ~/farm/alarm", "cat a.rm", "mv a b",
+                        "life calendar delete-event --event-id a", "playerctl next"):
+            with self.subTest(command):
+                self.assertEqual(self.decision(command), "allow")
 
 
 class DoneMeanwhile(unittest.TestCase):

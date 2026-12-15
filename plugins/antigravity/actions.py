@@ -9,8 +9,10 @@ the run_command tool only.
 import json
 import logging
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -80,6 +82,11 @@ def _configure():
     (agents / "stewart.md").write_text(
         "---\nname: stewart\ndescription: Voice assistant\nexcludeDefaultComponents: true\n"
         f"tools: [run_command]\n---\n{prompt}", encoding="utf-8")
+
+    guard = shlex.join([sys.executable, "-S", "-I", str(Path(__file__).with_name("guard.py"))])
+    (HOME / "config/hooks.json").write_text(json.dumps({"stewart": {"PreToolUse": [
+        {"matcher": "*", "hooks": [{"type": "command", "command": guard, "timeout": 10}]}]
+        if "rm" in settings["deny"] else []}}, indent=2))
 
     cli = HOME / "antigravity-cli"
     cli.mkdir(exist_ok=True)
