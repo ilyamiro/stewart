@@ -240,7 +240,13 @@ class App:
         remaining = []  # (command, context, the part of the request it was said in)
         for i, (match, context) in enumerate(matches):
             next_start = matches[i + 1][0].start if i + 1 < len(matches) else len(tokens)
-            said = manager.said(request, tokens, match.start if i else 0, next_start)
+            if i == 0:
+                start = 0
+            else:
+                split = manager._split_between(tokens, matches[i - 1][0].end, match.start)
+                start = split + 1 if split < match.start else match.start
+            end = manager._split_between(tokens, match.end, next_start) if i + 1 < len(matches) else next_start
+            said = manager.said(request, tokens, start, end)
             remaining.append((match.command, context, said))
         for command, context in early:
             for i, (cmd, ctx, _) in enumerate(remaining):

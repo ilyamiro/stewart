@@ -32,10 +32,14 @@ class Understood(unittest.TestCase):
             "эээ ммм закрой окно", "блин закрой окно", "ну-ка закрой своё окно", "закрой окно тоже", "закрой мне это окно",
             # oblique numerals, fractions, extrema and units on quantity commands
             "установи громкость до пятидесяти", "поставь таймер на полчаса", "поставь таймер на полторы минуты",
-            "установи яркость на минимум", "выключи компьютер через полчаса"))
+            "установи яркость на минимум", "выключи компьютер через полчаса",
+            # self-corrections and shared-verb conjunctions
+            "открой ютуб, нет, телеграм", "сделай громче, нет, тише", "открой ютуб и телеграм"))
         self.check("en", en, True, (
             "open telegram", "um okay open telegram", "set a timer for twenty five minutes", "please open the browser",
-            "set timer for half an hour", "set timer for a minute", "set volume to fifty percent"))
+            "set timer for half an hour", "set timer for a minute", "set volume to fifty percent",
+            "ummm would you please open telegram", "hello sure close the window", "what's the time",
+            "open youtube and telegram", "open youtube, no, telegram"))
 
     def test_more_than_commands(self):
         self.check("ru", ru, False, (
@@ -45,10 +49,13 @@ class Understood(unittest.TestCase):
             "закрой все окна", "как закрыть окно", "закрой окно обратно", "закрой его окно", "нет закрой окно",
             # quantities must not be ignored on commands that do not accept them
             "открой телеграм через десять минут", "закрой два окна", "закрой третье окно",
-            "погода на три дня", "сделай скриншот через пять секунд"))
+            "погода на три дня", "сделай скриншот через пять секунд",
+            # rejected corrections must not run
+            "открой ютуб, нет, не надо", "открой ютуб, нет, напиши маме"))
         self.check("en", en, False, (
             "don't open telegram", "open telegram and write to mom", "what is in my downloads",
-            "close two windows", "open telegram in ten minutes", "weather for three days"))
+            "close two windows", "open telegram in ten minutes", "weather for three days",
+            "did you close the window", "how do i close the window", "open youtube, no, never mind"))
 
 
 class RequestHandlers(unittest.TestCase):
