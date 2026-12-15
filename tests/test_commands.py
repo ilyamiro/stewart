@@ -157,6 +157,38 @@ class Handle(unittest.TestCase):
     def test_backlight_synonym(self):
         self.assertEqual([n for n, _ in self.run_request("отключи подсветку")], ["backlight"])
 
+    def test_follow_ups(self):
+        self.assertEqual(self.run_request("открой ютуб"), [("browser", "открой ютуб")])
+        self.assertEqual(self.run_request("и телеграм"), [("launch_app", "открой телеграм")])
+        self.assertEqual(self.run_request("то же самое для браузера"), [("launch_app", "открой браузера")])
+        self.assertEqual(self.run_request("сделай громче"), [("volume", "сделай громче")])
+        self.assertEqual(self.run_request("ещё"), [("volume", "сделай громче")])
+        self.assertEqual(self.run_request("ещё на десять"), [("volume", "на десять")])
+        # Unmatched follow-up clears follow-up state and does not hijack.
+        self.assertEqual(self.run_request("и напиши маме"), [])
+        self.assertEqual(self.run_request("и телеграм"), [])
+        # Exact/destructive commands never create a follow-up.
+        self.run_request("выключи компьютер")
+        self.assertEqual(self.run_request("ещё"), [])
+
+    def test_repeat_and_repeat_answer(self):
+        api.speech.last_spoken = "Сейчас пятнадцать тридцать."
+        with mock.patch.object(api, "say") as say:
+            assistant.repeat_answer()
+            say.assert_called_once_with("Сейчас пятнадцать тридцать.")
+        api.speech.last_spoken = ""
+        with mock.patch.object(api, "say") as say:
+            assistant.repeat_answer()
+            self.assertIn(say.call_args.args[0], api.config["answers"]["nothing_spoken"])
+        # repeat skips itself and exact commands like power_off.
+        api.events.history.clear()
+        api.events.record(api.Event("user_request", {"request": "открой телеграм"}))
+        api.events.record(api.Event("user_request", {"request": "выключи компьютер"}))
+        api.events.record(api.Event("user_request", {"request": "повтори"}))
+        with mock.patch.object(assistant, "handle") as handle:
+            assistant.repeat()
+        handle.assert_called_once_with("открой телеграм")
+
 
 class GuardsAndCorrections(unittest.TestCase):
     """Negation, meta-question, self-correction, contraction, and transposition handling."""

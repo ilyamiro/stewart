@@ -34,12 +34,13 @@ class App:
         self.early = EarlyCommands(self)
         self._shown_early = {}  # command run early -> its Shown
         self._voice_shown = False
+        self._last_command = None  # (Command, monotonic timestamp) for short follow-ups
 
     def start(self):
         """Loads plugins and the command set; call once before run()."""
         self.api.load_plugins()
         self.api.add_commands("core", load_yaml(str(DEFAULT_CONFIG_DIR / "commands.yaml")), self.config.get("commands"))
-        for builtin in (self.protocol, self.stop, self.repeat, self.grammar_restrict, self.sleep):
+        for builtin in (self.protocol, self.stop, self.repeat, self.repeat_answer, self.grammar_restrict, self.sleep):
             self.api.action(builtin)
         self.trigger_timed_needed = self.config["settings"]["trigger"]["trigger-mode"] != "disabled"
         self.api.events.subscribe(self._on_setting)
@@ -211,6 +212,8 @@ class App:
                 self.api.acknowledge()
             return
         request = self._in_right_layout(request)
+        if not typed and not early:
+            request = self._with_follow_up(request)
 
         try:
             from gui.animation import set_user_text
@@ -233,6 +236,7 @@ class App:
                        unaccounted=manager.unaccounted(self._without_wake_words(tokens), matches,
                                                        self.api.lang_utils.is_quantity))
         if self._taken_over(request, tokens, matches, early, addressed, typed):
+            self._last_command = None
             self.last_time = time.time()
             self.api.events.trim(self.config["settings"]["max-history-length"])
             return
@@ -261,6 +265,10 @@ class App:
 
         if commands:
             self.last_time = time.time()
+            last_cmd = commands[-1][0]
+            if (not last_cmd.exact and not last_cmd.continues
+                    and last_cmd.action not in ("repeat", "repeat_answer", "stop", "sleep")):
+                self._last_command = (last_cmd, time.monotonic())
 
             for command in remaining:
                 print(f"✓ ⚡ Executing: {command[0].action} ({' '.join(command[0].keywords)})")
@@ -295,11 +303,61 @@ class App:
             ))
 
         elif self.config["settings"]["react-no-command"]:
+            self._last_command = None
             self.api.acknowledge()
         else:
+            self._last_command = None
             self.api.conversations.add("unmatched")
 
         self.api.events.trim(self.config["settings"]["max-history-length"])
+
+    _FOLLOW_UP_WINDOW = 25.0
+    _SAME_CUES = (
+        ("то", "же", "самое"), ("and", "the", "same"), ("the", "same"),
+        ("а", "ещё"), ("а", "еще"), ("и",), ("ещё",), ("еще",),
+        ("также",), ("тоже",), ("and",), ("also",), ("same",),
+    )
+    _MORE_WORDS = {"ещё", "еще", "опять", "more", "again"}
+    _REPEATABLE_ACTIONS = {"volume", "brightness", "media_control", "switch_workspace"}
+
+    def _with_follow_up(self, request: str) -> str:
+        """Resolves short follow-ups to the previous voice command ("и телеграм", "same for browser", "ещё на 10")."""
+        if not self._last_command or self._understood(request):
+            return request
+        last_cmd, when = self._last_command
+        if time.monotonic() - when > self._FOLLOW_UP_WINDOW:
+            return request
+
+        tokens = self._without_wake_words(self.api.manager._tokenize(request))
+        if not tokens:
+            return request
+        words = [t.clean for t in tokens]
+
+        # 1. "ещё" / "ещё на 10" / "a bit more" after relative adjustments (volume/brightness/track/workspace).
+        if (last_cmd.action in self._REPEATABLE_ACTIONS and last_cmd.parameters.get("command") != "set"
+                and any(w in self._MORE_WORDS for w in words)):
+            is_qty = self.api.lang_utils.is_quantity
+            if all(w in self._MORE_WORDS or filler(w) or (last_cmd.quantity and is_qty(w)) for w in words):
+                extras = [t.text for t in tokens if t.clean not in self._MORE_WORDS]
+                base = " ".join(last_cmd.keywords)
+                return f"{base} {' '.join(extras)}".strip() if extras else base
+
+        # 2. "и телеграм" / "то же самое для браузера" / "and the same for telegram".
+        if len(last_cmd.keywords) >= 2:
+            for cue in self._SAME_CUES:
+                clen = len(cue)
+                if len(words) > clen and tuple(words[:clen]) == cue:
+                    rest = tokens[clen:]
+                    while rest and (rest[0].clean in ("для", "с", "for", "with") or filler(rest[0].clean)):
+                        rest = rest[1:]
+                    if not rest:
+                        continue
+                    rewritten = f"{last_cmd.keywords[0]} {' '.join(t.text for t in rest)}"
+                    r_tokens, r_matches = self.api.manager.match(rewritten)
+                    if (r_matches and not any(m.command.exact for m, _ in r_matches)
+                            and self.api.manager.understood(r_tokens, r_matches, self.api.lang_utils.is_quantity)):
+                        return rewritten
+        return request
 
     def _in_right_layout(self, request) -> str:
         """`request`, or what it reads in the other keyboard layout if only that is a command ("cnjg" is "стоп")."""
@@ -551,10 +609,23 @@ class App:
         return added
 
     def repeat(self, **kwargs):
-        requests = [e.details["request"] for e in self.api.events.history if e.type == "user_request"]
-        # The last request is the "repeat" command itself.
-        if len(requests) >= 2:
-            self.handle(requests[-2])
+        for event in reversed(self.api.events.history):
+            if event.type != "user_request":
+                continue
+            prev = event.details["request"]
+            matches = self.api.manager.find(prev)
+            if any(cmd.action in ("repeat", "repeat_answer") or cmd.exact for cmd, _ in matches):
+                continue
+            self.handle(prev)
+            return
+
+    def repeat_answer(self, **kwargs):
+        last = self.api.speech.last_spoken
+        if last:
+            self.api.say(last)
+        else:
+            fallback = self.config.get("answers", {}).get("nothing_spoken", ["I have not said anything yet, sir."])
+            self.api.say(random.choice(fallback))
 
     @staticmethod
     def stop(**kwargs):
