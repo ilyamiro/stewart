@@ -423,6 +423,17 @@ The user's SoundCloud, by the profile in `plugins.soundcloud.profile` (its name 
 - Other requests that speak of songs, music, tracks or likes go to the agent with a note on `stewart --soundcloud`, so
   that it lists the likes and picks from them ("one of my latest five songs").
 
+### The `clock` plugin — `plugins/clock/`
+
+- Timers are Stewart's own: several at once, spoken when they ring, kept over a restart. Serpantinum's single timer
+  (`serpantinum timer`) counts down to the one that rings first and is reset when they are cancelled.
+- The stopwatch is started and stopped in Serpantinum too (`serpantinum stopwatch`), and its time there is the one said
+  when it stops, so that one started or paused in the shell is stopped by voice as well.
+- The pomodoro is only Serpantinum's (`serpantinum pomodoro`): "запусти / останови / пропусти помодоро", "сколько
+  осталось помодоро". Without Serpantinum, or with one older than its timer commands, Stewart says so.
+- In the desktop app their command counts as it goes, from the `until` and `since` of its view (see `api/shown.py`);
+  `app.shown()` keeps the view to stop it later, when the timer is cancelled or the stopwatch stopped.
+
 ---
 
 ## 8. The Desktop App — `desktop/`

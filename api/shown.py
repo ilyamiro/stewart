@@ -10,6 +10,8 @@ A view is a dict:
   detail   what it was done with ("Telegram")
   code     whether `detail` is a command
   preview  what was opened: title, subtitle, url, image and whether that is a poster (upright)
+  until    the time (as time.time()) it counts down to, in place of `detail` until then: a timer
+  since    the time it counts up from, in place of `detail` while it is there: a stopwatch
 
 A command has its view in commands.yaml (`show:`); its action adds to it with app.show(detail=...).
 """
@@ -102,6 +104,10 @@ class Shown:
             _current.shown = self
             return action(**arguments)
         return run
+
+
+def current() -> "Shown | None":
+    return getattr(_current, "shown", None)
 
 
 def change_current(**more):

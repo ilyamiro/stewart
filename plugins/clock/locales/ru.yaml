@@ -109,7 +109,32 @@ strings:
   stopwatch:
     not_started: Секундомер ещё не был запущен, сэр.
     elapsed: 'Секундомер: {duration}, сэр.'
+  pomodoro:
+    no_shell: Помодоро ведёт Серпантинум, а он не отвечает, сэр.
+    phase: {focus: фокус, short_break: короткий перерыв, long_break: длинный перерыв}
+    started: 'Запустил помодоро: {phase}, осталось {remaining}.'
+    paused: 'Помодоро на паузе: {phase}, осталось {remaining}.'
+    skipped: 'Дальше {phase}, сэр: {remaining}.'
+    running: 'Сейчас {phase}, осталось {remaining}, сэр.'
 commands:
+  pomodoro_on:
+    phrases: [запусти помодоро, начни помодоро, продолжи помодоро]
+    synonyms:
+      запусти: [включи]
+      помодоро: [помидор]
+  pomodoro_off:
+    phrases: [останови помодоро, поставь помодоро на паузу, пауза помодоро, приостанови помодоро]
+    synonyms:
+      останови: [выключи, отключи]
+      помодоро: [помидор]
+  pomodoro_skip:
+    phrases: [пропусти помодоро, пропусти перерыв, пропусти фазу помодоро, следующая фаза помодоро]
+    synonyms:
+      помодоро: [помидор]
+  pomodoro_status:
+    phrases: [сколько осталось помодоро, статус помодоро, что с помодоро]
+    synonyms:
+      помодоро: [помидор]
   stopwatch_off:
     phrases: [останови секундомер, останови учет времени]
   stopwatch_on:

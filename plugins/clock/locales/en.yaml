@@ -112,7 +112,24 @@ strings:
   stopwatch:
     not_started: The stopwatch was not started yet, sir.
     elapsed: '{duration} elapsed, sir.'
+  pomodoro:
+    no_shell: The pomodoro is Serpantinum's, and it does not answer, sir.
+    phase: {focus: focus, short_break: short break, long_break: long break}
+    started: 'Started the pomodoro: {phase}, {remaining} left.'
+    paused: 'The pomodoro is paused: {phase}, {remaining} left.'
+    skipped: 'Next is {phase}, sir: {remaining}.'
+    running: 'It is {phase} now, {remaining} left, sir.'
 commands:
+  pomodoro_on:
+    phrases: [start pomodoro, resume pomodoro]
+    synonyms:
+      start: [begin, run]
+  pomodoro_off:
+    phrases: [stop pomodoro, pause pomodoro]
+  pomodoro_skip:
+    phrases: [skip pomodoro, skip break, skip phase pomodoro, next phase pomodoro]
+  pomodoro_status:
+    phrases: [pomodoro status, how much time left pomodoro, check pomodoro]
   stopwatch_off:
     phrases: [stop stopwatch, stop track time]
     synonyms:

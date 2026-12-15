@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 from tests.helpers import api, plugin
-from utils.lang import en
+from utils.lang import en, ru
 
 
 def command(**parameters):
@@ -169,8 +169,34 @@ class Timer(unittest.TestCase):
         patcher = mock.patch.object(api, "runtime", runtime)
         patcher.start()
         self.addCleanup(patcher.stop)
+        for name in ("_in_shell", "serpantinum"):  # Serpantinum, the desktop shell, is not asked
+            patcher = mock.patch.object(clock, name, return_value=None)
+            setattr(self, name.strip("_"), patcher.start())
+            self.addCleanup(patcher.stop)
 
-    def test_duration(self):
+    def test_shown_in_the_shell_and_the_app(self):
+        from datetime import datetime
+        clock = plugin("clock.actions")
+        current = [datetime(2026, 12, 15, 10, 0, 0)]
+        shown = mock.Mock()
+        with mock.patch.object(clock, "_now", side_effect=lambda: current[0]), \
+                mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "say"), \
+                mock.patch.object(api, "speech"), mock.patch.object(api, "shown", return_value=shown), \
+                mock.patch.object(api, "show") as show:
+            clock.timer("на пять минут")
+            self.assertGreater(show.call_args.kwargs["until"], 0)  # the app counts down
+            clock.timer("на две минуты")
+            # The shell has one timer: the one that rings first
+            self.assertEqual(self.in_shell.call_args_list, [mock.call(("timer", "start", "300s")),
+                                                            mock.call(("timer", "start", "120s"))])
+            current[0] = datetime(2026, 12, 15, 10, 2, 0)
+            clock._tick()
+            self.in_shell.assert_called_with(("timer", "start", "180s"))
+            clock.timer_cancel()
+        self.in_shell.assert_called_with(("timer", "reset"))
+        shown.change.assert_called_with(until=None)  # the cancelled one stops counting
+
+
         clock = plugin("clock.actions")
         for text, seconds in (("на двадцать пять минут", 1500), ("на пять", 300), ("на тридцать секунд", 30),
                               ("один час двадцать минут", 4800), ("на полчаса", 1800), ("через полторы минуты", 90)):
@@ -319,6 +345,58 @@ class Timer(unittest.TestCase):
             say.reset_mock()
             clock.restore_scheduled()
             say.assert_not_called()
+
+
+class StopwatchAndPomodoro(unittest.TestCase):
+    def setUp(self):
+        self.clock = plugin("clock.actions")
+        self.clock._stopwatch_started_at = None
+        self.clock._counting.clear()
+        for target, name in ((self.clock, "_in_shell"), (self.clock, "serpantinum"), (api, "say"), (api, "show"),
+                             (api, "shown")):
+            patcher = mock.patch.object(target, name)
+            setattr(self, name.strip("_"), patcher.start())
+            self.addCleanup(patcher.stop)
+
+    def test_commands(self):
+        from tests.helpers import manager
+        for lang, phrase, action, way in (
+                ("ru", "запусти помодоро", "pomodoro", "on"), ("ru", "поставь помодоро на паузу", "pomodoro", "off"),
+                ("ru", "пропусти перерыв", "pomodoro", "skip"), ("ru", "сколько осталось помодоро", "pomodoro", "status"),
+                ("ru", "поставь на паузу помодоро", "pomodoro", "off"), ("en", "start the pomodoro", "pomodoro", "on"),
+                ("en", "pause the pomodoro", "pomodoro", "off"), ("en", "skip the break", "pomodoro", "skip"),
+                ("ru", "запусти секундомер", "stopwatch", "on")):
+            with self.subTest(phrase):
+                commands = manager(lang)
+                tokens, matches = commands.match(phrase)
+                self.assertTrue(commands.understood(tokens, matches, (ru if lang == "ru" else en).is_quantity))
+                self.assertEqual([(m.command.action, m.command.parameters.get("way")) for m, _ in matches],
+                                 [(action, way)])
+
+    def test_stopwatch_of_the_shell(self):
+        self.serpantinum.return_value = None  # without Serpantinum it counts itself
+        self.clock.stopwatch(command(way="on"))
+        self.in_shell.assert_called_once_with(("stopwatch", "reset"), ("stopwatch", "start"))
+        self.assertIn("since", self.show.call_args.kwargs)
+        self.clock.stopwatch(command(way="off"))
+        self.assertIn("0:00:00", self.show.call_args.kwargs["detail"])
+        self.shown.return_value.change.assert_called_with(since=None, until=None, detail="0:00:00")
+        # Started in the shell, Stewart stops it and says its time
+        self.serpantinum.return_value = json.dumps({"running": True, "elapsedMs": 754000})
+        self.clock.stopwatch(command(way="off"))
+        self.in_shell.assert_called_with(("stopwatch", "pause"))
+        self.assertEqual(self.show.call_args.kwargs["detail"], "0:12:34")
+
+    def test_pomodoro(self):
+        self.serpantinum.return_value = None
+        self.clock.pomodoro(command(way="on"))
+        self.assertIn("Серпантинум", self.say.call_args.args[0])
+        self.serpantinum.side_effect = ["", json.dumps({"running": True, "phase": "focus", "remainingMs": 1500000})]
+        self.clock.pomodoro(command(way="on"))
+        self.assertEqual(self.serpantinum.call_args_list[-2:], [mock.call("pomodoro", "start"),
+                                                                mock.call("pomodoro", "status")])
+        self.assertEqual(self.show.call_args.kwargs["detail"], "фокус")
+        self.assertIn("двадцать пять минут", self.say.call_args.args[0])
 
 
 class DesktopAndMediaTools(unittest.TestCase):

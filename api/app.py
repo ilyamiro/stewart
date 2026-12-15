@@ -17,7 +17,7 @@ from .plugins import load_plugins
 from .runtime import Runtime
 from .services.audio import AudioService
 from .services.desktop import DesktopService
-from .shown import answered_by_current, change_current
+from .shown import answered_by_current, change_current, current
 from .speech import Speech
 
 log = logging.getLogger("API: app")
@@ -174,6 +174,14 @@ class AppAPI:
     def show(**view):
         """Changes the view of the command whose action this is called from, e.g. detail="Telegram" (see api/shown.py)."""
         change_current(**view)
+
+    @staticmethod
+    def shown():
+        """
+        The view of the command whose action this is called from, or None, to change() later, from any thread: when
+        the timer it set rings or is cancelled.
+        """
+        return current()
 
     def play_sound(self, path: str):
         self.speech.play_sound(path)

@@ -9,6 +9,30 @@ stopwatch_on:
   show: {icon: timer, doing: Starting the stopwatch, done: Started the stopwatch}
   parameters:
     way: 'on'
+pomodoro_on:
+  action: pomodoro
+  show: {icon: timer, doing: Starting the pomodoro, done: Started the pomodoro}
+  parameters:
+    way: 'on'
+  tts: true
+pomodoro_off:
+  action: pomodoro
+  show: {icon: timer, doing: Pausing the pomodoro, done: Paused the pomodoro}
+  parameters:
+    way: 'off'
+  tts: true
+pomodoro_skip:
+  action: pomodoro
+  show: {icon: timer, doing: Skipping to the next phase, done: Skipped to the next phase}
+  parameters:
+    way: skip
+  tts: true
+pomodoro_status:
+  action: pomodoro
+  show: {icon: timer, doing: Checking the pomodoro, done: Checked the pomodoro}
+  parameters:
+    way: status
+  tts: true
 timer:
   action: timer
   show: {icon: timer, doing: Setting a timer, done: Set a timer}

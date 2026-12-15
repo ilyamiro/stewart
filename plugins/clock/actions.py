@@ -1,6 +1,13 @@
-"""Time, date, day-of-week calculation, cancellable timers and the stopwatch."""
+"""
+Time, date, day-of-week calculation, cancellable timers, the stopwatch and the pomodoro. Serpantinum, the desktop shell,
+shows the timer that rings first and the stopwatch, and holds the pomodoro.
+"""
+import json
 import logging
+import math
 import re
+import shutil
+import subprocess
 import threading
 import time
 import uuid
@@ -18,6 +25,8 @@ SCHEDULE_KEY = "clock:scheduled"
 _POLL_INTERVAL = 1.0  # short wall-clock checks so sleep doesn't delay rings
 
 _stopwatch_started_at = None
+_shell_lock = threading.Lock()  # Serpantinum is told one thing after another, as it was asked
+_counting = {}  # "stopwatch", "pomodoro": the view that counts, to stop when it stops
 _timers_lock = threading.Lock()
 _active_timers: list[dict] = []
 _scheduler_thread: threading.Thread | None = None
@@ -188,6 +197,54 @@ def _parse_duration(context: str) -> int:
     return app.lang_utils.parse_duration(context)
 
 
+def serpantinum(*arguments) -> str | None:
+    """What `serpantinum ARGUMENTS` prints; None without Serpantinum or with one that has no timers."""
+    if not shutil.which("serpantinum"):
+        return None
+    try:
+        done = subprocess.run(["serpantinum", *arguments], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log.debug(f"serpantinum {' '.join(arguments)}: {e!r}")
+        return None
+    if done.returncode:
+        log.debug(f"serpantinum {' '.join(arguments)}: {done.stderr.strip()}")
+        return None
+    return done.stdout
+
+
+def _in_shell(*commands: tuple):
+    """Runs the Serpantinum commands in order, without waiting for them."""
+    def run():
+        with _shell_lock:
+            for arguments in commands:
+                serpantinum(*arguments)
+    threading.Thread(target=run, daemon=True, name="clock-serpantinum").start()
+
+
+def _shell_state(kind: str) -> dict | None:
+    """Serpantinum's timer, stopwatch or pomodoro: {"running": ..., "remainingMs": ...}, None without it."""
+    with _shell_lock:
+        printed = serpantinum(kind, "status")
+    try:
+        return json.loads(printed) if printed else None
+    except ValueError:
+        return None
+
+
+def _show_soonest():
+    """Serpantinum's one timer counts down to the timer that rings first (caller holds _timers_lock)."""
+    if _active_timers:
+        left = (min(e["ends_at"] for e in _active_timers) - _now()).total_seconds()
+        _in_shell(("timer", "start", f"{max(1, math.ceil(left))}s"))
+
+
+def _counted(kind: str, **view):
+    """The view that counted for `kind` stops counting and shows `view` instead."""
+    shown = _counting.pop(kind, None)
+    if shown:
+        shown.change(since=None, until=None, **view)
+
+
 def _save_scheduled():
     """Persists active timers to app.runtime (caller holds _timers_lock)."""
     serialized = [
@@ -228,6 +285,7 @@ def _tick(now: datetime | None = None) -> list[dict]:
         if due:
             _active_timers[:] = kept
             _save_scheduled()
+            _show_soonest()
     for entry in due:
         try:
             _ring(entry)
@@ -258,16 +316,18 @@ def _ensure_scheduler():
         _scheduler_thread.start()
 
 
-def _schedule_entry(ends_at: datetime, finish_text: str, missed_text: str) -> dict:
+def _schedule_entry(ends_at: datetime, finish_text: str, missed_text: str, shown=None) -> dict:
     entry = {
         "id": str(uuid.uuid4()),
         "ends_at": ends_at,
         "finish_text": finish_text,
         "missed_text": missed_text,
+        "shown": shown,  # the view that counts down to it
     }
     with _timers_lock:
         _active_timers.append(entry)
         _save_scheduled()
+        _show_soonest()
         _ensure_scheduler()
         _scheduler_wake.set()
     return entry
@@ -322,13 +382,14 @@ def timer(context="", **_):
         return
 
     now = _now()
-    app.show(detail=str(timedelta(seconds=total)))
+    app.show(detail=str(timedelta(seconds=total)), until=time.time() + total)
     readable = app.lang_utils.seconds_readable(total, accusative=True)
     app.say(_t("timer.started", duration=readable))
     _schedule_entry(
         now + timedelta(seconds=total),
         _t("timer.finished", duration=readable),
         _t("timer.missed", duration=readable),
+        app.shown(),
     )
 
 
@@ -357,9 +418,13 @@ def timer_cancel(**_):
             _active_timers.clear()
             _save_scheduled()
             _scheduler_wake.set()
+            _in_shell(("timer", "reset"))
     if not timers:
         app.say(_t("timer.none_active"))
         return
+    for entry in timers:
+        if entry.get("shown"):
+            entry["shown"].change(until=None)
     app.say(_t("timer.cancelled" if len(timers) == 1 else "timer.cancelled_many", count=len(timers)))
 
 
@@ -368,11 +433,50 @@ def stopwatch(command, **_):
     global _stopwatch_started_at
     if command.parameters["way"] == "on":
         _stopwatch_started_at = time.time()
-    elif _stopwatch_started_at is None:
-        app.say(_t("stopwatch.not_started"))
-    else:
+        _counted("stopwatch")
+        _counting["stopwatch"] = app.shown()
+        app.show(since=_stopwatch_started_at)
+        _in_shell(("stopwatch", "reset"), ("stopwatch", "start"))
+        return
+
+    # Serpantinum's stopwatch is the one shown, which may have been started or paused there.
+    shell = _shell_state("stopwatch")
+    if shell is not None and (shell.get("running") or _stopwatch_started_at is not None):
+        seconds = int(shell.get("elapsedMs", 0) / 1000)
+        _in_shell(("stopwatch", "pause"))
+    elif _stopwatch_started_at is not None:
         seconds = int(time.time() - _stopwatch_started_at)
-        app.show(detail=str(timedelta(seconds=seconds)))
-        elapsed = app.lang_utils.seconds_readable(seconds)
-        app.say(_t("stopwatch.elapsed", duration=elapsed))
-        _stopwatch_started_at = None
+    else:
+        app.say(_t("stopwatch.not_started"))
+        return
+    _stopwatch_started_at = None
+    _counted("stopwatch", detail=str(timedelta(seconds=seconds)))
+    app.show(detail=str(timedelta(seconds=seconds)))
+    app.say(_t("stopwatch.elapsed", duration=app.lang_utils.seconds_readable(seconds)))
+
+
+_POMODORO = {"on": "start", "off": "pause", "skip": "skip"}
+
+
+@app.action
+def pomodoro(command, **_):
+    """Starts, pauses, skips a phase of or tells the state of Serpantinum's pomodoro."""
+    way = command.parameters["way"]
+    done = ""
+    if way in _POMODORO:
+        with _shell_lock:
+            done = serpantinum("pomodoro", _POMODORO[way])
+    state = _shell_state("pomodoro") if done is not None else None
+    if state is None:
+        app.say(_t("pomodoro.no_shell"))
+        return
+    phase = _t(f"pomodoro.phase.{state.get('phase', 'focus')}")
+    seconds = max(1, round(state.get("remainingMs", 0) / 1000))
+    _counted("pomodoro")
+    if state.get("running"):
+        _counting["pomodoro"] = app.shown()
+        app.show(detail=phase, until=time.time() + seconds)
+    else:
+        app.show(detail=f"{phase}, {timedelta(seconds=seconds)}")
+    key = {"on": "started", "off": "paused", "skip": "skipped"}.get(way, "running" if state.get("running") else "paused")
+    app.say(_t(f"pomodoro.{key}", phase=phase, remaining=app.lang_utils.seconds_readable(seconds)))

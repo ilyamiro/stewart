@@ -86,6 +86,9 @@ serpantinum screenshot: {show: [screenshot, Taking a screenshot, Took a screensh
 serpantinum msg workspace: {show: [workspace, Switching workspace, Switched workspace], with: rest}
 serpantinum lock: {show: [lock, Locking the screen, Locked the screen]}
 serpantinum weather: {show: [weather, Checking the weather, Checked the weather]}
+serpantinum timer: {show: [timer, Using the timer, Used the timer], with: rest}
+serpantinum stopwatch: {show: [timer, Using the stopwatch, Used the stopwatch], with: rest}
+serpantinum pomodoro: {show: [timer, Using the pomodoro, Used the pomodoro], with: rest}
 notify-send: {show: [bell, Showing a notification, Showed a notification], with: rest}
 wl-copy: {show: [clipboard, Copying to the clipboard, Copied to the clipboard]}
 wl-paste: {show: [clipboard, Reading the clipboard, Read the clipboard]}

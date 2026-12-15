@@ -30,6 +30,12 @@ Item {
 
     implicitHeight: layout.implicitHeight
 
+    // 0:05:00, as Python writes a timedelta
+    function clock(seconds: int): string {
+        const two = n => String(n).padStart(2, "0")
+        return `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`
+    }
+
     ColumnLayout {
         id: layout
         width: parent.width
@@ -46,8 +52,24 @@ Item {
                 readonly property string label: (card.state_ === "done" ? part.done : part.doing) ?? ""
                 readonly property color tint: card.state_ === "error" ? Theme.error : card.state_ === "stopped" ? Theme.faint
                                               : part.color ?? Theme.accent
+                // A timer counts down to `until`, a stopwatch up from `since` (seconds, as api/shown.py says).
+                readonly property real until: part.until ?? 0
+                readonly property real since: part.since ?? 0
+                property real now: Date.now() / 1000
+                readonly property bool counting: since > 0 || until > now
                 // The preview has it as its title.
-                readonly property string detail: part.preview ? "" : (part.detail ?? "").replace(/\s+/g, " ")
+                readonly property string detail: part.preview ? ""
+                                                 : since > 0 ? card.clock(Math.floor(now - since))
+                                                 : until > now ? card.clock(Math.ceil(until - now))
+                                                 : (part.detail ?? "").replace(/\s+/g, " ")
+
+                Timer {
+                    running: line.counting
+                    interval: 1000
+                    repeat: true
+                    triggeredOnStart: true
+                    onTriggered: line.now = Date.now() / 1000
+                }
 
                 Layout.maximumWidth: card.width
                 implicitHeight: 44
@@ -113,6 +135,7 @@ Item {
                         font.pixelSize: line.part.code ? 14 : 16
                         font.weight: line.part.code ? Font.Normal : Font.Medium
                         font.family: line.part.code ? Theme.mono : Qt.application.font.family
+                        font.features: line.counting ? {"tnum": 1} : {} // digits that do not jump as they change
                     }
                     Text {
                         Layout.leftMargin: 10
