@@ -10,7 +10,8 @@ restart: whether some of them wait for a restart). On connecting it gets the sta
 
 Received: {"type": "send", "text"}, "stop" (the agent), "new_chat", {"type": "open_chat" / "delete_chat", "id"},
 {"type": "pin_chat", "id", "pinned"},
-"settings", {"type": "set", "key", "value"}, both answered with "settings", and "restart".
+"settings", {"type": "set", "key", "value"}, both answered with "settings", "restart", and from `stewart --phone`
+{"type": "phone", "unpaired"} when what is for the phone changed (see app/phone.py, which serves the phone app).
 """
 import asyncio
 import json
@@ -48,6 +49,8 @@ class Server:
         self._requests = ThreadPoolExecutor(max_workers=1, thread_name_prefix="server")  # one at a time, in order
         self._started = self._values = settings.describe()["values"]  # what this Stewart runs with, and what it has now
         self.api.events.subscribe(self._on_event)
+        from app.phone import Phone  # which uses this module's constants
+        self.phone = Phone(self)
 
     def start(self):
         threading.Thread(target=lambda: asyncio.run(self._serve()), daemon=True, name="Server").start()
@@ -69,6 +72,7 @@ class Server:
             log.error(f"The desktop app cannot connect: {e}")
             return
         self._loop = asyncio.get_running_loop()
+        self._phone = self._loop.create_task(self.phone.serve())  # kept, or it may be collected
         async with server:
             await server.serve_forever()
 
@@ -84,9 +88,10 @@ class Server:
             self._loop.call_soon_threadsafe(self._broadcast, event.type, details)
 
     def _broadcast(self, event_type, details):
-        if not self._clients:
+        if not self._clients and not self.phone.wants(event_type):
             return
         line = _line(event_type, details)
+        self.phone.broadcast(event_type, line)
         for writer in list(self._clients):
             if writer.transport.get_write_buffer_size() > MAX_UNSENT:
                 writer.transport.abort()
@@ -94,21 +99,29 @@ class Server:
                 writer.write(line)
 
     async def _client(self, reader, writer):
-        conversations = self.api.conversations
-        writer.write(_line("status", self._status))
-        writer.write(_line("chats", {"chats": conversations.chats()}))
-        writer.write(_line("chat", {"id": conversations.current, "messages": list(conversations.messages)}))
+        for line in self.greeting():
+            writer.write(line)
         self._clients.add(writer)
         try:
             async for line in reader:
-                self._requests.submit(self._handle, json.loads(line))
+                self.submit(self.handle, json.loads(line))
         except (OSError, ValueError) as e:
             log.warning(f"The desktop app was disconnected: {e}")
         finally:
             self._clients.discard(writer)
             writer.close()
 
-    def _handle(self, message):
+    def greeting(self) -> list:
+        """What an app gets on connecting: the status, the chats and the current chat."""
+        conversations = self.api.conversations
+        return [_line("status", self._status), _line("chats", {"chats": conversations.chats()}),
+                _line("chat", {"id": conversations.current, "messages": list(conversations.messages)})]
+
+    def submit(self, func, message):
+        """Runs func(message) on the thread of the apps' requests, one at a time and in order."""
+        self._requests.submit(func, message)
+
+    def handle(self, message):
         try:
             match message["type"]:
                 case "send":
@@ -128,6 +141,8 @@ class Server:
                     self.api.conversations.delete(message["id"])
                 case "pin_chat":
                     self.api.conversations.pin(message["id"], bool(message["pinned"]))
+                case "phone":
+                    self.phone.changed(unpaired=bool(message.get("unpaired")))
         except Exception:
             log.exception(f"Could not handle {message}")
 

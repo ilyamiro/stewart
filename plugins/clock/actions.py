@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 from num2words import num2words
 
 from api import app
+from utils import phone
 from utils.constants import BEEP_SOUND
 from utils.lang import en, ru
 
@@ -480,3 +481,21 @@ def pomodoro(command, **_):
         app.show(detail=f"{phase}, {timedelta(seconds=seconds)}")
     key = {"on": "started", "off": "paused", "skip": "skipped"}.get(way, "running" if state.get("running") else "paused")
     app.say(_t(f"pomodoro.{key}", phase=phase, remaining=app.lang_utils.seconds_readable(seconds)))
+
+
+PHONE_ABOUT = ("будильн", "разбуд", "подъём", "подъем", "телефон", "alarm", "wake", "phone")
+PHONE_HOW = """Alarms ring on the user's phone (the Stewart app), not on this computer:
+stewart --phone alarm HH:MM [--label TEXT]   the next such time; or 'YYYY-MM-DD HH:MM' for another day
+stewart --phone timer DURATION [--label TEXT]   a timer on the phone (10m, 1h30m), only when they ask for one there
+stewart --phone cancel ALARM_ID | alarms | timers | all
+stewart --phone alarms   the alarms set, as JSON
+stewart --phone notify TEXT   a notification on the phone
+A phone that is not reachable gets them as soon as it is. Then say briefly what was set, with the time."""
+
+
+@app.agent_notes
+def phone_notes(request: str) -> str:
+    """How the agent sets alarms on the phone, for the requests that speak of alarms or the phone."""
+    if not any(word.startswith(PHONE_ABOUT) for word in re.findall(r"\w+", request.lower())) or not phone.token():
+        return ""
+    return f"Now: {datetime.now():%A %Y-%m-%d %H:%M}\n{PHONE_HOW}"

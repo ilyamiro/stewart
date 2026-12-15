@@ -151,6 +151,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 main.py              CLI entry: arguments, startup sound/greeting, STT init, main loop
 app/app.py           App: wake word, command matching, action dispatch, built-in actions
 app/server.py        the Unix socket the desktop app connects to
+app/phone.py         the phone app's connection over Tailscale (see section 9)
 desktop/             the desktop app (C++ and QML, see section 8)
 api/                 AppAPI (`from api import app`) and its services
   app.py             facade: lang, config, actions registry, say(), plugin loading
@@ -171,7 +172,8 @@ utils/               constants (paths, version), logging, system helpers, weathe
                      utils/lang/<lang>.py number & phrase helpers (app.lang_utils),
                      models.py (choosing the agent's model, `stewart --model`),
                      food.py (what the user ate, `stewart --food`), diary.py (the diary in Obsidian, `stewart --diary`),
-                     soundcloud.py (SoundCloud's likes and search played in mpv, `stewart --soundcloud`)
+                     soundcloud.py (SoundCloud's likes and search played in mpv, `stewart --soundcloud`),
+                     phone.py (pairing the phone app, its alarms and what waits for it, `stewart --phone`)
 modules/words2num/   vendored English words→number parser
 config/, data/       configuration and bundled assets (sounds, images, grammar, foods)
 scripts/             standalone tools (speaker signature recording, building the food database)
@@ -495,3 +497,33 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
     (no array constructors), which Qt uses on Wayland.
   - Qt's engine silently skips calls of the form `a?.b[c]()`.
 - `STEWART_SOCKET` sets another socket path for both programs, to try changes next to a running Stewart.
+
+---
+
+## 9. The Phone App
+
+An Android app (a separate repository, `stewart-app`; its `PROMPT.md` has the whole protocol) shows Stewart's
+conversations on the phone, sends it requests, typed or dictated, and does what only the phone can: ring alarms and
+timers and show notifications. It is no assistant of its own: what it is asked goes to Stewart.
+
+```
+phone app  <- JSON lines over TCP ->  this computer's Tailscale address, port 47823 (app/phone.py)  <-  app/server.py
+```
+
+- The phone reaches the computer over the user's Tailscale network, wherever it is. `app/phone.py` listens only on the
+  computer's tailnet address, never on the LAN, and only once a phone is paired; until Tailscale is up it looks again
+  every 30 s. It runs on the desktop socket's event loop and gets the same events (`status`, `chats`, `chat`,
+  `message`, `stream`, not the voice's); its requests run on the same thread as the desktop app's, with
+  `via: "phone"` in their `user` message.
+- Pairing is once: `stewart --phone pair` makes the token (USER_CONFIG_DIR/phone.json, 0600) if there is none and shows
+  it as a QR code and as an `adb shell am start -d 'stewart://pair?…'` command. It stays until `stewart --phone unpair`,
+  which also drops a connected phone. A wrong token is answered with `denied`. Whoever has the token can have the agent
+  run commands, as through the desktop socket: it never leaves this computer and the phone.
+- Both sides keep what they send until the other confirms it: the phone its requests (each with an id, run once however
+  often it arrives), Stewart its commands for the phone (USER_STATE_DIR/phone.json), so that what was asked while the
+  other was away arrives when it is back.
+- Alarms: the agent sets them with `stewart --phone alarm|timer|cancel|alarms|notify`, told how by `plugins/clock`
+  along with the requests that speak of alarms or the phone. The CLI writes the command into the state file and
+  pokes a running Stewart through its socket (`{"type": "phone"}`), which sends it to a connected phone at once.
+  The phone reports its alarms (`alarms`), which is what `stewart --phone alarms` lists along with those on their way.
+

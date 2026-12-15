@@ -200,11 +200,11 @@ class App:
             return None if result == "blank" else result
         return text
 
-    def handle(self, request, early=None, addressed=True, typed=False):
+    def handle(self, request, early=None, addressed=True, typed=False, via=None):
         """
         Runs the commands in `request`, unless a request handler takes it over; `early` lists (command, context)
         pairs of it already run, `addressed` tells whether the user was certainly talking to the assistant, `typed`
-        whether the request was written in the desktop app.
+        whether the request was written in the desktop app, and `via` "phone" if it came from the phone app.
         """
         early = early or []
         if not request and not early:
@@ -229,7 +229,8 @@ class App:
         initial_trace = {"build": BUILD}
         if request.strip() != raw_request.strip():
             initial_trace["read_as"] = request.strip()
-        message = self.api.conversations.add("user", text=raw_request.strip(), trace=initial_trace)
+        message = self.api.conversations.add("user", text=raw_request.strip(), trace=initial_trace,
+                                             **({"via": via} if via else {}))
         self.api.handling(message)
         for command, _ in early:
             (self._shown_early.pop(command, None) or Shown(self.api.conversations, command)).add("done")

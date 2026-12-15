@@ -32,6 +32,7 @@ Options:
   --model [WORDS]         Show or switch the agent's model: --model neon high, --model smarter, --model low
   --food ...              Log and show what was eaten, for the agent (see utils/food.py)
   --diary ...             Write in the diary in Obsidian, for the agent (see utils/diary.py)
+  --phone ...             Pair the phone app, set alarms on the phone (see utils/phone.py)
   --soundcloud ...        List and play SoundCloud likes and tracks, for the agent (see utils/soundcloud.py)
   --settings              Read and change the settings, for the desktop app (see utils/settings.py)
   -v, --version           Show version and exit
@@ -68,6 +69,15 @@ Environment Variables:
         from utils import diary
         try:
             print(json.dumps(diary.run(sys.argv[sys.argv.index("--diary") + 1:]), ensure_ascii=False))
+        except (ValueError, OSError) as e:
+            sys.exit(f"stewart: {e}")
+        sys.exit(0)
+
+    if "--phone" in sys.argv:
+        from utils import phone
+        try:
+            result = phone.run(sys.argv[sys.argv.index("--phone") + 1:])
+            print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False))
         except (ValueError, OSError) as e:
             sys.exit(f"stewart: {e}")
         sys.exit(0)
