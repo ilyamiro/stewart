@@ -12,6 +12,55 @@ strings:
   - It's exactly {hour_words} o'clock, sir.
   - It's {hour_words} o'clock now.
   - The time is {hour_words} o'clock.
+  tell_date:
+    variants:
+    - Today is {day_of_week}, {month} {day}, sir.
+    - It's {day_of_week}, {month} {day}.
+    month:
+      January: January
+      February: February
+      March: March
+      April: April
+      May: May
+      June: June
+      July: July
+      August: August
+      September: September
+      October: October
+      November: November
+      December: December
+    day:
+      1: first
+      2: second
+      3: third
+      4: fourth
+      5: fifth
+      6: sixth
+      7: seventh
+      8: eighth
+      9: ninth
+      10: tenth
+      11: eleventh
+      12: twelfth
+      13: thirteenth
+      14: fourteenth
+      15: fifteenth
+      16: sixteenth
+      17: seventeenth
+      18: eighteenth
+      19: nineteenth
+      20: twentieth
+      21: twenty-first
+      22: twenty-second
+      23: twenty-third
+      24: twenty-fourth
+      25: twenty-fifth
+      26: twenty-sixth
+      27: twenty-seventh
+      28: twenty-eighth
+      29: twenty-ninth
+      30: thirtieth
+      31: thirty-first
   tell_day:
     mapping:
       Monday: Monday
@@ -28,6 +77,9 @@ strings:
     - Happy {day_of_week}! What can I do for you?
     - As of now, it's {day_of_week}.
     - It's a lovely {day_of_week} today, isn't it?
+  day_for_date:
+    result: That's a {day_of_week}, sir.
+    invalid: I couldn't understand that date, sir.
   tell_month:
     mapping:
       January: January
@@ -51,6 +103,20 @@ strings:
     no_duration: I couldn't find a duration in your request. Please try again.
     started: Starting a timer for {duration}.
     finished: Time is up! Your {duration} timer is done.
+    none_active: You have no active timers, sir.
+    status_one: You have {remaining} left on your timer, sir.
+    status_many: 'You have {count} active timers: {list}.'
+    cancelled: Timer cancelled, sir.
+    cancelled_many: All timers cancelled, sir.
+  alarm:
+    no_time: I couldn't find a time for the alarm, sir.
+    started: Alarm set for {time}, sir.
+    finished: Alarm for {time}, sir!
+    none_active: You have no active alarms, sir.
+    status_one: Your alarm is set for {time}, sir.
+    status_many: 'You have {count} active alarms: {list}.'
+    cancelled: Alarm cancelled, sir.
+    cancelled_many: All alarms cancelled, sir.
   stopwatch:
     not_started: The stopwatch was not started yet, sir.
     elapsed: '{duration} elapsed, sir.'
@@ -73,14 +139,49 @@ commands:
     synonyms:
       set: [start]
       timer: [countdown]
+  timer_status:
+    phrases: [list timers, active timers, timer status, check timer, how much time left timer]
+  timer_cancel:
+    phrases: [cancel timer, delete timer, stop timer, cancel all timers]
+  alarm:
+    phrases: [set alarm, alarm, wake up]
+  alarm_status:
+    phrases: [list alarms, active alarms, alarm status, check alarm, what alarms, what alarms set]
+  alarm_cancel:
+    phrases: [cancel alarm, delete alarm, turn off alarm, disable alarm, cancel all alarms]
   tell_time:
     phrases: [tell time, what time, current time, how much time]
+    synonyms:
+      tell: [say]
+  tell_date:
+    phrases: [tell date, what date, what date today, current date]
     synonyms:
       tell: [say]
   tell_day:
     phrases: [tell day, what day, what day today, what day week, current day, day of week]
     synonyms:
       tell: [say]
+  day_for_month:
+    phrases: [what day week, what day]
+    links:
+      january: [january]
+      february: [february]
+      march: [march]
+      april: [april]
+      may: [may]
+      june: [june]
+      july: [july]
+      august: [august]
+      september: [september]
+      october: [october]
+      november: [november]
+      december: [december]
+  day_relative:
+    phrases: [what day week, what day]
+    links:
+      yesterday: [yesterday]
+      tomorrow: [tomorrow]
+      day_after_tomorrow: [day after tomorrow]
   tell_month:
     phrases: [tell month, what month, current month, which month]
     synonyms:

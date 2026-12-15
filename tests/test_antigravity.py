@@ -38,7 +38,11 @@ class Understood(unittest.TestCase):
             # everyday Russian phrases that used to hit the agent
             "какая сегодня погода", "сколько градусов", "который час", "какой сегодня день недели",
             "таймер на пять минут", "громче", "тише", "громкость пятьдесят", "ярче", "темнее",
-            "сколько заряда", "открой гитхаб", "открой переводчик", "поставь на паузу"))
+            "сколько заряда", "открой гитхаб", "открой переводчик", "поставь на паузу",
+            # dates, day-of-week, timers, alarms
+            "какое сегодня число", "какой день недели двадцать пятого декабря", "какой день недели завтра",
+            "отмени таймер", "сколько осталось на таймере", "поставь будильник в половине восьмого",
+            "разбуди меня в семь утра", "отмени будильник"))
         self.check("en", en, True, (
             "open telegram", "um okay open telegram", "set a timer for twenty five minutes", "please open the browser",
             "set timer for half an hour", "set timer for a minute", "set volume to fifty percent",
@@ -47,7 +51,10 @@ class Understood(unittest.TestCase):
             # everyday English phrases that used to hit the agent
             "what's the weather", "how is the weather", "what is the temperature", "what day is today",
             "timer for five minutes", "louder", "quieter", "volume 50", "mute", "unmute", "pause",
-            "brighter", "dimmer", "how much battery", "restart computer", "open github", "open translate"))
+            "brighter", "dimmer", "how much battery", "restart computer", "open github", "open translate",
+            # dates, day-of-week, timers, alarms
+            "what's today's date", "what day of the week is december 25", "what day is tomorrow",
+            "cancel timer", "list timers", "set an alarm for half past seven", "wake me up at 8 pm", "cancel alarm"))
 
     def test_more_than_commands(self):
         self.check("ru", ru, False, (
@@ -59,11 +66,13 @@ class Understood(unittest.TestCase):
             "открой телеграм через десять минут", "закрой два окна", "закрой третье окно",
             "погода на три дня", "сделай скриншот через пять секунд",
             # rejected corrections must not run
-            "открой ютуб, нет, не надо", "открой ютуб, нет, напиши маме"))
+            "открой ютуб, нет, не надо", "открой ютуб, нет, напиши маме",
+            "какой день недели когда я пошёл в школу"))
         self.check("en", en, False, (
             "don't open telegram", "open telegram and write to mom", "what is in my downloads",
             "close two windows", "open telegram in ten minutes", "weather for three days",
-            "did you close the window", "how do i close the window", "open youtube, no, never mind"))
+            "did you close the window", "how do i close the window", "open youtube, no, never mind",
+            "what day is my dentist appointment"))
 
 
 class RequestHandlers(unittest.TestCase):

@@ -93,6 +93,9 @@ _EXTRA_QUANTITIES = {
     "полчаса", "полминуты", "полсекунды", "полтора", "полторы", "полутора",
     "половина", "половину", "половине", "половиной", "четверть", "пара", "пару",
     "максимум", "минимум", "максимальный", "минимальный", "предел",
+    "утра", "вечера", "ночи", "полпервого", "полвторого", "полтретьего", "полчетвертого",
+    "полпятого", "полшестого", "полседьмого", "полвосьмого", "полдевятого",
+    "полдесятого", "полодиннадцатого", "полдвенадцатого",
 }
 _DURATION_UNITS = {"день": 86400, "час": 3600, "минута": 60, "секунда": 1}
 _COMPOUND_DURATIONS = {"полчаса": 1800, "полминуты": 30, "полсекунды": 1}
@@ -127,13 +130,21 @@ def _ordinal_value(word: str):
 
 
 def find_ordinal(text: str):
-    """First ordinal or cardinal number in `text` (for workspaces, clock hours, dates), or None."""
+    """First ordinal or cardinal number in `text`, combining compound ordinals ("двадцать пятого" -> 25), or None."""
+    pending = None
     for word in re.findall(r"[а-яё]+|\d+", (text or "").lower()):
         if word.isdigit():
             return int(word)
-        value = _ordinal_value(word)
-        if value is not None:
-            return value
+        ord_val = _ordinal_value(word)
+        if ord_val is not None:
+            if pending is not None and pending % 10 == 0 and pending >= 20 and 1 <= ord_val <= 9:
+                return pending + ord_val
+            return ord_val
+        card_val = _cardinal_value(word)
+        if card_val is not None:
+            pending = card_val if pending is None else (pending + card_val if _can_combine(pending, card_val) else card_val)
+        else:
+            pending = None
     nums = find_num(text)
     return nums[0] if nums else None
 
