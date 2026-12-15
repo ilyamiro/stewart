@@ -8,7 +8,7 @@ from utils.constants import DEFAULT_PLUGINS_DIR, USER_CONFIG_DIR, USER_PLUGINS_D
 from utils.lang import lang_helpers
 from utils.system import load_lang, load_yaml
 
-from .commands import Command, Manager
+from .commands import Command, Manager, register_validator
 from .conversations import Conversations
 from .events import Event, EventLogger
 from .locales import Locales
@@ -61,7 +61,7 @@ class AppAPI:
         self.lang_utils = lang_helpers(self.lang)
 
         self.runtime = Runtime()
-        self.manager = Manager(self.lang_utils.stem)
+        self.manager = Manager(self.lang_utils.stem, lang=self.lang)
         self.Command = Command
         self.Event = Event
         self.events = EventLogger()
@@ -79,10 +79,14 @@ class AppAPI:
         user_commands = USER_CONFIG_DIR / "commands" / f"{self.lang}.yaml"
         self.user_commands = (load_yaml(str(user_commands)) if user_commands.exists() else None) or {}
 
-    def action(self, func: Callable) -> Callable:
-        """Registers `func` as the action named after it. Actions are called as func(command=, context=, history=)."""
-        self.actions[func.__name__] = func
-        return func
+    def action(self, func: Callable = None, *, accepts: Callable = None) -> Callable:
+        """Registers `func` as the action named after it. Optional `accepts(context, lang)` gates `understood()`."""
+        def register(fn: Callable) -> Callable:
+            self.actions[fn.__name__] = fn
+            if accepts is not None:
+                register_validator(fn.__name__, accepts)
+            return fn
+        return register(func) if func is not None else register
 
     def on_start(self, func: Callable) -> Callable:
         """Registers `func` to be called without arguments once every plugin and command is loaded."""

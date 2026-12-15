@@ -45,8 +45,12 @@ _ORDINAL_NUMBERS = {
     "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
     "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14,
     "fifteenth": 15, "sixteenth": 16, "seventeenth": 17, "eighteenth": 18,
-    "nineteenth": 19, "twentieth": 20, "thirtieth": 30,
+    "nineteenth": 19, "twentieth": 20, "thirtieth": 30, "fortieth": 40,
+    "fiftieth": 50, "sixtieth": 60, "seventieth": 70, "eightieth": 80,
+    "ninetieth": 90, "hundredth": 100,
 }
+
+_SCALE_WORDS = {"thousand": 1000, "million": 1_000_000, "billion": 1_000_000_000}
 
 _DURATION_UNITS = {
     "day": 86400, "days": 86400,
@@ -84,39 +88,57 @@ def find_ordinal(text: str):
 def find_num(text):
     """The numbers in `text`, in order: "one hour twenty five minutes" -> [1, 25]."""
     numbers = []
+    total = 0
     current = None  # the number being read, e.g. 20 after "twenty"
+    last_scale = None
     words = re.findall(r"[a-z]+|\d+", (text or "").lower())
+
+    def flush():
+        nonlocal total, current, last_scale
+        if current is not None or last_scale is not None:
+            numbers.append(total + (current or 0))
+            total = 0
+            current = None
+            last_scale = None
+
     for i, word in enumerate(words):
+        if word in _SCALE_WORDS:
+            scale = _SCALE_WORDS[word]
+            if last_scale is not None and scale >= last_scale:
+                if current is not None:
+                    numbers.append(total)
+                    total = current * scale
+                    current = None
+                else:
+                    flush()
+                    total = scale
+            else:
+                mult = current if current is not None else 1
+                total += mult * scale
+                current = None
+            last_scale = scale
+            continue
         value = _WORD_NUMBERS.get(word)
         if word == "hundred":
             if current is not None and 1 <= current <= 9:
                 current *= 100
                 continue
             value = 100
-        elif word == "thousand":
-            if current is not None and 1 <= current < 1000:
-                current *= 1000
-                continue
-            value = 1000
         elif word == "and" and current and current % 100 == 0 and words[i + 1:i + 2] and words[i + 1] in _WORD_NUMBERS:
             continue  # "one hundred and twenty"
         if value is None:
-            if current is not None:
-                numbers.append(current)
-                current = None
+            flush()
             if word.isdigit():
                 numbers.append(int(word))
         elif current and 0 < value and (
-                (current % 1000 == 0 and value < 1000)
-                or (current % 100 == 0 and value < 100)
+                (current % 100 == 0 and value < 100)
                 or (current % 100 >= 20 and current % 10 == 0 and value < 10)):
             current += value
         else:
             if current is not None:
-                numbers.append(current)
+                flush()
             current = value
-    if current is not None:
-        numbers.append(current)
+    flush()
     return numbers
 
 
