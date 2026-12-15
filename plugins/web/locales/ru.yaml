@@ -19,8 +19,11 @@ commands:
   open_site:
     phrases: [открой]
     synonyms:
+      открой: [запусти]
       инстаграм: [инст]
       ютуб: [ютюб]
+      почту: [гмейл, джимейл]
+      википедию: [вики]
     links:
       facebook: [фейсбук]
       google: [гугл]
@@ -30,3 +33,9 @@ commands:
       web_telegram: [веб телеграм]
       youtube: [ютуб]
       documentation: [документацию]
+      github: [гитхаб]
+      wikipedia: [википедию]
+      reddit: [реддит]
+      maps: [карты, гугл карты]
+      drive: [гугл диск]
+      translate: [переводчик]

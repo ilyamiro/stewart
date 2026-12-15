@@ -40,12 +40,22 @@ _asked = False  # whether it was a question
 _told = time.time()  # commands run since then are unknown to the agent
 
 
+_NON_APP_BINS = {"killall", "pkill", "gio", "bluetoothctl", "sudo", "serpantinum"}
+
+
 def _programs() -> str:
     """The programs the voice commands start: "открой телеграм: Telegram"."""
     programs = {}
     for command in app.manager.commands:
-        if command.action == "launch_app":
-            programs.setdefault(" ".join(command.parameters["command"]), " ".join(command.keywords))
+        if command.action != "launch_app":
+            continue
+        cmd = command.parameters.get("command")
+        if not cmd:
+            continue
+        words = cmd if isinstance(cmd, list) else str(cmd).split()
+        if not words or words[0] in _NON_APP_BINS:
+            continue
+        programs.setdefault(" ".join(words), " ".join(command.keywords))
     return "\n".join(f"{said}: {program}" for program, said in programs.items())
 
 

@@ -18,6 +18,8 @@ commands:
     phrases: [open]
     synonyms:
       instagram: [insta]
+      mail: [gmail]
+      wikipedia: [wiki]
     links:
       facebook: [facebook]
       google: [google]
@@ -27,3 +29,9 @@ commands:
       web_telegram: [web telegram]
       youtube: [youtube]
       documentation: [documentation]
+      github: [github]
+      wikipedia: [wikipedia]
+      reddit: [reddit]
+      maps: [maps, google maps]
+      drive: [google drive]
+      translate: [translate, translator]

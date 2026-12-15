@@ -63,12 +63,12 @@ strings:
     - With {temperature}, summer is in full blast—don't forget sunscreen!
 commands:
   temperature:
-    phrases: [temperature outside]
+    phrases: [temperature outside, what temperature, temperature, how many degrees]
     synonyms:
       temperature: [temp]
   weather:
-    phrases: [weather]
+    phrases: [weather, what weather, how weather, weather today, weather outside, what weather today]
   forecast:
-    phrases: [weather tomorrow, forecast]
+    phrases: [weather tomorrow, what weather tomorrow, forecast, weather forecast, forecast tomorrow]
     synonyms:
       weather: [forecast]

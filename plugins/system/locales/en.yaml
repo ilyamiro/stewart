@@ -142,50 +142,46 @@ strings:
     - Your battery voltage is currently {voltage}.
 commands:
   battery:
-    phrases: [battery]
+    phrases: [battery, battery level, battery percentage, how much battery, what battery]
     synonyms:
       battery: [power]
   brightness_up:
-    phrases: [increase brightness, turn up brightness, make it brighter, brighter screen]
+    phrases: [increase brightness, turn up brightness, make brighter, brighter screen, brightness up, brighter]
     synonyms:
       increase: [raise]
-    responses: ['Right away, sir', 'Brightness increased, sir']
+    responses: ['Right away, sir.', 'Brightness increased, sir.']
   brightness_down:
-    phrases: [decrease brightness, turn down brightness, make it dimmer, dim the screen]
+    phrases: [decrease brightness, turn down brightness, make dimmer, dim screen, brightness down, dimmer, darker]
     synonyms:
       decrease: [lower, reduce]
-    responses: ['Right away, sir', 'Brightness decreased, sir', 'Dimmed it, sir']
+    responses: ['Right away, sir.', 'Brightness decreased, sir.', 'Dimmed it, sir.']
   brightness_set:
-    phrases: [set brightness]
+    phrases: [set brightness, brightness]
     synonyms:
       set: [make, put]
-    responses: ['Right away, sir', 'Yes, sir']
+    responses: ['Right away, sir.', 'Yes, sir.']
   backlight_on:
     phrases: [turn on backlight, enable backlight, turn on keyboard light]
     synonyms:
       backlight: [backlighting]
-    responses: ['Turned on the keyboard backlight, sir', 'Backlight is on, sir', 'Done, sir']
+    responses: ['Turned on the keyboard backlight, sir.', 'Backlight is on, sir.', 'Done, sir.']
   backlight_off:
     phrases: [turn off backlight, disable backlight, turn off keyboard light]
     synonyms:
       backlight: [backlighting]
-    responses: ['Turned it off, sir', 'Backlight is off, sir', 'Done, sir']
+    responses: ['Turned it off, sir.', 'Backlight is off, sir.', 'Done, sir.']
   power_off:
     phrases:
     - turn computer off
     - shut computer down
     - shut down
-    - shut down computer
-    - turn off computer
-    responses: ['Turning computer off, sir', 'Yes, sir, right away', Computer is going to be shutdown]
+    responses: ['Turning computer off, sir.', 'Yes, sir, right away.']
   power_off_now:
     phrases:
     - turn computer off now
     - shut computer down now
     - shut down now
-    - shut down computer now
-    - turn off computer now
-    responses: ['Turning computer off, sir', 'Yes, sir, right away', Computer is going to be shutdown]
+    responses: ['Turning computer off, sir.', 'Yes, sir, right away.']
   power_off_cancel:
     phrases:
     - stop computer shutdown
@@ -193,31 +189,22 @@ commands:
     - stop shutdown
     - dont shutdown
     - no shutdown
-    responses: ['Stopped the shutdown, sir', 'Yes, the shutdown was cancelled']
+    responses: ['Stopped the shutdown, sir.', 'Yes, the shutdown was cancelled.']
   reboot:
-    phrases: [reload computer, reload pc, reload the computer]
+    phrases: [reload computer, reload pc, reboot computer, reboot pc, restart computer, restart pc]
     synonyms:
       computer: [laptop, system]
-    responses:
-    - Reloading, sir
-    - Yes, sir, right away
-    - Computer is going to be shutdown and booted up again
+    responses: ['Restarting, sir.', 'Yes, sir, right away.']
   reboot_now:
-    phrases: [reload computer now, reload pc now, reload the computer now]
+    phrases: [reload computer now, reload pc now, reboot computer now, reboot pc now, restart computer now, restart pc now]
     synonyms:
       computer: [laptop, system]
-    responses:
-    - Reloading, sir
-    - Yes, sir, right away
-    - Computer is going to be shutdown and booted up again
+    responses: ['Restarting, sir.', 'Yes, sir, right away.']
   reboot_cancel:
-    phrases: [stop computer reload, stop the reload, stop reload]
+    phrases: [stop computer reload, stop reload, cancel reboot, cancel restart, stop reboot, stop restart]
     synonyms:
       computer: [laptop, system]
-    responses:
-    - Stopped the reload, sir
-    - Yes, the reload was stopped
-    - Computer is not going to be shut down
+    responses: ['Stopped the restart, sir.', 'Yes, the restart was cancelled.']
   power_confirm:
     phrases: [confirm]
   battery_health:

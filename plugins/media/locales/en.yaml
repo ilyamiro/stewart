@@ -9,71 +9,52 @@ commands:
       play: [start]
       relaxing: [chill, calm]
   play_pause:
-    phrases: [pause video, pause music, pause playback, resume video, resume playback]
+    phrases: [pause, resume, pause video, pause music, pause playback, resume video, resume playback]
     synonyms:
       pause: [unpause]
       video: [playback]
-    responses:
-    - Yes, sir
-    - Paused it, sir
-    - Stopped the video, sir
-    - Paused the video, sir
-    - The video was put on hold.
+    responses: ['Yes, sir.', 'Done, sir.', 'Right away, sir.']
   next_track:
     phrases: [next video, next track, skip song, next song]
     synonyms:
       next: [following]
       video: [one, track, song]
-    responses: ['Yes, sir', 'Next video, sir', 'Switched it, sir', 'Next, sir']
+    responses: ['Yes, sir.', 'Switched it, sir.', 'Next, sir.']
   previous_track:
     phrases: [previous video, previous track, last song]
     synonyms:
       previous: [last]
       video: [one, track, song]
-    responses: ['Yes, sir', 'Previous video, sir', 'Switched it, sir', 'Turned on a previous video, sir']
+    responses: ['Yes, sir.', 'Switched it, sir.', 'Going back, sir.']
   music_stop:
-    phrases: [turn off music, stop music, stop the music]
-    responses: ['Of course, sir', 'Killed the music process, sir']
+    phrases: [turn off music, stop music]
+    responses: ['Of course, sir.', 'Stopped the music, sir.']
   music_pause:
-    phrases: [pause the music]
-    synonyms:
-      music: [audio]
+    phrases: [pause audio]
   music_resume:
     phrases: [resume music, start music again]
     synonyms:
       music: [audio]
   volume_up:
-    phrases:
-    - turn volume up
-    - turn up volume
-    - increase volume
-    - increased volume
-    - make it louder
-    - make louder
-    - turn up
-    - turn it up
-    responses: ['Right away, sir', 'Volume was increased, sir']
+    phrases: [turn volume up, increase volume, make louder, turn up, volume up, louder]
+    responses: ['Right away, sir.', 'Volume increased, sir.']
   volume_down:
-    phrases:
-    - turn volume down
-    - turn down volume
-    - decrease volume
-    - make it quieter
-    - make it quiet
-    responses: ['Right away, sir', 'Volume was decreased, sir', 'Turned it down, sir']
+    phrases: [turn volume down, decrease volume, make quieter, make quiet, turn down, volume down, quieter, softer]
+    responses: ['Right away, sir.', 'Volume decreased, sir.', 'Turned it down, sir.']
   volume_set:
-    phrases: [set volume]
+    phrases: [set volume, volume]
     synonyms:
       set: [make]
-    responses: ['Right away, sir', 'Yes, sir']
+    responses: ['Right away, sir.', 'Yes, sir.']
   mute:
-    phrases: [mute volume]
+    phrases: [mute, mute volume, turn off sound]
     synonyms:
       mute: [disable, silence]
+      volume: [sound, audio]
   unmute:
-    phrases: [enable volume]
+    phrases: [unmute, enable volume, turn on sound]
     synonyms:
-      volume: [sound]
+      volume: [sound, audio]
   bass_boost:
     phrases: [boost bass, turn up the bass, add more bass, enhance the bass]
   sound_normal:

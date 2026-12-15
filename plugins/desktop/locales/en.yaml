@@ -12,18 +12,18 @@ commands:
     phrases: [open files, open system files]
     synonyms:
       open: [start]
-    responses: ['Opened files, sir', 'Opened the file system for you, sir', Files are opened]
+    responses: ['Opened files, sir.', 'Opened the file manager, sir.']
   empty_trash:
-    phrases: [empty trash, clear trash, empty the recycle bin]
+    phrases: [empty trash, clear trash, empty recycle bin]
     synonyms:
       trash: [bin]
-    responses: ['Emptied the trash, sir', 'The trash is empty, sir', 'Deleted, sir']
+    responses: ['Emptied the trash, sir.', 'The trash is empty, sir.']
   bluetooth_on:
-    phrases: [enable bluetooth, turn bluetooth on, turn on bluetooth]
-    responses: ['Bluetooth was activated, sir', 'Enabled, sir']
+    phrases: [enable bluetooth, turn bluetooth on]
+    responses: ['Bluetooth activated, sir.', 'Enabled, sir.']
   bluetooth_off:
-    phrases: [disable bluetooth, turn off bluetooth, turn bluetooth off]
-    responses: ['Bluetooth was diactivated, sir', 'Disabled, sir']
+    phrases: [disable bluetooth, turn bluetooth off]
+    responses: ['Bluetooth deactivated, sir.', 'Disabled, sir.']
   speaker_connect:
     phrases: [connect to speaker, connect to the speaker, connect speaker]
     responses: ['Connected, sir', 'Activated it, sir']
@@ -126,7 +126,7 @@ commands:
       terminal: [console]
       video: [videos]
     links:
-      browser: [browser]
+      browser: [browser, firefox]
       calendar: [calendar]
       chess: [chess]
       clipboard: [clipboard]
@@ -135,7 +135,7 @@ commands:
       documents: [documents]
       downloads: [downloads]
       launcher: [launcher, software center]
-      libra_office: [libra office]
+      libra_office: [libra office, libre office, libreoffice, writer]
       music: [music]
       notes: [notes, obsidian]
       pictures: [pictures]
@@ -143,7 +143,7 @@ commands:
       settings: [settings]
       steam: [steam]
       telegram: [telegram]
-      terminal: [terminal]
+      terminal: [terminal, kitty]
       video: [video]
       logs: [logs]
   close_app:
