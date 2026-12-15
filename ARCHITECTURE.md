@@ -130,7 +130,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 - The desktop app changes these files (section 8); they can still be edited by hand. `config/settings.yaml` describes
   each setting for it: a key added to `config.yaml` needs an entry there (a test checks this).
 - Language files: `config/langs/<lang>.yaml` — `specifications` (triggers, STT), `answers`, and the
-  phrases of the built-in commands (`repeat`, `stop`, `sleep`, `grammar_restrict`; their data is in
+  phrases of the built-in commands (`repeat`, `repeat_answer`, `stop`, `sleep`, `grammar_restrict`; their data is in
   `config/commands.yaml`, see section 6). The user changes `specifications` in `config.yaml`, under
   `specifications.<lang>`.
 - User command phrases: `~/.config/stewart/commands/<lang>.yaml` — per plugin (`core` for the built-in
@@ -216,7 +216,8 @@ weather:
   show: {icon: weather, doing: Checking the weather, done: Checked the weather}  # in the desktop app
   parameters: {}       # optional, passed as command.parameters
   tts: true            # the action speaks itself; otherwise a `responses` entry is said
-  exact: true          # optional: no fuzzy word matches, ignored after "not" (shutdown, reboot)
+  exact: true          # optional: no fuzzy word matches (shutdown, reboot)
+  quantity: true       # optional: accepts numbers, units, ordinals or durations in its context
 open_site:             # one command per link: parameters[parameter] = the link's value
   action: browser
   parameter: url
@@ -236,10 +237,13 @@ Phrases need no variants for word endings: in commands of several words, words w
 `app.lang_utils.stem()` stand for each other, so "включи свободной режим" runs "включи свободный режим". The form said
 exactly is preferred when two commands differ only in it. Left out are one-word commands, `exact` commands, words under
 four letters, and verb forms that mean something else than the order ("выключись", "выключен", "выключил" for
-"выключи"). English `stem()` changes nothing.
+"выключи"). English `stem()` changes nothing. All commands are ignored when negated ("не закрывай окно", "don't lock
+screen") or asked about as a question ("как закрыть окно", "how to close window"), unless the negation or question word
+is part of the command's own keywords. Mid-utterance self-corrections ("открой ютуб, нет, телеграм") keep only the
+replacement, and shared-verb pairs ("открой ютуб и телеграм") expand to both commands.
 
-A request that is a command only when read in the other keyboard layout runs it: "cnjg" is "стоп" (`other_layout()` of
-`utils/lang/ru.py`).
+A request that is a command only when read in the other keyboard layout runs it: "cnjg" is "стоп", "ыещз" is "stop"
+(`other_layout()` of `utils/lang/ru.py` and `utils/lang/en.py`).
 
 ```yaml
 strings:
@@ -273,7 +277,8 @@ on a change subscribes to the event `setting` (`key`, `value`), published after 
 - `@app.request_handler`: called for each request before its commands run, as
   `func(request, commands=, understood=, addressed=, typed=) -> bool`; returning `True` takes the request over and none of
   its commands run. `understood` (`Manager.understood()`) is true when the commands account for every word said,
-  apart from fillers (`filler()`: by part of speech in Russian), quantities and the free text of `continues` commands; `addressed` is false when no wake word
+  apart from fillers (`filler()`: by part of speech in Russian), quantities on commands marked `quantity: true`, and the
+  free text of `continues` commands; `addressed` is false when no wake word
   is required and none was said; `typed` is true for a request written in the desktop app. Handlers must return at once and work in their own thread.
   A handler that takes a request records why with `app.trace(route=..., why=...)`, which returns the request's message
   for `app.conversations.trace()` later.

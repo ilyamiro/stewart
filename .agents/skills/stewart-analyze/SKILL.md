@@ -141,7 +141,9 @@ A fix that fails here is taken back, not kept in the hope that it helps.
   `filler()` there decides which words mean nothing: Russian ones by their part of speech (interjections, particles,
   prepositions, parenthetical words, the pronouns of the speaker and listener), so do not list single words of those.
   `FILLERS` holds only what the part of speech cannot tell from words that change the request ("отлично", but not
-  "завтра"), and `MEANINGFUL` the exceptions the other way ("не", "все").
+  "завтра"), and `MEANINGFUL` the exceptions the other way ("не", "все", "максимум"). Quantities (`is_quantity()`) are
+  only accepted on commands marked `quantity: true` in `commands.yaml`. Mid-utterance self-corrections ("открой ютуб,
+  нет, телеграм") and shared-verb pairs ("открой ютуб и телеграм") are resolved in `Manager.match()`.
 - Word order does not matter to the matcher, and words with the same stem stand for each other: phrases that differ only
   in these are needless.
 - Topics match the beginnings of words, so each verb form needs its own: "написал" does not cover "написать". `ADDING` in
