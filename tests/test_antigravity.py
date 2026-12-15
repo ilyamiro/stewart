@@ -34,12 +34,20 @@ class Understood(unittest.TestCase):
             "установи громкость до пятидесяти", "поставь таймер на полчаса", "поставь таймер на полторы минуты",
             "установи яркость на минимум", "выключи компьютер через полчаса",
             # self-corrections and shared-verb conjunctions
-            "открой ютуб, нет, телеграм", "сделай громче, нет, тише", "открой ютуб и телеграм"))
+            "открой ютуб, нет, телеграм", "сделай громче, нет, тише", "открой ютуб и телеграм",
+            # everyday Russian phrases that used to hit the agent
+            "какая сегодня погода", "сколько градусов", "который час", "какой сегодня день недели",
+            "таймер на пять минут", "громче", "тише", "громкость пятьдесят", "ярче", "темнее",
+            "сколько заряда", "открой гитхаб", "открой переводчик", "поставь на паузу"))
         self.check("en", en, True, (
             "open telegram", "um okay open telegram", "set a timer for twenty five minutes", "please open the browser",
             "set timer for half an hour", "set timer for a minute", "set volume to fifty percent",
             "ummm would you please open telegram", "hello sure close the window", "what's the time",
-            "open youtube and telegram", "open youtube, no, telegram"))
+            "open youtube and telegram", "open youtube, no, telegram",
+            # everyday English phrases that used to hit the agent
+            "what's the weather", "how is the weather", "what is the temperature", "what day is today",
+            "timer for five minutes", "louder", "quieter", "volume 50", "mute", "unmute", "pause",
+            "brighter", "dimmer", "how much battery", "restart computer", "open github", "open translate"))
 
     def test_more_than_commands(self):
         self.check("ru", ru, False, (
@@ -237,3 +245,10 @@ class Routing(unittest.TestCase):
             self.assertTrue(trace.call_args.kwargs["why"].startswith("the reply to its question"))
             self.assertFalse(self.takes(understood=True, action="agent_stop"))
             self.assertFalse(self.takes(understood=True, action="stop"))
+
+    def test_programs_filters_non_apps(self):
+        listed = self.actions._programs()
+        self.assertIn("Telegram", listed)
+        self.assertNotIn("killall", listed)
+        self.assertNotIn("bluetoothctl", listed)
+        self.assertNotIn("gio trash", listed)

@@ -137,9 +137,13 @@ def _fetch_song(href: str, title: str):
 
 @app.action
 def play_song(context="", **_):
-    log.info(f"Searching music sources for {context}")
-    app.show(detail=context)
-    for result in _get_ytmusic().search(context, filter="videos"):
+    query = (context or "").strip()
+    if not query:
+        app.say(app.locales.translate("media", "song.not_found"))
+        return
+    log.info(f"Searching music sources for {query}")
+    app.show(detail=query)
+    for result in _get_ytmusic().search(query, filter="videos"):
         if not result or not result.get("videoId"):
             continue
         artist = result["artists"][0]["name"] if result.get("artists") else "Unknown"

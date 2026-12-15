@@ -70,7 +70,7 @@ commands:
     - The time is being tracked, sir
     - The stopwatch started, sir
   timer:
-    phrases: [set timer, count]
+    phrases: [set timer, timer, count]
     synonyms:
       set: [start]
       timer: [countdown]
@@ -79,7 +79,7 @@ commands:
     synonyms:
       tell: [say]
   tell_day:
-    phrases: [tell day, what day, current day, day of week]
+    phrases: [tell day, what day, what day today, what day week, current day, day of week]
     synonyms:
       tell: [say]
   tell_month:
