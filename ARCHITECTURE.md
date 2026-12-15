@@ -217,7 +217,7 @@ weather:
   parameters: {}       # optional, passed as command.parameters
   tts: true            # the action speaks itself; otherwise a `responses` entry is said
   exact: true          # optional: no fuzzy word matches (shutdown, reboot)
-  quantity: true       # optional: accepts numbers, units, ordinals or durations in its context
+  quantity: percent    # optional: typed quantity kind (percent, duration, time, ordinal, date)
 open_site:             # one command per link: parameters[parameter] = the link's value
   action: browser
   parameter: url
@@ -239,11 +239,13 @@ exactly is preferred when two commands differ only in it. Left out are one-word 
 four letters, and verb forms that mean something else than the order ("выключись", "выключен", "выключил" for
 "выключи"). English `stem()` changes nothing. All commands are ignored when negated ("не закрывай окно", "don't lock
 screen") or asked about as a question ("как закрыть окно", "how to close window"), unless the negation or question word
-is part of the command's own keywords. Mid-utterance self-corrections ("открой ютуб, нет, телеграм") keep only the
+is part of the command's own keywords. Polite telling lead-ins ("скажи", "подскажи", "tell me") are accepted before
+commands that answer a question. Mid-utterance self-corrections ("открой ютуб, нет, телеграм") keep only the
 replacement, and shared-verb pairs ("открой ютуб и телеграм") expand to both commands.
 
 A request that is a command only when read in the other keyboard layout runs it: "cnjg" is "стоп", "ыещз" is "stop"
-(`other_layout()` of `utils/lang/ru.py` and `utils/lang/en.py`).
+(`other_layout()` of `utils/lang/ru.py` and `utils/lang/en.py`). When a follow-up or layout fix rewrites what was heard,
+the conversation stores the user's original words and the trace records what they were read as (`read_as`).
 
 ```yaml
 strings:
@@ -277,8 +279,9 @@ on a change subscribes to the event `setting` (`key`, `value`), published after 
 - `@app.request_handler`: called for each request before its commands run, as
   `func(request, commands=, understood=, addressed=, typed=) -> bool`; returning `True` takes the request over and none of
   its commands run. `understood` (`Manager.understood()`) is true when the commands account for every word said,
-  apart from fillers (`filler()`: by part of speech in Russian), quantities on commands marked `quantity: true`, and the
-  free text of `continues` commands; `addressed` is false when no wake word
+  apart from fillers (`filler()`: by part of speech in Russian), typed quantities matching each command's `quantity` kind,
+  polite telling lead-ins before answering commands, and the free text of `continues` commands whose `@app.action(accepts=...)`
+  validator accepts it; `addressed` is false when no wake word
   is required and none was said; `typed` is true for a request written in the desktop app. Handlers must return at once and work in their own thread.
   A handler that takes a request records why with `app.trace(route=..., why=...)`, which returns the request's message
   for `app.conversations.trace()` later.

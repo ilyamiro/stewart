@@ -59,6 +59,7 @@ class Understood(unittest.TestCase):
             "поставь будильник в полночь",
             # C3 & C6: full dates with year/past and polite telling lead-ins before questions
             "какой день недели первое января 2027", "какой день недели был первого января",
+            "какой завтра день недели",
             "скажи сколько осталось на таймере", "подскажи сколько осталось на таймере",
             "скажи какая сегодня погода", "подскажи какая громкость",
             "скажи какой день недели завтра", "подскажи сколько заряда"))
@@ -102,8 +103,9 @@ class Understood(unittest.TestCase):
             "увеличь яркость через пять минут", "включи ночной режим на час",
             "поставь таймер на 50 процентов", "выключи компьютер на 50 процентов",
             "переключи рабочий стол через пять минут",
-            # bare workspace without target (C5)
+            # bare workspace without target (C5) and bare play_song / incomplete date
             "рабочий стол", "воркспейс", "переключи рабочий стол", "перенеси окно на рабочий стол",
+            "включи песню", "какой день недели в январе",
             # invalid/incomplete alarms must not set an alarm (A5)
             "поставь будильник", "поставь будильник на послезавтра", "поставь будильник когда приедет такси",
             # telling words before non-query actions must still go to agent (C6)
@@ -121,8 +123,9 @@ class Understood(unittest.TestCase):
             "turn volume down for a minute", "turn volume up in ten minutes",
             "increase brightness in five minutes", "turn on night light for an hour",
             "set timer to 50 percent", "switch workspace in five minutes",
-            # bare workspace without target (C5)
+            # bare workspace without target (C5) and bare play_song / incomplete date
             "workspace", "switch workspace", "move window to workspace",
+            "play", "what day of the week is january",
             # invalid/incomplete alarms (A5)
             "set alarm", "set alarm for tomorrow", "set alarm when the train arrives",
             # telling words before non-query actions must still go to agent (C6)
