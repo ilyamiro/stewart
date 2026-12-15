@@ -8,6 +8,8 @@ back for a while, and what is said meanwhile is added to it:
   - `settings.patience` seconds if not: it may go on, and the agent should get all of it
   - UNFINISHED times that if it cannot be all: the wake word alone, or a last word that asks for another
 """
+from api.commands import filler
+
 UNFINISHED = 2.5
 # How long a sound without words, such as noise, may put off the end.
 MAX_NOISE = 1.5
@@ -53,8 +55,14 @@ class Held:
         return text
 
     def _is_called(self, text) -> bool:
-        """Whether `text` begins with the wake word."""
-        return bool(text) and self.app.remove_trigger_word(text.split()[0])[0] != "blank"
+        """Whether `text` begins with the wake word (after optional leading fillers)."""
+        tokens = (text or "").strip().lower().split()
+        while len(tokens) > 1 and filler(tokens[0].strip(",.!?;:")):
+            tokens = tokens[1:]
+        if not tokens:
+            return False
+        head = " ".join(tokens[:2]) if len(tokens) >= 2 and tokens[0].strip(",.!?;:") == "stew" else tokens[0]
+        return self.app.remove_trigger_word(head)[0] != "blank"
 
     def _needed(self) -> float:
         app = self.app

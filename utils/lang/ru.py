@@ -23,8 +23,9 @@ UNITS = {
 }
 
 _LATIN_KEYS = "`qwertyuiop[]asdfghjkl;'zxcvbnm,."
+_LATIN_SHIFT = '~QWERTYUIOP{}ASDFGHJKL:"ZXCVBNM<>'
 _RUSSIAN_KEYS = "ёйцукенгшщзхъфывапролджэячсмитьбю"
-_LAYOUT = str.maketrans(_LATIN_KEYS + _LATIN_KEYS.upper(), _RUSSIAN_KEYS + _RUSSIAN_KEYS.upper())
+_LAYOUT = str.maketrans(_LATIN_KEYS + _LATIN_SHIFT, _RUSSIAN_KEYS + _RUSSIAN_KEYS.upper())
 
 
 def other_layout(text: str) -> str:

@@ -55,3 +55,12 @@ class PartOfDay(unittest.TestCase):
                     self.assertIsInstance(lang.get_part_of_day(), str, f"{lang.__name__} {hour}h")
                     if hour == 0:
                         self.assertIn(lang.get_part_of_day(), ("night", "доброй ночи"))
+
+
+class Layout(unittest.TestCase):
+    def test_russian_and_english_layouts(self):
+        self.assertEqual(ru.other_layout("cnjg"), "стоп")
+        self.assertEqual(ru.other_layout('~{}:"<>'), "ЁХЪЖЭБЮ")
+        self.assertEqual(en.other_layout("ыещз"), "stop")
+        self.assertEqual(en.other_layout("щзут еудупкфь"), "open telegram")
+        self.assertEqual(en.other_layout("сдщыу цштвщц"), "close window")
