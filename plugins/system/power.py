@@ -25,8 +25,9 @@ def _power(kind: str, command, context: str):
     way = command.parameters["way"]
 
     if way in ("off", "now"):
-        numbers = app.lang_utils.find_num(context)
-        _pending = (kind, way, numbers[0] if numbers else None, time.monotonic())
+        seconds = app.lang_utils.parse_duration(context)
+        minutes = max(1, round(seconds / 60)) if seconds else None
+        _pending = (kind, way, minutes, time.monotonic())
         app.say(_t(f"{kind}.confirm"))
     else:
         _pending = None

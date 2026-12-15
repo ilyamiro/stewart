@@ -37,6 +37,14 @@ class PowerConfirmation(unittest.TestCase):
         self.power.power_confirm()  # only once
         self.run.assert_called_once()
 
+    def test_confirmed_hours_and_half_hour(self):
+        self.power.power_off(command(way="off"), "через два часа")
+        self.power.power_confirm()
+        self.run.assert_called_with("shutdown", "-h", "+120")
+        self.power.power_off(command(way="off"), "через полчаса")
+        self.power.power_confirm()
+        self.run.assert_called_with("shutdown", "-h", "+30")
+
     def test_confirmed_now(self):
         self.power.power_reload(command(way="now"))
         self.power.power_confirm()

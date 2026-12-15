@@ -1,12 +1,15 @@
-import re
 import random
+import re
 from datetime import datetime
 from functools import lru_cache
 
+import pymorphy3
 import snowballstemmer
 from num2words import num2words
 
 from utils.weather import fetch_weather
+
+_morph = pymorphy3.MorphAnalyzer()
 
 # unit: (one, few, many, gender of the noun for num2words)
 UNITS = {
@@ -20,6 +23,7 @@ UNITS = {
     "volt": ("вольт", "вольта", "вольт", "m"),
     "watt": ("ватт", "ватта", "ватт", "m"),
     "meters_per_second": ("метр в секунду", "метра в секунду", "метров в секунду", "m"),
+    "gigabyte": ("гигабайт", "гигабайта", "гигабайт", "m"),
 }
 
 _LATIN_KEYS = "`qwertyuiop[]asdfghjkl;'zxcvbnm,."
@@ -59,71 +63,246 @@ def numbers_to_strings(text: str):
     return re.sub(r"[-+]?\d*\.\d+|\d+", word, text)
 
 
+_WORD_NUMBERS = {
+    "ноль": 0, "нуль": 0,
+    "один": 1, "одна": 1, "одно": 1, "одну": 1,
+    "два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5,
+    "шесть": 6, "семь": 7, "восемь": 8, "девять": 9,
+    "десять": 10, "одиннадцать": 11, "двенадцать": 12,
+    "тринадцать": 13, "четырнадцать": 14, "пятнадцать": 15, "пятьнадцать": 15,
+    "шестнадцать": 16, "семнадцать": 17, "восемнадцать": 18,
+    "девятнадцать": 19, "двадцать": 20, "двацать": 20,
+    "тридцать": 30, "трицать": 30,
+    "сорок": 40, "пятьдесят": 50, "шестьдесят": 60,
+    "семьдесят": 70, "восемьдесят": 80, "девяносто": 90,
+    "сто": 100, "сотня": 100, "двести": 200, "триста": 300, "четыреста": 400,
+    "пятьсот": 500, "шестьсот": 600, "семьсот": 700, "восемьсот": 800, "девятьсот": 900,
+    "тысяча": 1000,
+}
+
+_ORDINAL_NUMBERS = {
+    "первый": 1, "второй": 2, "третий": 3, "четвертый": 4, "пятый": 5,
+    "шестой": 6, "седьмой": 7, "восьмой": 8, "девятый": 9, "десятый": 10,
+    "одиннадцатый": 11, "двенадцатый": 12, "тринадцатый": 13, "четырнадцатый": 14,
+    "пятнадцатый": 15, "шестнадцатый": 16, "семнадцатый": 17, "восемнадцатый": 18,
+    "девятнадцатый": 19, "двадцатый": 20, "тридцатый": 30,
+}
+
+_UNIT_NOMINATIVES = {forms[0].split()[0] for *forms, _ in UNITS.values()}
+_EXTRA_QUANTITIES = {
+    "полчаса", "полминуты", "полсекунды", "полтора", "полторы", "полутора",
+    "половина", "половину", "половине", "половиной", "четверть", "пара", "пару",
+    "максимум", "минимум", "максимальный", "минимальный", "предел",
+}
+_DURATION_UNITS = {"день": 86400, "час": 3600, "минута": 60, "секунда": 1}
+_COMPOUND_DURATIONS = {"полчаса": 1800, "полминуты": 30, "полсекунды": 1}
+
+
+@lru_cache(maxsize=4096)
+def _cardinal_value(word: str):
+    """Numeric value of a Russian cardinal numeral in any grammatical case, or None."""
+    norm = word.replace("ё", "е")
+    if norm in _WORD_NUMBERS:
+        return _WORD_NUMBERS[norm]
+    if not re.fullmatch(r"[а-яё]+", word):
+        return None
+    for parse in _morph.parse(word)[:3]:
+        base = parse.normal_form.replace("ё", "е")
+        if base in _WORD_NUMBERS and (parse.tag.POS == "NUMR" or base in ("один", "ноль", "нуль", "тысяча", "сотня")):
+            return _WORD_NUMBERS[base]
+    return None
+
+
+@lru_cache(maxsize=4096)
+def _ordinal_value(word: str):
+    """Numeric value of a Russian ordinal numeral in any grammatical case ("восьмого" -> 8), or None."""
+    if not re.fullmatch(r"[а-яё]+", word):
+        return None
+    for parse in _morph.parse(word)[:3]:
+        if "Anum" in parse.tag:
+            base = parse.normal_form.replace("ё", "е")
+            if base in _ORDINAL_NUMBERS:
+                return _ORDINAL_NUMBERS[base]
+    return None
+
+
+def find_ordinal(text: str):
+    """First ordinal or cardinal number in `text` (for workspaces, clock hours, dates), or None."""
+    for word in re.findall(r"[а-яё]+|\d+", (text or "").lower()):
+        if word.isdigit():
+            return int(word)
+        value = _ordinal_value(word)
+        if value is not None:
+            return value
+    nums = find_num(text)
+    return nums[0] if nums else None
+
+
+def _can_combine(current: int, val: int) -> bool:
+    return (
+        (current % 1000 == 0 and 0 < val < 1000)
+        or (current % 100 == 0 and 0 < val < 100)
+        or (current % 100 >= 20 and current % 10 == 0 and 0 < val < 10)
+    )
+
+
 def find_num(text):
+    """The cardinal numbers in `text`, in order, across grammatical cases and mixed digits/words."""
     if not text:
         return []
     text_lower = text.lower()
-
-    word_to_num = {
-        "ноль": 0, "нуль": 0, "нуля": 0, "нулю": 0, "нуле": 0,
-        "один": 1, "одна": 1, "одно": 1, "одну": 1,
-        "два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5,
-        "шесть": 6, "семь": 7, "восемь": 8, "девять": 9,
-        "десять": 10, "одиннадцать": 11, "двенадцать": 12,
-        "тринадцать": 13, "четырнадцать": 14, "пятнадцать": 15, "пятьнадцать": 15,
-        "шестнадцать": 16, "семнадцать": 17, "восемнадцать": 18,
-        "девятнадцать": 19, "двадцать": 20, "двацать": 20,
-        "тридцать": 30, "трицать": 30,
-        "сорок": 40, "пятьдесят": 50, "шестьдесят": 60,
-        "семьдесят": 70, "восемьдесят": 80, "девяносто": 90,
-        "сто": 100
-    }
-
     numbers = []
+    current = None
 
-    digit_matches = re.findall(r'\b(\d+)(?:ти|ми|ка|%|процент[а-я]*)?', text_lower)
-    for m in digit_matches:
-        if m.isdigit():
-            numbers.append(int(m))
+    for tok in re.findall(r"\d+(?:ти|ми|ка|%|процент[а-яё]*)?|[а-яё]+", text_lower):
+        digits = re.match(r"^(\d+)", tok)
+        if digits:
+            if current is not None:
+                numbers.append(current)
+                current = None
+            numbers.append(int(digits.group(1)))
+            continue
 
-    if numbers:
-        return numbers
+        val = _cardinal_value(tok)
+        if val is None:
+            if current is not None:
+                numbers.append(current)
+                current = None
+            continue
 
-    words = re.findall(r'[а-яё]+', text_lower)
-    current_acc = 0
-    in_acc = False
-    for w in words:
-        if w in word_to_num:
-            val = word_to_num[w]
-            if in_acc:
-                if current_acc == 100 and 10 <= val < 100:
-                    current_acc += val  # "сто двадцать", perhaps followed by "пять"
-                elif val < 10 and current_acc >= 10:
-                    current_acc += val
-                    numbers.append(current_acc)
-                    in_acc = False
-                    current_acc = 0
-                else:
-                    numbers.append(current_acc)
-                    current_acc = val
-            else:
-                current_acc = val
-                in_acc = True
+        if current is None:
+            current = val
+        elif val == 1000 and 1 <= current < 1000:
+            current *= 1000
+        elif _can_combine(current, val):
+            current += val
         else:
-            if in_acc:
-                numbers.append(current_acc)
-                in_acc = False
-                current_acc = 0
-    if in_acc:
-        numbers.append(current_acc)
+            numbers.append(current)
+            current = val
 
+    if current is not None:
+        numbers.append(current)
     return numbers
 
 
+def _unit_seconds(word: str):
+    """Seconds per unit for a Russian duration unit word in any case, or None."""
+    if not re.fullmatch(r"[а-яё]+", word):
+        return None
+    for parse in _morph.parse(word)[:3]:
+        if parse.normal_form in _DURATION_UNITS and parse.tag.POS in ("NOUN", "ADVB"):
+            return _DURATION_UNITS[parse.normal_form]
+    return None
+
+
+def parse_duration(text: str) -> int:
+    """Seconds described by e.g. 'на полчаса', 'через полторы минуты', 'два с половиной часа', 'на 5'."""
+    if not text:
+        return 0
+    tokens = re.findall(r"\d+[.,]\d+|\d+|[а-яё]+", text.lower())
+    items = []
+    current_int = None
+
+    def flush_int():
+        nonlocal current_int
+        if current_int is not None:
+            items.append(("num", current_int))
+            current_int = None
+
+    for tok in tokens:
+        if re.fullmatch(r"\d+[.,]\d+", tok):
+            flush_int()
+            items.append(("num", float(tok.replace(",", "."))))
+        elif tok.isdigit():
+            flush_int()
+            items.append(("num", int(tok)))
+        elif tok in _COMPOUND_DURATIONS:
+            flush_int()
+            items.append(("secs", _COMPOUND_DURATIONS[tok]))
+        elif tok in ("полтора", "полторы", "полутора"):
+            flush_int()
+            items.append(("num", 1.5))
+        elif tok == "четверть":
+            flush_int()
+            items.append(("num", 0.25))
+        elif tok in ("половина", "половину", "половине", "половиной"):
+            flush_int()
+            items.append(("half", 0.5))
+        elif tok in ("пара", "пару", "пары"):
+            flush_int()
+            items.append(("num", 2))
+        else:
+            val = _cardinal_value(tok)
+            if val is not None:
+                if current_int is None:
+                    current_int = val
+                elif val == 1000 and 1 <= current_int < 1000:
+                    current_int *= 1000
+                elif _can_combine(current_int, val):
+                    current_int += val
+                else:
+                    items.append(("num", current_int))
+                    current_int = val
+            else:
+                flush_int()
+                unit = _unit_seconds(tok)
+                if unit is not None:
+                    items.append(("unit", unit))
+    flush_int()
+
+    total = 0.0
+    pending = None
+    last_unit = None
+    saw_unit = False
+
+    for i, (kind, value) in enumerate(items):
+        if kind == "secs":
+            total += value
+            saw_unit = True
+            last_unit = value
+            pending = None
+        elif kind == "num":
+            if pending is not None and last_unit == 3600:
+                total += pending * 60
+                last_unit = 60
+            pending = value
+        elif kind == "half":
+            next_is_unit = i + 1 < len(items) and items[i + 1][0] == "unit"
+            if pending is not None:
+                pending += 0.5
+            elif next_is_unit:
+                pending = 0.5
+            elif last_unit is not None:
+                total += 0.5 * last_unit
+        elif kind == "unit":
+            saw_unit = True
+            qty = 1 if pending is None else pending
+            total += qty * value
+            pending = None
+            last_unit = value
+
+    if pending is not None and (not saw_unit or last_unit == 3600):
+        total += pending * 60
+    return round(total)
+
+
+@lru_cache(maxsize=4096)
 def is_quantity(word: str) -> bool:
-    """Whether `word` is a number or a unit, in any form: "двадцать", "минуту", "процентов"."""
-    return bool(find_num(word)) or any(word == form or len(word) > 4 and word[:5] == form[:5]
-                                       for *forms, _ in UNITS.values() for form in forms)
+    """Whether `word` is a number, ordinal, fraction, extremum or unit, in any form."""
+    if not word:
+        return False
+    norm = word.lower().replace("ё", "е")
+    if norm in _EXTRA_QUANTITIES or bool(find_num(norm)):
+        return True
+    if not re.fullmatch(r"[а-яё]+", word.lower()):
+        return False
+    for parse in _morph.parse(word.lower())[:3]:
+        base = parse.normal_form.replace("ё", "е")
+        if base in _UNIT_NOMINATIVES or base in _EXTRA_QUANTITIES:
+            return True
+        if "Anum" in parse.tag and base in _ORDINAL_NUMBERS:
+            return True
+    return False
 
 
 # The ending of a verb that tells what happened or what is so: "закрыл", "закрыта", "включён", "включено".

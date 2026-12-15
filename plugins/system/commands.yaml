@@ -7,16 +7,19 @@ brightness_up:
   show: {icon: brightness, doing: Turning the brightness up, done: Turned the brightness up}
   parameters:
     command: up
+  quantity: true
 brightness_down:
   action: brightness
   show: {icon: brightness, doing: Turning the brightness down, done: Turned the brightness down}
   parameters:
     command: down
+  quantity: true
 brightness_set:
   action: brightness
   show: {icon: brightness, doing: Setting the brightness, done: Set the brightness}
   parameters:
     command: set
+  quantity: true
 backlight_on:
   action: backlight
   show: {icon: keyboard, doing: Turning the keyboard light on, done: Turned the keyboard light on}
@@ -34,6 +37,7 @@ power_off:
     way: 'off'
   tts: true
   exact: true
+  quantity: true
 power_off_now:
   action: power_off
   show: {icon: power, doing: Asking to confirm, done: Asked to confirm, detail: shutting down now}
@@ -54,6 +58,7 @@ reboot:
     way: 'off'
   tts: true
   exact: true
+  quantity: true
 reboot_now:
   action: power_reload
   show: {icon: restart, doing: Asking to confirm, done: Asked to confirm, detail: restarting now}
