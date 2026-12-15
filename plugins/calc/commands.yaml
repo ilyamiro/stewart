@@ -1,0 +1,10 @@
+calculate:
+  action: calculate
+  show: {icon: chart, doing: Calculating, done: Calculated}
+  tts: true
+  continues: true
+convert_units:
+  action: convert_units
+  show: {icon: chart, doing: Converting units, done: Converted units}
+  tts: true
+  continues: true

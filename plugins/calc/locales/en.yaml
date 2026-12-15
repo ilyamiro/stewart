@@ -1,0 +1,12 @@
+strings:
+  result: 'That is {value}, sir.'
+  converted: 'That is {value} {unit}, sir.'
+  invalid: I couldn't calculate that, sir.
+  div_zero: You can't divide by zero, sir.
+  incompatible: Those units cannot be converted into each other, sir.
+  unknown_units: I couldn't recognize the units to convert, sir.
+commands:
+  calculate:
+    phrases: [calculate, compute]
+  convert_units:
+    phrases: [convert]

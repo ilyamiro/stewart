@@ -1,0 +1,12 @@
+strings:
+  result: 'Получится {value}, сэр.'
+  converted: '{value} {unit}, сэр.'
+  invalid: Не получилось это посчитать, сэр.
+  div_zero: На ноль делить нельзя, сэр.
+  incompatible: Эти единицы нельзя перевести друг в друга, сэр.
+  unknown_units: Не удалось распознать единицы измерения, сэр.
+commands:
+  calculate:
+    phrases: [посчитай, вычисли]
+  convert_units:
+    phrases: [конвертируй, переведи единицы]
