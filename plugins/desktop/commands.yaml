@@ -65,6 +65,18 @@ workspace_previous:
   show: {icon: workspace, doing: Switching workspace, done: Switched workspace, detail: previous}
   parameters:
     workspace: '-1'
+workspace_go:
+  action: switch_workspace
+  show: {icon: workspace, doing: Switching workspace, done: Switched workspace}
+  quantity: true
+move_window_workspace:
+  action: move_window_to_workspace
+  show: {icon: workspace, doing: Moving window to workspace, done: Moved window to workspace}
+  quantity: true
+read_clipboard:
+  action: read_clipboard
+  show: {icon: clipboard, doing: Reading clipboard, done: Read clipboard}
+  tts: true
 widget_launcher:
   action: serp_widget
   show: {icon: apps, doing: Opening panel, done: Opened panel, detail: Launcher}

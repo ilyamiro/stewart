@@ -1,6 +1,7 @@
 """Audio playback, music, volume and media keys."""
 import logging
 import os
+import re
 import shutil
 import subprocess
 
@@ -59,9 +60,18 @@ def mute_volume(command, **_):
 
 @app.action
 def volume(command, context="", **_):
-    numbers = app.lang_utils.find_num(context)
-    num = numbers[0] if numbers else None
+    text = (context or "").strip().lower()
     cmd = command.parameters.get("command", "set")
+    if any(w in text for w in ("max", "максимум", "максимальн", "предел")):
+        cmd, num = "set", 100
+    elif any(w in text for w in ("min", "минимум", "минимальн", "ноль", "нуля", "нулю")):
+        cmd, num = "set", 0
+    elif any(w in text for w in ("half", "половин")):
+        cmd, num = "set", 50
+    else:
+        numbers = app.lang_utils.find_num(text)
+        num = max(0, min(100, numbers[0])) if numbers else None
+
     step = num if num is not None else 25
     if cmd in ("up", "down") or num is not None:
         app.show(detail={"up": f"+{step}%", "down": f"−{step}%"}.get(cmd, f"{num}%"))
@@ -81,6 +91,44 @@ def volume(command, context="", **_):
             sign = "+" if cmd == "up" else "-"
             target = f"{step}%{sign}"
         _run("amixer", "set", "Master", f"{target}%" if isinstance(target, int) else target)
+
+
+def _read_volume():
+    """Returns (percent, muted) from wpctl, pactl, or amixer, or None if unavailable."""
+    try:
+        if shutil.which("wpctl"):
+            out = subprocess.check_output(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], text=True, timeout=3)
+            m = re.search(r"([\d.]+)", out)
+            if m:
+                return round(float(m.group(1)) * 100), "MUTED" in out.upper()
+        if shutil.which("pactl"):
+            out = subprocess.check_output(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], text=True, timeout=3)
+            m = re.search(r"(\d+)%", out)
+            if m:
+                mute_out = subprocess.check_output(["pactl", "get-sink-mute", "@DEFAULT_SINK@"], text=True, timeout=3)
+                return int(m.group(1)), "yes" in mute_out.lower()
+        if shutil.which("amixer"):
+            out = subprocess.check_output(["amixer", "get", "Master"], text=True, timeout=3)
+            m = re.search(r"\[(\d+)%\]", out)
+            if m:
+                return int(m.group(1)), "[off]" in out.lower()
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return None
+
+
+@app.action
+def volume_get(**_):
+    reading = _read_volume()
+    if reading is None:
+        app.say(app.locales.translate("media", "volume.unavailable"))
+        return
+    percent, muted = reading
+    app.show(detail="muted" if muted else f"{percent}%")
+    if muted:
+        app.say(app.locales.translate("media", "volume.muted"))
+    else:
+        app.say(app.locales.translate("media", "volume.level", percent=app.lang_utils.count(percent, "percent")))
 
 
 @app.action

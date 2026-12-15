@@ -69,6 +69,36 @@ def switch_workspace(command, context="", **_):
 
 
 @app.action
+def move_window_to_workspace(command, context="", **_):
+    workspace = _workspace(command, context)
+    if workspace.isdigit():
+        app.show(detail=workspace)
+    _check(app.desktop.move_window_to_workspace(workspace))
+
+
+_MAX_CLIPBOARD_SPEAK = 240
+
+
+@app.action
+def read_clipboard(**_):
+    text = app.desktop.get_clipboard()
+    if text is None:
+        app.say(app.locales.translate("desktop", "clipboard.unavailable"))
+        return
+    cleaned = " ".join(text.split())
+    if not cleaned:
+        app.say(app.locales.translate("desktop", "clipboard.empty"))
+        return
+    if len(cleaned) > _MAX_CLIPBOARD_SPEAK:
+        snippet = cleaned[:_MAX_CLIPBOARD_SPEAK].rsplit(" ", 1)[0]
+        app.show(detail=snippet + "…")
+        app.say(app.locales.translate("desktop", "clipboard.truncated", text=snippet))
+    else:
+        app.show(detail=cleaned)
+        app.say(app.locales.translate("desktop", "clipboard.text", text=cleaned))
+
+
+@app.action
 def serp_widget(command, **_):
     app.desktop.toggle_widget(command.parameters.get("widget", "launcher"))
 

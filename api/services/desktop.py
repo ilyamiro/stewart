@@ -82,6 +82,13 @@ COMPOSITOR_ACTIONS = {
         "mango": ["view,%s"],
         "umbriel": ["workspace-switch --index %s"],
     },
+    "move-workspace": {
+        "hyprland": ['hl.dsp.window.move({ workspace = "%s" })', "movetoworkspace %s"],
+        "niri": ["move-column-to-workspace %s"],
+        "sway": ["move container to workspace number %s"],
+        "mango": ["tag,%s"],
+        "umbriel": ["window-move-to-workspace --index %s"],
+    },
 }
 COMPOSITOR_COMMANDS = {
     "hyprland": ["hyprctl", "dispatch"],
@@ -144,12 +151,20 @@ class DesktopService:
     @staticmethod
     def extract_workspace(text: str) -> str:
         """
-        Extracts workspace number from text using digits, modules.words2num,
-        or localized number finders.
+        Extracts workspace number from text using digits, ordinals, or localized number finders.
         """
         nums = re.findall(r"\d+", text)
         if nums:
             return nums[0]
+
+        try:
+            from utils.lang import en, ru
+            for finder in (ru.find_ordinal, en.find_ordinal):
+                found = finder(text)
+                if found is not None:
+                    return str(found)
+        except Exception:
+            pass
 
         words = text.strip().split()
         for word in words:
@@ -160,14 +175,6 @@ class DesktopService:
                     return str(w2n(clean))
                 except Exception:
                     pass
-
-        try:
-            from utils.lang.ru import find_num
-            ru_nums = find_num(text)
-            if ru_nums:
-                return str(ru_nums[0])
-        except Exception:
-            pass
 
         return "+1"
 
@@ -208,6 +215,25 @@ class DesktopService:
         """Switches desktop viewport to given workspace: its number, "+1" or "-1"."""
         action = {"+1": "workspace-next", "-1": "workspace-previous"}.get(workspace, "workspace")
         return self._ask_compositor(action, workspace) or self.run_serp("msg", "workspace", workspace)
+
+    def move_window_to_workspace(self, workspace: str) -> bool:
+        """Moves the active window to the given workspace number."""
+        return self._ask_compositor("move-workspace", workspace)
+
+    def get_clipboard(self):
+        """Reads clipboard text via wl-paste, xclip, or xsel; None if unavailable."""
+        for cmd in (["wl-paste", "--no-newline"], ["xclip", "-o", "-selection", "clipboard"], ["xsel", "-ob"]):
+            if not shutil.which(cmd[0]):
+                continue
+            try:
+                res = sp.run(cmd, capture_output=True, text=True, timeout=3)
+                if res.returncode == 0:
+                    return res.stdout
+                if "nothing is copied" in (res.stderr or "").lower():
+                    return ""
+            except (OSError, sp.SubprocessError) as e:
+                log.debug(f"Failed to read clipboard via {cmd[0]}: {e}")
+        return None
 
     def toggle_widget(self, widget: str = "launcher") -> bool:
         """Toggles a shell widget (e.g. launcher, clipboard, music, calendar)."""

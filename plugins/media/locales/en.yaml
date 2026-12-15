@@ -2,6 +2,10 @@ strings:
   song:
     playing: Playing a requested song
     not_found: Sorry, I couldn't find that song, sir.
+  volume:
+    level: 'The volume is at {percent}, sir.'
+    muted: The sound is currently muted, sir.
+    unavailable: I couldn't read the current volume, sir.
 commands:
   chill_stream:
     phrases: [play relaxing music, play chill music, add some atmosphere, add some vibe]
@@ -46,6 +50,8 @@ commands:
     synonyms:
       set: [make]
     responses: ['Right away, sir.', 'Yes, sir.']
+  volume_get:
+    phrases: [what volume, current volume, volume level, check volume]
   mute:
     phrases: [mute, mute volume, turn off sound]
     synonyms:

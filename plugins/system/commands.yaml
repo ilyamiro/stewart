@@ -85,6 +85,14 @@ system_status:
   action: system_status
   show: {icon: chart, doing: Checking the system, done: Checked the system}
   tts: true
+disk_status:
+  action: disk_status
+  show: {icon: memory, doing: Checking disk space, done: Checked disk space}
+  tts: true
+network_status:
+  action: network_status
+  show: {icon: wifi, doing: Checking the network, done: Checked the network}
+  tts: true
 suspend:
   action: suspend
   show: {icon: sleep, doing: Suspending the computer, done: Suspended the computer}

@@ -1,3 +1,9 @@
+strings:
+  clipboard:
+    text: 'In your clipboard: {text}.'
+    truncated: 'Your clipboard has long text. It starts with: {text}.'
+    empty: Your clipboard is empty, sir.
+    unavailable: I couldn't read the clipboard, sir.
 commands:
   lock_session:
     phrases: [lock session, log out session, lock screen, lock computer]
@@ -56,6 +62,14 @@ commands:
   workspace_previous:
     phrases: [previous workspace, previous desktop, last workspace]
     responses: ['Switched to previous workspace, sir', 'Done, sir']
+  workspace_go:
+    phrases: [switch workspace, go workspace, workspace, switch desktop]
+    responses: ['Switched workspace, sir.', 'Done, sir.']
+  move_window_workspace:
+    phrases: [move window workspace, send window workspace, move window desktop]
+    responses: ['Moved the window, sir.', 'Done, sir.']
+  read_clipboard:
+    phrases: [read clipboard, what clipboard, what is clipboard]
   widget_launcher:
     phrases: [open launcher, toggle launcher, app launcher, show apps]
     responses: ['Opening launcher, sir', 'Done, sir']

@@ -46,6 +46,10 @@ volume_set:
   parameters:
     command: set
   quantity: true
+volume_get:
+  action: volume_get
+  show: {icon: volume, doing: Checking the volume, done: Checked the volume}
+  tts: true
 mute:
   action: mute_volume
   show: {icon: volume-off, doing: Muting the sound, done: Muted the sound}
