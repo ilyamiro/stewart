@@ -2,6 +2,14 @@ strings:
   failed:
   - Antigravity did not answer, sir.
   - That did not work, sir. Antigravity is unavailable.
+  model:
+    switched: ['Switched to {model}, sir.', '{model} from now on, sir.']
+    same: It is already {model}, sir.
+    smartest: '{model} is the smartest I have, sir.'
+    fastest: '{model} is the fastest I have, sir.'
+    unknown: I have no such model, sir.
+  names: {hydrogen: Hydrogen, neon: Neon, carbon: Carbon, argon: Argon, opus: Opus, sonnet: Sonnet}
+  levels: {minimal: minimal effort, low: low effort, medium: medium effort, high: high effort, xhigh: extra high effort, max: maximum effort}
 commands:
   agent_stop:
     phrases: [stop agent, stop the agent, cancel request]
@@ -9,3 +17,23 @@ commands:
   agent_forget:
     phrases: [new conversation, forget conversation, start new conversation]
     responses: ['Starting over, sir', 'Forgotten, sir']
+  agent_model:
+    phrases: [switch, switch to model, change model, use, set model, go]
+    synonyms: {switch: [change], use: [try]}
+    links:
+      hydrogen: [hydrogen]
+      neon: [neon]
+      carbon: [carbon]
+      opus: [opus]
+      sonnet: [sonnet]
+      smarter: [smarter model, smarter, better model, stronger model]
+      faster: [faster model, quicker model]
+  agent_effort:
+    phrases: [switch effort, effort, think, thinking level]
+    synonyms: {switch: [change, set, put, turn, make], effort: [efforts, reasoning]}
+  agent_effort_up:
+    phrases: [increase effort, raise effort]
+    synonyms: {effort: [efforts, reasoning]}
+  agent_effort_down:
+    phrases: [decrease effort, lower effort, reduce effort]
+    synonyms: {effort: [efforts, reasoning]}

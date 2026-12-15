@@ -4,6 +4,7 @@ description: Hands what no command covers to Google's Antigravity agent, which c
 enabled: false
 settings:
   model: gemini-4-hydrogen-low
+  ladder: [hydrogen, neon, carbon]  # models from the fastest to the smartest, for "a smarter model"
   take-over: [find]              # actions left to the agent even when the command was understood
   without-wake-word: false       # whether speech that no command covers reaches the agent without the wake word
   follow-up: 20                  # seconds after an answer during which no wake word is needed
@@ -18,6 +19,10 @@ fields:                          # how the desktop app shows them, see utils/set
     options: {gemini-4-hydrogen-low: Gemini 4 Hydrogen (low), gemini-4-neon-low: Gemini 4 Neon (low)}
     options-from: models
     custom: true
+    live: true
+  ladder:
+    title: Models from the fastest to the smartest
+    description: The next one is taken when you ask for a smarter or a faster model. A part of each name is enough.
     live: true
   without-wake-word:
     title: Answer without the wake word

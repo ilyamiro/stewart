@@ -246,11 +246,30 @@ _ORDINAL_EXTRA = {"number"}
 _DATE_EXTRA = {"year", "was", "will", "be"}
 
 
+# How much the agent is to think, see utils/models.py
+_EFFORTS = {
+    "minimal": "minimal", "minimum": "minimal", "low": "low", "medium": "medium", "middle": "medium", "average": "medium",
+    "high": "high", "xhigh": "xhigh", "max": "max", "maximum": "max", "maximal": "max",
+    "higher": "higher", "more": "higher", "harder": "higher", "up": "higher",
+    "lower": "lower", "less": "lower", "down": "lower",
+}
+_VERY = {"extra", "very", "x"}
+
+
+def find_effort(text: str) -> str | None:
+    """The thinking level named in `text`, one that utils/models.py knows, or None."""
+    words = re.findall(r"[a-z]+", (text or "").lower())
+    found = next((_EFFORTS[word] for word in words if word in _EFFORTS), None)
+    return "xhigh" if found == "high" and _VERY & set(words) else found
+
+
 def is_quantity(word: str, kind: str | None = None) -> bool:
-    """Whether `word` is a quantity of `kind` ('percent'|'duration'|'ordinal'|'date', or any when None)."""
+    """Whether `word` is a quantity of `kind` ('percent'|'duration'|'ordinal'|'date'|'effort', or any when None)."""
     w = (word or "").lower()
     if not w:
         return False
+    if kind == "effort":
+        return w in _EFFORTS or w in _VERY
 
     if re.fullmatch(r"\d+%", w):
         return kind in (None, "percent")

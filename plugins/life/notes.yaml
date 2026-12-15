@@ -1,6 +1,7 @@
 # What the agent is told along with a request in which a word begins with one of a topic's `words`: the commands
 # for it. client.py adds an overview of some topics. ~/.config/stewart/life.yaml adds topics or
 # replaces these.
+# `whole` lists words that count only as they are, not as the beginning of others.
 # Every word costs the agent time: name the command and its options, nothing else.
 mail:
   words: [почт, письм, писем, имейл, имэйл, емейл, емэйл, мейл, мэйл, мэл, эмейл, эмел, имелам, имилам, емелам, email, mail, inbox, gmail]
@@ -60,7 +61,12 @@ film:
   words: [фильм, сериал, кино, film, movie, series]
   notes: |
     Play: life streaming open --query 'NAME' (series: 'NAME s01e01')
+# What is saved and named in the request comes along by itself (client.py). Telling this with every request made all
+# answers slower, so it goes with those that speak of the user.
 memory:
-  words: [вспомни, запомни, помнишь, заметк, remember, note, notes]
+  words: [вспомни, запомни, помни, помнишь, забудь, памят, заметк, remember, forget, memory, note, notes]
+  whole: [я, мне, меня, мной, мой, моя, мое, моё, мои, моего, моей, моих, моему, моим, мою, i, me, my, mine]
   notes: |
-    Saved facts: life memory search --query X. Save: life memory save --topic notes --content X
+    You remember the user. Look for more about them, their people and habits: life memory recall --query 'WORDS'
+    If they tell something lasting about themselves or their people (a taste, habit, plan, name, date), or correct it, save it without being asked: life memory remember --name 'favourite tea' --value 'oolong' --also 'любимый чай, какой чай люблю, favorite tea' (--also: how they may ask for it, in Russian and in English, separated by commas; to replace a saved one: --id N). Not what is only true now, and no guesses.
+    Forget: life memory forget --id N. List: life memory facts. Long notes: life memory save --topic notes --content X

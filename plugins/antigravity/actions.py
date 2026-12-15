@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from api import app
+from utils import models
 from utils.constants import USER_STATE_DIR
 
 from . import shown
@@ -44,6 +45,10 @@ _lookups = ThreadPoolExecutor(thread_name_prefix="antigravity-shown")
 _session = None
 _answered = 0.0  # when the last answer ended
 _asked = False  # whether it was a question
+_switching = threading.Lock()  # "switch to neon and set the effort to high" are two commands at once
+# What a request about the agent's own model has in it
+ABOUT_MODEL = re.compile(r"\b(модел|эф+орт|усили|думай|умнее|поумнее|неон|гидроген|хайдро|карбон|опус|сон+ет"
+                         r"|model|effort|smarter|think|reasoning|hydrogen|neon|carbon|opus|sonnet)", re.IGNORECASE)
 
 
 _NON_APP_BINS = {"killall", "pkill", "gio", "bluetoothctl", "sudo", "serpantinum"}
@@ -322,6 +327,58 @@ def _answer(request, typed=False, message=None, taken=None):
     else:
         app.say_sync(answer, cache=False, **felt)
     _answered = time.time()
+
+
+@app.agent_notes
+def about_model(request) -> str:
+    """How the agent switches its own model, for the requests about that."""
+    if not ABOUT_MODEL.search(request):
+        return ""
+    return (f"You run on {_title(settings['model'])}. Another one, from the next request on: stewart --model NAME LEVEL, "
+            "with one of the two or both. NAME may also be smarter or faster, LEVEL higher or lower. "
+            f"There are: {models.overview(app.runtime.read(MODELS, []))}")
+
+
+def _title(value) -> str:
+    return next((model["title"] for model in app.runtime.read(MODELS, []) if model["value"] == value), value)
+
+
+def _spoken(value) -> str:
+    """A model as it is said: "Неон, высокое усилие"."""
+    name, level = models.parts(_title(value))
+    known = next((f"names.{word}" for word in name.lower().split() if app.locales.has("antigravity", f"names.{word}")), None)
+    said = app.locales.translate("antigravity", known) if known else name
+    return f"{said}, {app.locales.translate('antigravity', f'levels.{level}')}" if level else said
+
+
+def _switch_model(name=None, level=None):
+    with _switching:
+        current = settings["model"]
+        wanted = models.choose(app.runtime.read(MODELS, []), current, settings["ladder"], name, level)
+        if wanted is None:
+            app.say(app.locales.translate("antigravity", "model.unknown"))
+            return
+        if wanted["value"] != current:
+            app.change_setting(models.KEY, wanted["value"])
+            said = "switched"
+        else:
+            said = {"smarter": "smartest", "faster": "fastest"}.get(name, "same")
+    app.show(detail=wanted["title"])
+    app.say(app.locales.translate("antigravity", f"model.{said}", model=_spoken(wanted["value"])))
+
+
+@app.action
+def agent_model(command, context="", **_):
+    _switch_model(command.parameters["model"], app.lang_utils.find_effort(context))
+
+
+def _has_effort(command=None, context="", text="", **_) -> bool:
+    return bool(command and command.parameters.get("level") or app.lang_utils.find_effort(text or context))
+
+
+@app.action(accepts=_has_effort)
+def agent_effort(command, context="", **_):
+    _switch_model(level=app.lang_utils.find_effort(context) or command.parameters.get("level"))
 
 
 @app.action

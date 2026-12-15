@@ -4,10 +4,11 @@ import os
 import re
 import sys
 import threading
+from pathlib import Path
 
 import yaml
 
-from utils.constants import CONFIG_FILE, PROJECT_DIR, USER_CONFIG_DIR, get_lang_file
+from utils.constants import CONFIG_FILE, PROJECT_DIR, USER_CONFIG_DIR, USER_STATE_DIR, get_lang_file
 
 log = logging.getLogger("utils")
 
@@ -103,6 +104,13 @@ def set_lang(lang: str) -> str:
     target = USER_CONFIG_DIR / "lang.txt"
     target.write_text(f"{normalize_lang(lang)}\n", encoding="utf-8")
     return str(target)
+
+
+def socket_path() -> Path:
+    """The socket a running Stewart serves, see app/server.py."""
+    if os.environ.get("STEWART_SOCKET"):
+        return Path(os.environ["STEWART_SOCKET"])
+    return Path(os.environ.get("XDG_RUNTIME_DIR") or USER_STATE_DIR) / "stewart.sock"
 
 
 def admin() -> bool:

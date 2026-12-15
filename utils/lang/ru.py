@@ -344,13 +344,42 @@ _ORDINAL_EXTRA = {"номер"}
 _DATE_EXTRA = {"год", "года", "году", "число", "числа", "был", "было", "была", "будет"}
 
 
+# How much the agent is to think, see utils/models.py: Russian words by their normal form or as they are, and the
+# English ones as they are heard.
+_EFFORTS = {
+    "минимальный": "minimal", "минимум": "minimal", "низкий": "low", "слабый": "low", "low": "low", "лоу": "low", "лов": "low",
+    "средний": "medium", "medium": "medium", "медиум": "medium", "мидиум": "medium",
+    "высокий": "high", "сильный": "high", "high": "high", "хай": "high", "xhigh": "xhigh",
+    "максимальный": "max", "максимум": "max", "max": "max", "макс": "max",
+    "выше": "higher", "повыше": "higher", "больше": "higher", "побольше": "higher", "сильнее": "higher", "посильнее": "higher",
+    "ниже": "lower", "пониже": "lower", "меньше": "lower", "поменьше": "lower", "слабее": "lower",
+}
+_VERY = {"экстра", "икс", "очень", "extra", "x"}
+
+
+def _effort(word: str) -> str | None:
+    if word in _EFFORTS or not re.fullmatch(r"[а-я]+", word):
+        return _EFFORTS.get(word)
+    return next((_EFFORTS[parse.normal_form] for parse in _morph.parse(word)[:3]
+                 if parse.tag.POS != "COMP" and parse.normal_form in _EFFORTS), None)
+
+
+def find_effort(text: str) -> str | None:
+    """The thinking level named in `text`, one that utils/models.py knows, or None."""
+    words = re.findall(r"[а-яa-z]+", (text or "").lower().replace("ё", "е"))
+    found = next(filter(None, map(_effort, words)), None)
+    return "xhigh" if found == "high" and _VERY & set(words) else found
+
+
 @lru_cache(maxsize=4096)
 def is_quantity(word: str, kind: str | None = None) -> bool:
-    """Whether `word` is a quantity of `kind` ('percent'|'duration'|'ordinal'|'date', or any when None)."""
+    """Whether `word` is a quantity of `kind` ('percent'|'duration'|'ordinal'|'date'|'effort', or any when None)."""
     if not word:
         return False
     low = word.lower()
     norm = low.replace("ё", "е")
+    if kind == "effort":
+        return norm in _VERY or _effort(norm) is not None
 
     if re.fullmatch(r"\d+(?:%|процент[а-яё]*)", norm):
         return kind in (None, "percent")

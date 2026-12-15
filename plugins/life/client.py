@@ -14,6 +14,7 @@ MAILS = 5
 MAX_TEXT = 1200  # characters of a mail
 MAX_HOMEWORK = 500  # characters of the homework for a lesson
 MAX_WAIT = 8  # seconds
+MAX_REMEMBERING = 2  # seconds; it takes less than a tenth of one
 _pool = ThreadPoolExecutor(thread_name_prefix="life")
 
 
@@ -115,6 +116,25 @@ VIEWS = {
     "lessons": shown.view("school", "Checking the timetable", "Checked the timetable"),
     "homework": shown.view("book", "Checking the homework", "Checked the homework"),
 }
+
+
+REMEMBERED = shown.view("memory", "Remembering", "Remembered")
+
+
+def facts(request: str) -> str:
+    """What is saved about the user that `request` names ("write that to my *address*"), or ""."""
+    try:
+        # As one argument, for a request may begin with a dash.
+        found = life("memory", "recall", f"--text={request}", timeout=MAX_REMEMBERING)["facts"]
+    except LifeError as e:
+        log.warning(f"Could not look into the memory: {e}")
+        return ""
+    if not found:
+        return ""
+    saved = "\n".join(f"{fact['name']}: {fact['value']} (id {fact['id']})" for fact in found)
+    app.conversations.add("tool", name="memory", title="", input="", output=saved, state="done",
+                          parts=[{**REMEMBERED, "detail": ", ".join(fact["name"] for fact in found)}])
+    return f"Saved about the user:\n{saved}"
 
 
 def overviews(topics, adding: bool) -> list[str]:

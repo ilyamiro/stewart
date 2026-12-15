@@ -85,8 +85,9 @@ class Answers(unittest.TestCase):
 
 
 class Notes(unittest.TestCase):
-    def notes(self, request, life=None):
-        with mock.patch.object(client, "life", life or mock.Mock(side_effect=client.LifeError("x"))) as called:
+    def notes(self, request, life=None, facts=""):
+        with mock.patch.object(client, "life", life or mock.Mock(side_effect=client.LifeError("x"))) as called, \
+                mock.patch.object(actions, "facts", return_value=facts):
             return actions.notes(request), called
 
     def test_only_what_fits(self):
@@ -132,3 +133,37 @@ class Notes(unittest.TestCase):
         notes, _ = self.notes("какая домашка по истории", life)
         self.assertIn("Maths: Essay", notes)
         self.assertNotIn("read page 1", notes)
+
+    def test_what_is_remembered_comes_along(self):
+        self.assertEqual(self.notes("какой адрес у школьного друга Стаса", facts="address: X")[0].splitlines()[-1], "address: X")
+        self.assertEqual(self.notes("где живёт Стас", facts="friend: X")[0], "friend: X")
+        notes = self.notes("добавь в календарь стоматолога", facts="reminders: never")[0]
+        self.assertIn("create-event", notes)
+        self.assertIn("reminders: never", notes)
+
+    def test_told_how_to_remember_when_it_is_about_the_user(self):
+        for request in ("я люблю улун", "мой друг переехал", "my birthday is in may", "запомни это"):
+            self.assertIn("life memory remember", self.notes(request)[0])
+        for request in ("открой файлы яндекса", "столица франции", "what is photosynthesis"):
+            self.assertEqual(self.notes(request)[0], "")
+
+
+class Memory(unittest.TestCase):
+    def facts(self, **life):
+        with mock.patch.object(client, "life", **life) as self.life, \
+                mock.patch.object(api.conversations, "add") as self.shown:
+            return client.facts("- какой у меня адрес")
+
+    def test_facts_a_request_names(self):
+        found = {"facts": [{"id": 3, "name": "home address", "value": "Example Street 1", "updated": "2026-12-15"}]}
+        self.assertEqual(self.facts(return_value=found), "Saved about the user:\nhome address: Example Street 1 (id 3)")
+        self.assertEqual(self.life.call_args.args, ("memory", "recall", "--text=- какой у меня адрес"))
+        self.assertEqual(self.shown.call_args.kwargs["parts"][0]["detail"], "home address")
+
+    def test_nothing_known(self):
+        self.assertEqual(self.facts(return_value={"facts": []}), "")
+        self.shown.assert_not_called()
+
+    def test_a_request_is_answered_without_the_memory_too(self):
+        with self.assertLogs("plugin: life", "WARNING"):
+            self.assertEqual(self.facts(side_effect=client.LifeError("x")), "")

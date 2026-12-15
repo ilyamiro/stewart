@@ -10,7 +10,7 @@ from api import app
 from utils.constants import USER_CONFIG_DIR
 from utils.system import load_yaml
 
-from .client import LifeError, life, overviews
+from .client import LifeError, facts, life, overviews
 
 MOST_MAILS = 100  # each one counted takes a request
 MOST_NAMES = 5
@@ -82,10 +82,12 @@ def events(command, **_):
 
 @app.agent_notes
 def notes(request: str) -> str:
+    remembered = facts(request)
     words = re.findall(r"\w+", request.lower())
-    topics = [name for name, topic in _notes.items() if any(word.startswith(tuple(topic["words"])) for word in words)]
+    topics = [name for name, topic in _notes.items()
+              if any(word.startswith(tuple(topic["words"])) or word in topic.get("whole", ()) for word in words)]
     if not topics:
-        return ""
+        return remembered
     adding = any(word.startswith(ADDING) for word in words)
     return "\n".join([f"Now: {datetime.now():%A %Y-%m-%d %H:%M}", *(_notes[name]["notes"].strip() for name in topics),
-                      *overviews(topics, adding)])
+                      *overviews(topics, adding), *([remembered] if remembered else [])])

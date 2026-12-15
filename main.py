@@ -28,6 +28,7 @@ Options:
   -l, --lang <lang>       Run with specified language code (e.g. 'en', 'ru')
   --set-lang <lang>       Set default language permanently in ~/.config/stewart/lang.txt
   --text-mode             Force text mode input instead of voice recognition
+  --model [WORDS]         Show or switch the agent's model: --model neon high, --model smarter, --model low
   --settings              Read and change the settings, for the desktop app (see utils/settings.py)
   -v, --version           Show version and exit
   -h, --help              Show this help message and exit
@@ -41,6 +42,14 @@ Environment Variables:
     if "-v" in sys.argv or "--version" in sys.argv:
         from utils.constants import APP_VERSION
         print(f"stewart {APP_VERSION}")
+        sys.exit(0)
+
+    if "--model" in sys.argv:
+        from utils.models import switch
+        try:
+            print(switch(sys.argv[sys.argv.index("--model") + 1:]))
+        except (ValueError, OSError) as e:
+            sys.exit(f"stewart: {e}")
         sys.exit(0)
 
     if "--settings" in sys.argv:

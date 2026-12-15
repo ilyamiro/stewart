@@ -39,6 +39,9 @@ life maps: {show: [map, Looking at the map, Looked at the map], with: [--query, 
 life maps get-bus-schedule: {show: [bus, Looking for buses, Looked for buses], with: [--destination]}
 life maps get-directions: {show: [map, Looking for a route, Looked for a route], with: [--destination]}
 life memory: {show: [memory, Using the memory, Used the memory]}
+life memory recall: {show: [memory, Remembering, Remembered], with: [--query], count: true}
+life memory remember: {show: [memory, Saving to the memory, Saved to the memory], with: [--name, --value]}
+life memory forget: {show: [memory, Forgetting, Forgot]}
 life memory search: {show: [memory, Searching the memory, Searched the memory], with: [--query], count: true}
 life memory save: {show: [memory, Remembering, Remembered], with: [--content]}
 life log: {show: [note, Using the log, Used the log]}

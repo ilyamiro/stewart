@@ -168,7 +168,8 @@ audio/tts/           Supertonic / Silero synthesis, Russian text normalization
 plugins/<name>/      one directory per plugin (see below)
 utils/               constants (paths, version), logging, system helpers, weather (Serpantinum),
                      config.py (config loading and language overlay), settings.py (the settings in the desktop app),
-                     utils/lang/<lang>.py number & phrase helpers (app.lang_utils)
+                     utils/lang/<lang>.py number & phrase helpers (app.lang_utils),
+                     models.py (choosing the agent's model, `stewart --model`)
 modules/words2num/   vendored English words→number parser
 config/, data/       configuration and bundled assets (sounds, images, grammar)
 scripts/             standalone tools (speaker signature recording)
@@ -217,7 +218,7 @@ weather:
   parameters: {}       # optional, passed as command.parameters
   tts: true            # the action speaks itself; otherwise a `responses` entry is said
   exact: true          # optional: no fuzzy word matches (shutdown, reboot)
-  quantity: percent    # optional: typed quantity kind (percent, duration, ordinal, date)
+  quantity: percent    # optional: typed quantity kind (percent, duration, ordinal, date, effort)
   yields: true         # optional: gives way to another command of its action ("make the *volume* louder")
 open_site:             # one command per link: parameters[parameter] = the link's value
   action: browser
@@ -330,6 +331,11 @@ plugins:
   against misheard requests and are no security boundary: a script the agent writes and runs is not looked into.
 - `shown.py` and `shown.yaml` turn the agent's commands into what the desktop app shows ("Looked for emails: invoice"). What
   they do not know, and scripts, are shown as they were run, so that nothing the agent does is hidden.
+- The model and its effort (thinking level) are switched by voice ("переключись на неон", "switch your effort to high", "стань
+  умнее"), in the desktop app, or with `stewart --model neon high`, which asks the running Stewart through its socket
+  (`utils/models.py`) and is how the agent switches its own: a request about its model comes with a note on it
+  (`about_model()`). `ladder` orders the models for "smarter" and "faster". The session is restarted after the requests in
+  progress, with the same conversation.
 - With the wake word disabled, speech reaches the agent only if it contains the wake word or follows an answer within
   `follow-up` seconds, unless `without-wake-word` is on: then everything that is no command does.
 - Each conversation of the desktop app (section 8) has its own agent conversation. Requests written there begin with
@@ -347,6 +353,12 @@ the agent (`plugins.life.enabled: true`).
   looked up (the newest mails, the week's events with their ids, the homework written at each lesson, ...), so that most
   questions are answered without running anything. Requests that only add something get no overview, except the Telegram
   chats' ids.
+- What is remembered about the user is the hub's: `life memory`, a table of short facts (`~/Life/hub/memory/facts.db`: id,
+  name, value, other words for it) and Markdown notes. Each request for the agent is compared with the names of the
+  facts (`facts()` in `client.py`, 0.1 s), and only those it names go along: "напиши ей мой адрес" gets the address, most
+  requests nothing. How to look for more, save and correct is the topic `memory`, which goes with requests that speak
+  of the user ("я", "my", "запомни"). It is kept out of the system prompt, with which 18 answers took 3.6 s on average instead of
+  3.1 s (gemini-4-neon-low; the same requests differ by some tenths of a second between runs).
 - `~/.config/stewart/life.yaml` adds topics or replaces them, in the format of `notes.yaml`.
 - Measured with 11 requests on gemini-4-hydrogen-low, median seconds to the answer: commands and overview 4.5, commands
   only 5.6, every command in the system prompt 6.0, only the names of the services there 8.3 (it then looks the

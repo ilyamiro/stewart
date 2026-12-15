@@ -3,6 +3,7 @@ import random
 import threading
 from typing import Callable
 
+from utils import settings
 from utils.config import load_config
 from utils.constants import DEFAULT_PLUGINS_DIR, USER_CONFIG_DIR, USER_PLUGINS_DIR
 from utils.lang import lang_helpers
@@ -51,6 +52,7 @@ class AppAPI:
       app.locales          per-plugin strings (app.locales.translate(plugin, key, **kwargs))
       app.desktop, app.audio, app.runtime, app.manager, app.Command, app.events
       app.conversations    the conversations shown by the desktop app
+      app.change_setting   stores a setting that is `live` and applies it, as the desktop app does
       app.trace            records in the session why the request being handled went where it did
       app.add_commands     add commands from commands.yaml data + phrases of the active language
     """
@@ -131,6 +133,12 @@ class AppAPI:
         if message is not None:
             self.conversations.trace(message, **fields)
         return message
+
+    def change_setting(self, key: str, value):
+        """Stores `value` as the user's setting `key`, one that is `live`, and applies it; ValueError if it cannot have it."""
+        settings.change(key, value)
+        settings.set_value(self.config, key, value)
+        self.events.publish("setting", key=key, value=value)
 
     def add_commands(self, source: str, shared: dict, local: dict):
         """

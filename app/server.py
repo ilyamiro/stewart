@@ -18,22 +18,16 @@ import os
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 from utils import settings
-from utils.constants import APP_VERSION, USER_STATE_DIR
+from utils.constants import APP_VERSION
+from utils.system import socket_path
 
 log = logging.getLogger("app: server")
 
 MAX_MESSAGES = 200  # of a conversation shown in the app
 MAX_LINE = 1024 * 1024
 MAX_UNSENT = 8 * 1024 * 1024  # bytes waiting for an app that does not read them, after which it is dropped
-
-
-def socket_path() -> Path:
-    if os.environ.get("STEWART_SOCKET"):
-        return Path(os.environ["STEWART_SOCKET"])
-    return Path(os.environ.get("XDG_RUNTIME_DIR") or USER_STATE_DIR) / "stewart.sock"
 
 
 def _line(event_type, details) -> bytes:
@@ -83,6 +77,8 @@ class Server:
         if event.type == "status":
             self._status.update(details)
             details = dict(self._status)
+        elif event.type == "setting":  # perhaps changed by Stewart itself, see AppAPI.change_setting()
+            self._values = {**self._values, details["key"]: details["value"]}
         if self._loop is not None:
             self._loop.call_soon_threadsafe(self._broadcast, event.type, details)
 

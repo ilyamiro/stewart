@@ -24,6 +24,9 @@ class Locales:
     def add(self, plugin: str, strings: dict):
         self._strings[plugin] = _flatten(strings)
 
+    def has(self, plugin: str, key: str) -> bool:
+        return key in self._strings.get(plugin, {})
+
     def translate(self, plugin: str, key: str, **kwargs) -> str:
         """Returns the string `key` of `plugin` formatted with kwargs; a list picks a random variant."""
         raw = self._strings.get(plugin, {}).get(key)
