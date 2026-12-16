@@ -44,9 +44,13 @@ def load():
 
 
 class Utterances:
-    def __init__(self, transcribe, pause: float, shortest: float):
-        """`pause`: seconds of silence that end an utterance; `shortest`: seconds of speech below which it is none."""
+    def __init__(self, transcribe, pause: float, shortest: float, partials: bool = True):
+        """
+        `pause`: seconds of silence that end an utterance; `shortest`: seconds of speech below which it is none;
+        `partials`: whether the utterance in progress is transcribed while the user speaks, or only once they fall silent.
+        """
         self._transcribe = transcribe
+        self._partials = partials
         self._pause = pause
         self._shortest = shortest
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gigaam")
@@ -72,8 +76,9 @@ class Utterances:
         return self._audio is not None or bool(self._finals)
 
     @property
-    def partial(self) -> str:
-        return self._partial
+    def partial(self) -> str | None:
+        """The transcript so far of the utterance in progress; None without partial transcripts."""
+        return self._partial if self._partials else None
 
     def hear(self, data: bytes, voice: bool) -> list[str]:
         """Takes the next piece of sound, in which there is a `voice` or not, and returns the utterances transcribed."""
@@ -113,7 +118,8 @@ class Utterances:
                 return
             self._partial, took = self._job.result()
             wait = max(EVERY, 2 * took)
-        if self._job_speech < self._speech and (self._quiet >= SETTLED or time.monotonic() - self._job_time >= wait):
+        if self._job_speech < self._speech and (self._quiet >= SETTLED
+                                                or self._partials and time.monotonic() - self._job_time >= wait):
             self._submit()
 
     def _submit(self):
@@ -125,7 +131,7 @@ class Utterances:
         started = time.monotonic()
         try:
             text = self._transcribe(pcm)
-        except Exception as e:
-            log.error(f"GigaAM could not transcribe {len(pcm) / 2 / SAMPLE_RATE:.1f} s of speech: {e}")
+        except Exception:
+            log.exception(f"Could not transcribe {len(pcm) / 2 / SAMPLE_RATE:.1f} s of speech")
             text = ""
         return text, time.monotonic() - started

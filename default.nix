@@ -68,7 +68,6 @@ let
     wireplumber
     pulseaudio
     espeak-ng
-    whisper-cpp
     playerctl
     qrencode # the phone app's pairing code, `stewart --phone pair`
   ];

@@ -21,8 +21,8 @@ class Hearing(unittest.TestCase):
         self.jobs.append(seconds)
         return f"{seconds:.1f}"
 
-    def utterances(self):
-        result = Utterances(self.transcribe, pause=0.6, shortest=0.25)
+    def utterances(self, partials=True):
+        result = Utterances(self.transcribe, pause=0.6, shortest=0.25, partials=partials)
         self.addCleanup(result._worker.shutdown)
         return result
 
@@ -62,6 +62,13 @@ class Hearing(unittest.TestCase):
         self.assertEqual(len(self.hear(utterances, "....")), 1)
         self.assertEqual(len(self.jobs), before)
         self.assertEqual((utterances.partial, utterances.hearing), ("", False))
+
+    def test_without_partials(self):
+        utterances = self.utterances(partials=False)
+        self.assertEqual(self.hear(utterances, "xxxxxxxxxx"), [])
+        self.assertEqual((self.jobs, utterances.partial), ([], None))
+        self.assertEqual(self.hear(utterances, ".........."), [("1.2", 5)])
+        self.assertEqual(len(self.jobs), 1)  # once the user fell silent
 
     def test_slow_transcript_is_waited_for_and_dropped_by_a_reset(self):
         utterances = self.utterances()

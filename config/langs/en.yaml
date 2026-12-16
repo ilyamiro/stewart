@@ -100,6 +100,8 @@ answers:
   - Ready when you are, sir.
   - Just as before, sir. What's next?
   stt_free_only: ['Free speech stays on while a plugin takes free requests, sir.']
+  stt_downloading: ['Downloading the {engine} speech recognition model, sir. This takes a few minutes.']
+  stt_failed: ['{engine} could not be loaded, sir. I am listening with Vosk for now; the log has the reason.']
   stt_inactive: ['Voice recognition is not active, sir.']
   under_hour:
   - What can I help you with, sir?

@@ -7,7 +7,6 @@ import logging
 import shutil
 import re
 import functools
-import importlib.util
 from typing import Optional
 from pathlib import Path
 
@@ -33,13 +32,8 @@ except (ImportError, Exception):
     except (ImportError, Exception):
         KaldiRecognizer = Model = SpkModel = SetLogLevel = None
 
-WhisperModel = None
-openai_whisper = None
-
 from utils.constants import PROJECT_DIR, USER_CACHE_DIR, USER_DATA_DIR
 from audio.input import gigaam
-from audio.input.corrector import WhisperVoiceCorrector
-from audio.input.voice_isolator import isolate_voice
 from audio.tts import playback
 
 # Logging setup
@@ -48,18 +42,6 @@ log = logging.getLogger("stt")
 # Configuration and model paths
 SPK_MODEL_PATH = f"{PROJECT_DIR}/audio/input/models/vosk-model-speaker-recognition"
 MODEL_BASE_PATH = f"{PROJECT_DIR}/audio/input/models"
-
-WHISPER_STRENGTH_PRESETS = {
-    "low": {"model": "tiny", "beam_size": 1},
-    "fast": {"model": "tiny", "beam_size": 1},
-    "medium": {"model": "base", "beam_size": 2},
-    "balanced": {"model": "base", "beam_size": 2},
-    "high": {"model": "small", "beam_size": 5},
-    "precise": {"model": "small", "beam_size": 5},
-    "very_high": {"model": "medium", "beam_size": 5},
-    "ultra": {"model": "large-v3", "beam_size": 5},
-    "maximum": {"model": "large-v3", "beam_size": 5},
-}
 
 @functools.lru_cache(maxsize=16)
 def _load_speaker_signature(lang: str):
@@ -88,47 +70,19 @@ def cosine_dist(x, y):
 
 
 class STT:
-    def __init__(self, lang: str, config: dict, size: str = None, backend: str = None):
+    def __init__(self, lang: str, config: dict, say=lambda key, **values: None):
+        """
+        say(key, **values) tells the user `answers.<key>` of the language file, such as that the model chosen is
+        being downloaded, or could not be loaded and Vosk listens instead.
+        """
         self.config = config
         stt_cfg = self.config.get("audio", {}).get("stt", {})
-        raw_backend = backend or stt_cfg.get("backend") or stt_cfg.get("provider") or stt_cfg.get("engine") or "vosk"
-        transcribe = self._load_gigaam() if raw_backend == "gigaam" and lang == "ru" else None
-        if transcribe is not None:
-            self.backend = "gigaam"
-        elif raw_backend.lower() in ("whisper", "faster-whisper", "whisper.cpp", "whisper-cpp"):
-            self.backend = "whisper"
-        else:
-            self.backend = "vosk"
-
-        missing = []
         if pyaudio is None:
-            missing.append("pyaudio")
-
-        if self.backend == "vosk":
-            if Model is None:
-                missing.append("vosk")
-        elif self.backend == "whisper":
-            whisper_avail = any(importlib.util.find_spec(m) for m in ("faster_whisper", "whisper"))
-            if not whisper_avail and shutil.which("whisper-cli") is None:
-                missing.append("faster-whisper (or openai-whisper / whisper-cpp)")
-
-        if missing:
-            raise RuntimeError(f"Missing STT dependencies for backend '{self.backend}': {', '.join(missing)}")
-
+            raise RuntimeError("Speech recognition needs pyaudio")
         self.lang = lang
-        strength = str(stt_cfg.get("strength", "high")).lower()
-        preset = WHISPER_STRENGTH_PRESETS.get(strength, WHISPER_STRENGTH_PRESETS["high"])
-
-        if self.backend in ("vosk", "gigaam"):
-            vosk_model = size or stt_cfg.get("vosk_model") or stt_cfg.get("model")
-            if not vosk_model or vosk_model in ("tiny", "base", "medium", "large"):
-                vosk_model = "small"
-            self.size = vosk_model
-            self.beam_size = 1
-        else:
-            whisper_model = size or stt_cfg.get("whisper_model") or stt_cfg.get("model") or preset["model"]
-            self.size = whisper_model
-            self.beam_size = int(stt_cfg.get("beam_size", preset["beam_size"]))
+        self._say = say
+        vosk_model = stt_cfg.get("vosk_model") or stt_cfg.get("model")
+        self.size = "small" if not vosk_model or vosk_model in ("tiny", "base", "medium", "large") else vosk_model
 
         self.vad_threshold = float(stt_cfg.get("vad_threshold", 0.5))
         self.pause_threshold = float(stt_cfg.get("pause_threshold", 0.8))
@@ -156,10 +110,21 @@ class STT:
 
         # -------- VAD Model Loading --------
         self._vad_model = None
-        self._vad_thread = None
         self._load_vad_model()
 
         # -------- Backend Specific Initialization --------
+        backend = str(stt_cfg.get("backend") or "vosk").lower()
+        self.transcriber = None
+        if backend == "gigaam" and lang == "ru":
+            self.transcriber = self._load("GigaAM", gigaam.load)
+        elif backend == "whisper":
+            self.transcriber = self._load("Whisper", self._load_whisper)
+        elif backend not in ("vosk", "gigaam"):
+            log.error(f"There is no speech recognition '{backend}', using Vosk instead")
+        self.backend = backend if self.transcriber else "vosk"
+        if self.backend == "vosk" and Model is None:
+            raise RuntimeError("Speech recognition needs vosk")
+
         if self.backend == "vosk":
             self.model_path = f"{MODEL_BASE_PATH}/vosk-model-{self.size}-{self.lang}"
             self._rec_lock = threading.Lock()
@@ -174,47 +139,27 @@ class STT:
             # In restricted mode App.run() builds the grammar recognizer directly once the command
             # set is loaded, avoiding a throwaway unrestricted recognizer (~40 ms + RAM).
             self.recognizer = None if restricted else self.create_new_recognizer()
-            self.speech_buffer = b""
-            self.pre_buffer = []
-            self.silence_count = 0
-            self.is_speaking = False
-            self.corrector = None
-            self.hotwords_str = None
-            self.initial_prompt = None
             log.info(f"Initialized Vosk STT engine (model: {self.size}, lang: {self.lang})")
-        elif self.backend == "gigaam":
-            self.recognizer = self.model = self.spk_model = None
-            self.utterances = gigaam.Utterances(transcribe, self.pause_threshold, self.min_speech_duration)
-            log.info("Initialized GigaAM STT engine")
         else:
-            self.recognizer = None
-            self.spk_model = None
-            self.model = None
-            self._whisper_model = None
-            self._whisper_lock = threading.Lock()
-            self._whisper_thread = threading.Thread(target=self._init_whisper_background, daemon=True, name="Whisper-Init")
-            self._whisper_thread.start()
-            self.speech_buffer = b""
-            self.pre_buffer = []
-            self.silence_count = 0
-            self.is_speaking = False
-            self.corrector = WhisperVoiceCorrector(lang=self.lang)
-            self.hotwords_str = None
-            configured_triggers = self.config.get("settings", {}).get("trigger", {}).get("triggers", ["stewart"])
-            if self.lang == "ru":
-                self.initial_prompt = f"{', '.join(configured_triggers)}, Стюарт, закрой вкладку, открой страницу, поставь на паузу, включи музыку, сделай громче, выключи свет, поставь таймер, найди видео."
-            else:
-                self.initial_prompt = f"{', '.join(configured_triggers)}, Stewart, open tab, close tab, pause video, play music, volume up, volume down, next video, set timer, turn off lights, find video."
-            log.info(f"Initialized Whisper STT engine (model: {self.size}, strength: {strength}, beam_size: {self.beam_size}, lang: {self.lang})")
+            self.recognizer = self.model = self.spk_model = None
+            partials = self.backend == "gigaam" or self.transcriber.fast
+            self.utterances = gigaam.Utterances(self.transcriber, self.pause_threshold, self.min_speech_duration, partials)
+            log.info(f"Initialized {self.backend} STT engine")
 
-    @staticmethod
-    def _load_gigaam():
-        """The GigaAM transcriber, or None (then Vosk takes over), e.g. without the internet to download it."""
+    def _load(self, name, load):
+        """What load() returns, or None (then Vosk listens instead), e.g. without the internet to download the model."""
         try:
-            return gigaam.load()
-        except Exception as e:
-            log.error(f"GigaAM could not be loaded, using Vosk instead: {e}")
+            return load()
+        except Exception:
+            log.exception(f"{name} could not be loaded, using Vosk instead")
+            self._say("stt_failed", engine=name)
             return None
+
+    def _load_whisper(self):
+        from audio.input.vad import SileroVAD
+        from audio.input.whisper import Whisper
+        return Whisper(self.lang, self.config, SileroVAD(self._vad_path()),
+                       downloading=lambda model: self._say("stt_downloading", engine="Whisper"))
 
     def _initialize_audio_stream(self):
         """
@@ -353,77 +298,6 @@ class STT:
         log.info(f"Vosk model loaded from {self.model_path}")
         return model
 
-    def _load_whisper_model(self):
-        """
-        Load Whisper model using faster-whisper, openai-whisper, or whisper-cli.
-        """
-        stt_cfg = self.config.get("audio", {}).get("stt", {})
-        model_name = self.size
-        # Use English-specific model for faster/better English transcription if applicable
-        if self.lang == "en" and model_name in ("tiny", "base", "small", "medium"):
-            model_name = f"{model_name}.en"
-
-        device = stt_cfg.get("device", "auto")
-        if device == "auto":
-            try:
-                import ctranslate2
-                device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
-            except Exception:
-                device = "cpu"
-
-        compute_type = stt_cfg.get("compute_type", "default")
-        if compute_type in ("default", "auto", None):
-            compute_type = "int8" if device == "cpu" else "float16"
-
-        try:
-            from faster_whisper import WhisperModel
-            log.info(f"Loading faster-whisper model '{model_name}' on {device} ({compute_type})...")
-            try:
-                # From the local cache first: going through the hub asks the network whether the model changed.
-                model = WhisperModel(model_name, device=device, compute_type=compute_type, local_files_only=True)
-            except Exception:
-                model = WhisperModel(model_name, device=device, compute_type=compute_type)
-            log.info("faster-whisper model loaded successfully")
-            return ("faster-whisper", model)
-        except (ImportError, Exception):
-            pass
-
-        try:
-            import whisper as openai_whisper
-            log.info(f"Loading openai-whisper model '{model_name}' on {device}...")
-            model = openai_whisper.load_model(model_name, device=device)
-            log.info("openai-whisper model loaded successfully")
-            return ("openai-whisper", model)
-        except (ImportError, Exception):
-            pass
-
-        if shutil.which("whisper-cli") is not None:
-            log.info("Using whisper-cli (whisper.cpp) for STT")
-            return ("whisper-cli", shutil.which("whisper-cli"))
-        else:
-            raise RuntimeError("No Whisper implementation available")
-
-    def _init_whisper_background(self):
-        with self._whisper_lock:
-            if self._whisper_model is None:
-                self._whisper_model = self._load_whisper_model()
-
-    def wait_ready(self, timeout: int = 120):
-        if self.backend == "whisper":
-            if hasattr(self, "_whisper_thread") and self._whisper_thread and self._whisper_thread.is_alive():
-                self._whisper_thread.join(timeout=timeout)
-            return self._whisper_model is not None
-        return True
-
-    @property
-    def whisper_model(self):
-        if self._whisper_model is None:
-            if hasattr(self, "_whisper_thread") and self._whisper_thread and self._whisper_thread.is_alive():
-                self._whisper_thread.join()
-            elif self._whisper_model is None:
-                self._init_whisper_background()
-        return self._whisper_model
-
     @staticmethod
     def _load_speaker_model():
         """
@@ -448,13 +322,8 @@ class STT:
         except Exception as e:
             log.warning(f"Background VAD init warning: {e}")
 
-    def _load_vad_model(self):
-        """
-        Load voice activity detection (VAD) model.
-        """
-        if self._vad_model is not None:
-            return self._vad_model
-        from audio.input.vad import SileroVAD
+    @staticmethod
+    def _vad_path() -> str:
         vad_path = f"{MODEL_BASE_PATH}/silero_vad.onnx"
         if not os.path.exists(vad_path):
             alt = Path(PROJECT_DIR) / "audio/input/models/silero_vad.onnx"
@@ -464,157 +333,32 @@ class STT:
                 cwd_path = Path.cwd() / "audio/input/models/silero_vad.onnx"
                 if cwd_path.exists():
                     vad_path = str(cwd_path)
-        self._vad_model = SileroVAD(str(vad_path))
+        return vad_path
+
+    def _load_vad_model(self):
+        """
+        Load voice activity detection (VAD) model.
+        """
+        if self._vad_model is not None:
+            return self._vad_model
+        from audio.input.vad import SileroVAD
+        self._vad_model = SileroVAD(self._vad_path())
         log.debug("VAD model loaded")
         return self._vad_model
 
     @property
     def vad_model(self):
         if self._vad_model is None:
-            if hasattr(self, "_vad_thread") and self._vad_thread and self._vad_thread.is_alive():
-                self._vad_thread.join()
-            if self._vad_model is None:
-                self._load_vad_model()
+            self._load_vad_model()
         return self._vad_model
 
-    def set_command_vocabulary(self, manager=None, words=None, triggers=None):
-        """
-        Dynamically updates the command vocabulary, hotwords, and initial prompt for Whisper.
-        Also configures the WhisperVoiceCorrector with active command tree vocabulary.
-        """
-        vocab_words = set(words or [])
-        phrases = []
-        if manager is not None:
-            if hasattr(manager, "get_all_vocabulary"):
-                vocab = manager.get_all_vocabulary()
-                vocab_words.update(vocab.get("words", []))
-                phrases.extend(vocab.get("phrases", []))
-            elif hasattr(manager, "_all_known_words"):
-                vocab_words.update(manager._all_known_words)
-
-        all_triggers = list(triggers or self.config.get("settings", {}).get("trigger", {}).get("triggers", ["stewart"]))
-        for standard in ("стюарт", "стюард", "stewart", "steward"):
-            if standard not in all_triggers:
-                all_triggers.append(standard)
-
-        if getattr(self, "corrector", None) is not None:
-            self.corrector.set_vocabulary(vocab_words, triggers=all_triggers, phrases=phrases)
-
-        # Build hotwords string for faster-whisper decoder biasing
-        hotword_set = set(all_triggers)
-        hotword_set.update(vocab_words)
-        clean_hotwords = [w for w in hotword_set if w and len(w) >= 2]
-        self.hotwords_str = " ".join(sorted(clean_hotwords))
-
-        # Build dynamic initial prompt with triggers and sample commands
-        sample_phrases = phrases[:12] if phrases else []
-        if sample_phrases:
-            phrase_str = ", ".join(sample_phrases)
-            self.initial_prompt = f"{', '.join(all_triggers)}. {phrase_str}."
-        elif self.lang == "ru":
-            self.initial_prompt = f"{', '.join(all_triggers)}, закрой вкладку, открой страницу, пауза, включи музыку, сделай громче, выключи свет, поставь таймер, найди видео."
-        else:
-            self.initial_prompt = f"{', '.join(all_triggers)}, open tab, close tab, pause video, play music, volume up, volume down, next video, set timer, turn off lights, find video."
-
-        if self.backend == "whisper":
-            log.info(f"Updated Whisper vocabulary: {len(vocab_words)} words, {len(all_triggers)} triggers, prompt length {len(self.initial_prompt)}")
-
-    def transcribe_whisper(self, pcm_bytes: bytes) -> str:
-        """
-        Transcribe raw 16kHz 16-bit mono PCM bytes using Whisper.
-        Applies audio conditioning, prompt & hotwords biasing, and acoustic voice correction.
-        """
-        if not pcm_bytes:
-            return ""
-
-        audio_int16 = np.frombuffer(pcm_bytes, dtype=np.int16)
-        audio_float32 = audio_int16.astype(np.float32) / 32768.0
-
-        # Voice isolation: bandpass filter (80Hz-7.5kHz), Silero VAD speech masking,
-        # non-speech gap attenuation, and peak/RMS AGC normalization
-        audio_float32 = isolate_voice(audio_float32, vad_model=self.vad_model, sr=16000)
-
-        model_entry = self.whisper_model
-        if not model_entry:
-            log.warning("Whisper model is not available or failed to load")
-            return ""
-        engine_type, engine = model_entry
-        text = ""
-        words_with_prob = []
-
-        try:
-            if engine_type == "faster-whisper":
-                transcribe_kwargs = {
-                    "language": self.lang,
-                    "initial_prompt": getattr(self, "initial_prompt", None),
-                    "beam_size": self.beam_size,
-                    "temperature": 0.0,
-                    "vad_filter": False,
-                    "condition_on_previous_text": False,
-                    "word_timestamps": True,
-                }
-                if getattr(self, "hotwords_str", None):
-                    transcribe_kwargs["hotwords"] = self.hotwords_str
-
-                segments, info = engine.transcribe(audio_float32, **transcribe_kwargs)
-                raw_parts = []
-                for seg in segments:
-                    raw_parts.append(seg.text)
-                    if hasattr(seg, "words") and seg.words:
-                        for w in seg.words:
-                            clean_w = re.sub(r"[^\w]", "", w.word).strip().lower()
-                            if clean_w:
-                                words_with_prob.append((clean_w, getattr(w, "probability", 1.0)))
-                text = " ".join(raw_parts).strip()
-
-            elif engine_type == "openai-whisper":
-                result = engine.transcribe(
-                    audio_float32,
-                    language=self.lang,
-                    fp16=(self.config.get("audio", {}).get("stt", {}).get("device") == "cuda"),
-                    beam_size=self.beam_size,
-                    temperature=0.0,
-                    initial_prompt=getattr(self, "initial_prompt", None),
-                    condition_on_previous_text=False,
-                )
-                text = result.get("text", "").strip()
-
-            elif engine_type == "whisper-cli":
-                import tempfile
-                import subprocess
-                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-                    wav_path = f.name
-                try:
-                    import soundfile as sf
-                    sf.write(wav_path, audio_float32, 16000)
-                    cmd = [engine, "-l", self.lang, "-nt", "-f", wav_path]
-                    prompt = getattr(self, "initial_prompt", None)
-                    if prompt:
-                        cmd.extend(["-p", prompt])
-                    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-                    text = res.stdout.strip()
-                finally:
-                    if os.path.exists(wav_path):
-                        os.remove(wav_path)
-        except Exception as e:
-            log.error(f"Whisper transcription error: {e}")
-            return ""
-
-        cleaned = re.sub(r"[^\w\s]", "", text).lower().strip()
-        cleaned = re.sub(r"\s+", " ", cleaned)
-        if not cleaned:
-            return ""
-
-        # Post-transcription acoustic, phonetic & vocabulary alignment
-        if getattr(self, "corrector", None) is not None:
-            corrected = self.corrector.correct(cleaned, words_with_prob)
-        else:
-            corrected = cleaned
-        if corrected != cleaned:
-            log.info(f"Whisper transcript aligned: '{cleaned}' -> '{corrected}'")
-        else:
-            log.info(f"Text recognized (Whisper): '{corrected}'")
-        return corrected
+    def set_command_vocabulary(self, manager, triggers):
+        """Biases Whisper towards the wake words and the words of the commands of `manager`."""
+        if self.backend != "whisper":
+            return
+        triggers = list(triggers)
+        triggers += [word for word in ("стюарт", "стюард", "stewart", "steward") if word not in triggers]
+        self.transcriber.set_vocabulary(manager, triggers)
 
     def _reset_gate(self):
         self._gate_pre.clear()
@@ -654,8 +398,7 @@ class STT:
         """
         Listen for speech input.
         - For Vosk: gates Kaldi behind Silero VAD in silence, feeding a pre-roll on speech onset.
-        - For GigaAM: see gigaam.Utterances.
-        - For Whisper: detects speech activity, accumulates speech buffer, and transcribes upon silence.
+        - For GigaAM and Whisper: see gigaam.Utterances.
         """
         if self.backend == "vosk":
             vad_model = self._vad_model
@@ -720,52 +463,15 @@ class STT:
 
             for text in results:
                 yield text
-        elif self.backend == "gigaam":
+        else:
             for text in self.utterances.hear(data, self.vad(data)):
                 log.info(f"Text recognized: {text}")
                 yield text
-        elif self.backend == "whisper":
-            has_voice = self.vad(data)
-            chunk_samples = len(data) // 2
-            chunk_duration = (chunk_samples / 16000.0) if chunk_samples > 0 else 0.064
-            silence_chunks_needed = max(4, int(self.pause_threshold / chunk_duration))
-
-            if has_voice:
-                if not self.is_speaking:
-                    self.is_speaking = True
-                    self.silence_count = 0
-                    self.speech_buffer = b"".join(self.pre_buffer) + data
-                    self.pre_buffer = []
-                else:
-                    self.speech_buffer += data
-                    self.silence_count = 0
-            else:
-                if self.is_speaking:
-                    self.speech_buffer += data
-                    self.silence_count += 1
-                    if self.silence_count >= silence_chunks_needed:
-                        self.is_speaking = False
-                        self.silence_count = 0
-                        min_bytes = int(self.min_speech_duration * 16000 * 2)
-                        if len(self.speech_buffer) >= min_bytes:
-                            pcm = self.speech_buffer
-                            self.speech_buffer = b""
-                            text = self.transcribe_whisper(pcm)
-                            if text:
-                                yield text
-                        self.speech_buffer = b""
-                else:
-                    self.pre_buffer.append(data)
-                    max_pre_chunks = max(6, int(0.35 / chunk_duration))
-                    if len(self.pre_buffer) > max_pre_chunks:
-                        self.pre_buffer.pop(0)
 
     @property
     def hearing(self) -> bool:
         """Whether someone was speaking in the latest chunk given to listen()."""
-        if self.backend == "gigaam":
-            return self.utterances.hearing
-        return self._gate_open if self.backend == "vosk" else self.is_speaking
+        return self._gate_open if self.backend == "vosk" else self.utterances.hearing
 
     def flush(self):
         """
@@ -781,14 +487,9 @@ class STT:
             except Exception as e:
                 log.debug(f"Audio stream flush warning: {e}")
 
-        self.speech_buffer = b""
-        if hasattr(self, "pre_buffer") and isinstance(self.pre_buffer, list):
-            self.pre_buffer.clear()
-        self.silence_count = 0
-        self.is_speaking = False
         self._reset_gate()
 
-        if self.backend == "gigaam":
+        if self.backend != "vosk":
             self.utterances.reset()
         if self.backend == "vosk":
             with self._rec_lock:
@@ -810,13 +511,11 @@ class STT:
 
     def partial(self):
         """
-        The transcript so far of the utterance in progress ("" between utterances), or None for Whisper, which
-        transcribes whole utterances only.
+        The transcript so far of the utterance in progress ("" between utterances), or None without partial
+        transcripts (Whisper on a processor).
         """
-        if self.backend == "gigaam":
-            return self.utterances.partial
         if self.backend != "vosk":
-            return None
+            return self.utterances.partial
         if self._vad_model is not None and not self._gate_open:
             return ""
         with self._rec_lock:
@@ -834,8 +533,6 @@ class STT:
                 rec = self.recognizer
                 if rec and rec.AcceptWaveform(data):
                     return self._extract_vosk_text(rec.Result())
-        elif self.backend == "whisper":
-            return self.transcribe_whisper(data)
 
     def check_speaker(self, data):
         if self.backend == "vosk" and self._speaker_recognition:

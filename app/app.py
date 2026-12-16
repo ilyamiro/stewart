@@ -68,12 +68,9 @@ class App:
                 self.stt.switch_to_restricted(str(grammar_path))
                 log.info(f"Initialized Vosk STT in restricted grammar mode from: {grammar_path}")
 
-            if self.stt and hasattr(self.stt, "set_command_vocabulary"):
-                triggers = self.config.get("settings", {}).get("trigger", {}).get("triggers", ["stewart"])
-                self.stt.set_command_vocabulary(self.api.manager, triggers=triggers)
-
-            if hasattr(self.stt, "flush"):
-                self.stt.flush()
+            triggers = self.config.get("settings", {}).get("trigger", {}).get("triggers", ["stewart"])
+            self.stt.set_command_vocabulary(self.api.manager, triggers=triggers)
+            self.stt.flush()
 
             self.recognition()
         else:
@@ -134,7 +131,7 @@ class App:
                     held.add(text)
                 self._show_voice(data, stt.hearing)
                 words = stt_partial() if stt_partial is not None else None
-                # Whisper has no partial transcripts; it hears speech, not any sound.
+                # Whisper on a processor has no partial transcripts; it hears speech, not any sound.
                 if held.is_over(CHUNK / SAMPLE_RATE, stt.hearing if words is None else words, stt.hearing):
                     self.process_trigger(held.take(), early=early_cmds.take())
                     early_cmds.finish()

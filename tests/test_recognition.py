@@ -1,0 +1,62 @@
+import unittest
+from unittest import mock
+
+import faster_whisper
+import faster_whisper.utils
+
+from audio.input import recognition, whisper
+from audio.input.recognition import STT
+
+
+def stt(backend, load=None):
+    """An STT with no microphone and no Vosk model: `load` stands for loading the model of `backend`."""
+    said = []
+    config = {"audio": {"stt": {"backend": backend}}}
+    with mock.patch.object(recognition.playback, "portaudio"), mock.patch.object(STT, "_initialize_audio_stream"), \
+            mock.patch.object(STT, "_load_model"), mock.patch.object(STT, "create_new_recognizer"), \
+            mock.patch.object(STT, "_load_whisper", side_effect=load), mock.patch.object(recognition.gigaam, "load",
+                                                                                         side_effect=load):
+        result = STT("ru", config, lambda key, **values: said.append(key))
+    return result, said
+
+
+class Loading(unittest.TestCase):
+    def test_whisper_that_cannot_be_loaded_is_said_and_vosk_listens(self):
+        with self.assertLogs("stt", "ERROR") as logged:
+            result, said = stt("whisper", OSError("no space left"))
+        self.assertEqual((result.backend, said), ("vosk", ["stt_failed"]))
+        self.assertIn("no space left", "\n".join(logged.output))
+
+    def test_gigaam_too(self):
+        with self.assertLogs("stt", "ERROR"):
+            self.assertEqual(stt("gigaam", ImportError("onnx_asr"))[1], ["stt_failed"])
+
+    def test_loaded(self):
+        transcriber = mock.Mock(fast=False)
+        result, said = stt("whisper", lambda: transcriber)
+        self.assertEqual((result.backend, said, result.partial()), ("whisper", [], None))
+
+    def test_unknown(self):
+        with self.assertLogs("stt", "ERROR"):
+            self.assertEqual(stt("whisper-cli")[0].backend, "vosk")
+
+
+class Download(unittest.TestCase):
+    def load(self, downloaded):
+        def download_model(name, local_files_only=False):
+            if local_files_only and not downloaded:
+                raise OSError("not in the cache")
+            return f"/models/{name}"
+
+        said = []
+        config = {"audio": {"stt": {"model": "small", "device": "cpu"}}}
+        with mock.patch.object(faster_whisper.utils, "download_model", download_model), \
+                mock.patch.object(faster_whisper, "WhisperModel") as model, mock.patch.object(whisper.Whisper, "__call__"):
+            whisper.Whisper("en", config, vad=None, downloading=said.append)
+        return model.call_args.args[0], said
+
+    def test_said_to_be_downloading(self):
+        self.assertEqual(self.load(downloaded=False), ("/models/small.en", ["small.en"]))
+
+    def test_from_the_cache(self):
+        self.assertEqual(self.load(downloaded=True), ("/models/small.en", []))

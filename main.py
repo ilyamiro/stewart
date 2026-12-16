@@ -192,13 +192,13 @@ def main():
         else:
             stt_result = {}
 
+            def say(key, **values):
+                app.api.say(random.choice(config["answers"][key]).format(**values))
+
             def init_stt():
                 try:
                     from audio.input.recognition import STT
-                    stt = STT(app.api.lang, app.api.config)
-                    if hasattr(stt, "wait_ready"):
-                        stt.wait_ready(timeout=60)
-                    stt_result["stt"] = stt
+                    stt_result["stt"] = STT(app.api.lang, app.api.config, say)
                 except Exception as e:
                     stt_result["error"] = e
 
@@ -229,8 +229,7 @@ def main():
 
             STARTUP_AUDIO_DONE.wait(timeout=15)
 
-            if hasattr(stt, "flush"):
-                stt.flush()
+            stt.flush()
 
             if config["settings"]["animation"]:
                 from gui.animation import animation

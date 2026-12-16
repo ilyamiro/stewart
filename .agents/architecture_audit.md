@@ -122,41 +122,20 @@ context and `understood`, so that `App` stops recomputing them.
 `App` can then move wake-word detection and follow-ups into two plain modules. The wake words are now listed in three
 places (`app.py:381`, `app.py:557`, `recognition.py:496`).
 
-### 6. Speech recognition: one class for three engines, and Whisper fails silently (effort S + M, risk medium)
+### 6. Speech recognition: one class for three engines (effort M, risk medium)
 
-#### Why Whisper does not work
+Whisper now has one implementation (`audio/input/whisper.py`), is transcribed off the listening thread by
+`gigaam.Utterances`, says when its model downloads or cannot be loaded (Vosk then listens), and decodes again when a
+transcript repeats itself. What is left:
 
-1. **Silent fallback to nothing** (reproduced). When `faster-whisper` cannot load, for whatever reason, the exception is
-   swallowed (`recognition.py:388`), `openai-whisper` is not installed, and `whisper-cli` is used without a model
-   (`recognition.py:590`). It exits with an error that is discarded (`:594`), so every utterance is empty and nothing is
-   logged: Stewart listens and never hears.
-2. **An unfinished model download is not reported** (reproduced: that is one way into the first). The model is
-   downloaded on first start, 1.5 GB for `medium`, with no progress shown; `main.py` waits 60 s and goes on.
-3. **It is slow and on the listening thread** (reproduced). The packaged `ctranslate2` sees no CUDA device.
-   `large-v3-turbo`, int8 on 16 threads, took 13-27 s for a two or three word phrase, during which the microphone is not
-   read.
-4. **The hints can take over the transcript** (reproduced with synthetic speech only, so it says nothing sure about a
-   real voice). With the app's prompt and hotwords, `tiny` answered «открой телеграм» with «включи музыку» repeated
-   dozens of times, and `large-v3-turbo` with «открой закрой закрой закрой». `temperature=0.0`
-   (`recognition.py:551`) turns off faster-whisper's retry on such loops.
+- The packaged `ctranslate2` sees no CUDA device, so Whisper runs on the CPU: `large-v3-turbo` took 13-27 s a phrase.
+- The hints may take over the transcript (reproduced with synthetic speech only): with the app's prompt and hotwords,
+  `tiny` answered «открой телеграм» with «включи музыку» repeated dozens of times. Measure on recordings of a real voice
+  whether the hotwords, the prompt, the corrector and the voice isolator help, and what a model small enough for the
+  CPU gets right. Delete what does not pay.
 
-#### The structure behind it
-
-`STT` branches on `backend` throughout, and callers probe it with `hasattr` (`app.py:70-75`, `main.py:199,232`). Whisper
-has its own utterance segmentation (`recognition.py:727-761`), though `gigaam.Utterances` already does that, off the
-listening thread.
-
-Replace with:
-- Now (S): one Whisper implementation, `faster-whisper`. Delete the `openai-whisper` and `whisper-cli` paths and
-  `whisper-cpp` from `runtimeDeps`. A model that cannot be loaded is logged with its reason, said, and Vosk takes over,
-  as with GigaAM. Say that a model is being downloaded.
-- Then (M): `VoskRecognizer` and `UtteranceRecognizer(transcribe)` with the same `listen`, `partial`, `hearing` and
-  `flush`. GigaAM and Whisper become two transcribe functions, and Whisper gets background transcription and partial
-  transcripts.
-- Then measure on recordings of a real voice whether the hotwords, the prompt, the corrector and the voice isolator
-  help, and what a model small enough for the CPU gets right. Delete what does not pay.
-
-Gets worse: nothing is left behind `faster-whisper`. Utterance recognition does not make a slow model faster.
+`STT` still branches on `backend` throughout. Replace with `VoskRecognizer` and `UtteranceRecognizer(transcribe)` with
+the same `listen`, `partial`, `hearing` and `flush`; GigaAM and Whisper are already two transcribe functions.
 
 Dead code to delete: `add_custom_word` / `add_vocabulary` (no caller), `_init_vad_background`, `map_words_to_indexes`,
 `Runtime.clear`.
@@ -199,7 +178,6 @@ Gets worse: the sidebar appears a little later while Stewart is not running, and
 
 Each step leaves the project working. ★ is a quick win.
 
-2. ★ Whisper fails loudly and has one implementation (6, now).
 3. ★ Capture the chat per request and stop killing the agent on a chat switch (1).
 4. ★ Run a request's commands in order and confirm after they finish (first step of 2).
 5. ★ Small cleanups: delete the dead code (6); delete `check_text_mode_early` (`main.py:113-130`), which reads

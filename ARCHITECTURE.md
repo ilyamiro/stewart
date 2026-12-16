@@ -18,7 +18,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   ┌─────────────────────────────┐               ┌─────────────────────────────┐
   │   Startup Audio Thread      │               │   STT Init & Pre-Warm       │
   │   Plays startup.wav &       │               │   faster-whisper / Vosk     │
-  │   cached greeting (<2ms)    │               │   stt.wait_ready()          │
+  │   cached greeting (<2ms)    │               │   (Vosk if it cannot load)  │
   └─────────────────────────────┘               └──────────────┬──────────────┘
                                                                │
                                                                ▼
@@ -67,11 +67,14 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 ## 3. Speech Subsystems
 
 ### A. Speech-to-Text (STT) — `audio/input/recognition.py`
-- **Supported Backends**: `vosk` (Kaldi, streaming), `gigaam` (GigaAM v3 through `onnx-asr`, Russian only; with another
-  language or if it cannot be loaded, Vosk is used) and `whisper` (via `faster-whisper` CTranslate2).
-- **GigaAM** (`audio/input/gigaam.py`): transcribes whole utterances on its own thread, the one in progress again and
-  again for the partial transcript, and as soon as the user falls silent, so that the text is ready when
-  `pause_threshold` ends the utterance.
+- **Supported Backends**: `vosk` (Kaldi, streaming), `gigaam` (GigaAM v3 through `onnx-asr`, Russian only) and
+  `whisper` (`faster-whisper`, the only Whisper implementation: `audio/input/whisper.py`). A model that cannot be loaded
+  is logged with its reason and said (`answers.stt_failed`), and Vosk listens instead; GigaAM with another language
+  than Russian is Vosk too. A Whisper model not downloaded yet is said to be downloading (`answers.stt_downloading`),
+  and the microphone waits for it.
+- **GigaAM and Whisper** (`gigaam.Utterances`): transcribe whole utterances on their own thread, as soon as the user
+  falls silent, so that the text is ready when `pause_threshold` ends the utterance; the one in progress again and
+  again for the partial transcript, except Whisper on a processor, where a transcript takes seconds.
 - **Recognition Strength Presets** (`audio.stt.strength` in `config.yaml`):
   - `low` / `fast`: `tiny` model, greedy decoding (`beam_size: 1`)
   - `medium`: `base` model, beam search (`beam_size: 2`)
@@ -82,7 +85,6 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   - `pause_threshold`: Number of seconds of silence required to end an utterance (default: `0.8s`). This allows natural pauses between words (300ms–600ms) without fragmenting sentences.
   - `vad_threshold`: Silero VAD threshold (default: `0.5`).
   - Pre-buffer: 350ms of audio preceding voice onset is preserved to avoid clipping initial consonants.
-- **Model Readiness**: `STT.wait_ready()` ensures background model loading / downloading is complete before speech recognition starts.
 - **Early Execution** (`app/early.py`, `settings.early-execution`, not with Whisper): from the partial transcript, a command
   runs before the utterance ends once what follows it can only be another command (the next command is complete, or
   the next two words begin one). The last command and free-text (`continues`) commands wait for the end; a decision
