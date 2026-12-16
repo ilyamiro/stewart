@@ -5,6 +5,7 @@
 # Every word costs the agent time: name the command and its options, nothing else.
 mail:
   words: [почт, письм, писем, имейл, имэйл, емейл, емэйл, мейл, мэйл, мэл, эмейл, эмел, имелам, имилам, емелам, email, mail, inbox, gmail]
+  whole: [мил, милы, милов, милам]  # "мейлы" misheard: as beginnings they would catch "милый"
   notes: |
     Find mail: life gmail search-emails --limit 10 [--unread-only] [--sender X] [--subject X] [--query X]
     Its text: life gmail get-email --email-id ID

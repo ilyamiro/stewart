@@ -115,6 +115,18 @@ class Notes(unittest.TestCase):
         self.assertLess(notes.index("subject 3"), notes.index("subject 2"))
         self.assertIn("\nsee here", notes)
 
+    def test_late_mail_texts_do_not_hold_the_mails(self):
+        def life(*args):
+            if args[1] == "search-emails":
+                return [{"id": id, "date": "", "from": "", "subject": f"subject {id}", "unread": False} for id in "21"]
+            if args[-1] == "1":
+                client.time.sleep(1)
+            return {"body": f"text {args[-1]}"}
+        with mock.patch.object(client, "MAX_WAIT", 0.3), mock.patch.object(client, "MAILS_MARGIN", 0.1):
+            notes, _ = self.notes("what is my latest email about", life)
+        self.assertIn("text 2", notes)
+        self.assertIn("subject 1\n(its text: id 1)", notes)
+
     def test_homework_is_written_at_the_lesson(self):
         day = client.date.today() + client.timedelta(days=1)
         lesson = {"date": str(day), "time": "10:00-11:00", "subject": "History", "room": "1", "note": None,

@@ -60,6 +60,11 @@ The signs of a problem:
 - `said` something like "Да, сэр?", or `NOTHING`, after a clear request.
 - A command of the agent failed, or it looked something up in the wrong place before getting there.
 - A request for which a voice command exists went to the agent.
+- Seconds lost: a lookup that timed out, an agent that waited for nothing.
+
+Each problem found is fixed in this analysis, even if it happened once, or the setting it happened in (a recogniser, a
+model) has changed since: once is enough to show the cause, and it will come back. Never leave one for "if it comes
+back".
 - A `WARNING` or `ERROR`.
 
 Then find the cause of each, not only the symptom: the code, the notes the agent was given, the output of the command.
@@ -137,7 +142,8 @@ A fix that fails here is taken back, not kept in the hope that it helps.
 
 - A misheard word depends on the recogniser: the session's `Initialized … STT engine` line says which one heard it,
   `audio.stt.backend` in `~/.config/stewart/config.yaml` which one listens now. Whisper and Parakeet go through
-  `audio/input/corrector.py`, GigaAM and Vosk do not; a mishearing of a backend no longer used needs no fix.
+  `audio/input/corrector.py`, GigaAM and Vosk do not. Fix a mishearing where every recogniser gets it, the phrases
+  and topics, not in the corrector.
 - `try.py` stands in for parts of `App` and the agent's queue: when a refactor changes their signatures it fails with a
   `TypeError`; fix its stand-ins to match, then go on.
 - `try.py` does not know that the agent just asked something. In Stewart, a command said within `follow-up` seconds of an
@@ -186,8 +192,8 @@ Before committing, make this file better for the next analysis, from what this o
 
 ## 7. Remember and report
 
-- Write to `~/.local/state/stewart/analysis/notes.md` the problems that were not solved (cause not found, waiting
-  for the user), one line each with the date and the user's words. Nothing that worked, and no garbled speech. Remove lines that are settled.
+- Write to `~/.local/state/stewart/analysis/notes.md` only the problems that could not be solved (cause not
+  found, waiting for the user's answer), one line each with the date and the user's words. Nothing that worked, and no garbled speech. Remove lines that are settled.
 - Mark each session with the arguments `show` printed at its end: `sessions.py mark ID@TIME ...`. Only those read to the
   end; one waiting for the user's answer is marked too, once it is in the notes.
 - When the checks pass, commit what changed in the repository, this file included, to master and push it, in the style of `git log`

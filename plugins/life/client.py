@@ -3,7 +3,8 @@ import json
 import logging
 import re
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import date, timedelta
 
 from api import app, shown
@@ -14,6 +15,7 @@ MAILS = 5
 MAX_TEXT = 1200  # characters of a mail
 MAX_HOMEWORK = 500  # characters of the homework for a lesson
 MAX_WAIT = 8  # seconds
+MAILS_MARGIN = 1  # seconds of MAX_WAIT left for the list of mails when their texts are late
 MAX_REMEMBERING = 2  # seconds; it takes less than a tenth of one
 _pool = ThreadPoolExecutor(thread_name_prefix="life")
 
@@ -35,14 +37,22 @@ def life(*args, timeout: float = 30):
 
 
 def _mail() -> str:
-    def text(mail):
-        body = life("gmail", "get-email", "--email-id", mail["id"])["body"]
-        body = re.sub(r"\s+", " ", re.sub(r"https?://\S+", "", body))[:MAX_TEXT]
+    """The newest mails, with the texts that come in time: each is a login of its own, and one may take seconds."""
+    started = time.monotonic()
+    mails = life("gmail", "search-emails", "--limit", str(MAILS))
+    pool = ThreadPoolExecutor(MAILS)
+    texts = [pool.submit(life, "gmail", "get-email", "--email-id", mail["id"]) for mail in mails]
+    wait(texts, max(0, MAX_WAIT - MAILS_MARGIN - (time.monotonic() - started)))
+    pool.shutdown(wait=False, cancel_futures=True)
+
+    def line(mail, text):
+        try:
+            body = re.sub(r"\s+", " ", re.sub(r"https?://\S+", "", text.result(0)["body"]))[:MAX_TEXT]
+        except (LifeError, TimeoutError):  # failed or not come yet: the agent can ask for it
+            body = f"(its text: id {mail['id']})"
         return f"{mail['date']}{', unread' if mail['unread'] else ''}, from {mail['from']}: {mail['subject']}\n{body}"
 
-    mails = life("gmail", "search-emails", "--limit", str(MAILS))
-    with ThreadPoolExecutor(MAILS) as pool:
-        return f"The {MAILS} newest mails, newest first:\n" + "\n".join(pool.map(text, mails))
+    return f"The {MAILS} newest mails, newest first:\n" + "\n".join(map(line, mails, texts))
 
 
 def _telegram() -> str:

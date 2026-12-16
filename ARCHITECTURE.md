@@ -420,7 +420,7 @@ the agent (`plugins.life.enabled: true`).
 - What takes no understanding ("how many new emails") is a voice command in `actions.py` and never reaches the agent.
 - For the rest the agent's prompt says nothing about `life`. Words in the request choose topics of `notes.yaml`, and
   only those topics' commands go along with it, with an overview from `client.py`, shown in the desktop app as it is
-  looked up (the newest mails, the week's events with their ids, the homework written at each lesson, ...), so that most
+  looked up (the newest mails, with the texts that came within the wait, each being a login of its own; the week's events with their ids, the homework written at each lesson, ...), so that most
   questions are answered without running anything. Requests that only add something get no overview, except the Telegram
   chats' ids.
 - What is remembered about the user is the hub's: `life memory`, a table of short facts (`~/Life/hub/memory/facts.db`: id,
