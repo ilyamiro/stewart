@@ -13,7 +13,8 @@ def stt(backend, load=None):
     said = []
     config = {"audio": {"stt": {"backend": backend}}}
     with mock.patch.object(recognition.playback, "portaudio"), mock.patch.object(STT, "_initialize_audio_stream"), \
-            mock.patch.object(STT, "_load_model"), mock.patch.object(STT, "create_new_recognizer"), \
+            mock.patch.object(recognition.VoskRecognizer, "_load_model"), \
+            mock.patch.object(recognition.VoskRecognizer, "create_new_recognizer"), \
             mock.patch.object(STT, "_load_whisper", side_effect=load), mock.patch.object(recognition.gigaam, "load",
                                                                                          side_effect=load):
         result = STT("ru", config, lambda key, **values: said.append(key))
@@ -35,6 +36,16 @@ class Loading(unittest.TestCase):
         transcriber = mock.Mock(fast=False)
         result, said = stt("whisper", lambda: transcriber)
         self.assertEqual((result.backend, said, result.partial()), ("whisper", [], None))
+
+    def test_recognizer_of_each(self):
+        transcriber = mock.Mock(fast=False)
+        result, _ = stt("whisper", lambda: transcriber)
+        self.assertIsInstance(result.recognizer, recognition.UtteranceRecognizer)
+        result.set_command_vocabulary("manager", ("стюарт",))
+        transcriber.set_vocabulary.assert_called_once_with("manager", ["стюарт"])
+        result, _ = stt("vosk")
+        self.assertIsInstance(result.recognizer, recognition.VoskRecognizer)
+        result.set_command_vocabulary("manager", ("стюарт",))  # held to a grammar instead
 
     def test_unknown(self):
         with self.assertLogs("stt", "ERROR"):

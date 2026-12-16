@@ -68,30 +68,27 @@ def cosine_dist(x, y):
     return 1 - np.dot(np.array(x), np.array(y)) / (np.linalg.norm(x) * np.linalg.norm(y))
 
 
-class STT:
-    def __init__(self, lang: str, config: dict, say=lambda key, **values: None):
-        """
-        say(key, **values) tells the user `answers.<key>` of the language file, such as that the model chosen is
-        being downloaded, or could not be loaded and Vosk listens instead.
-        """
-        self.config = config
-        stt_cfg = self.config.get("audio", {}).get("stt", {})
-        if pyaudio is None:
-            raise RuntimeError("Speech recognition needs pyaudio")
+class VoskRecognizer:
+    """
+    Vosk, which transcribes while it hears. In silence only Silero VAD runs; Kaldi receives a 10-chunk (0.64 s) pre-roll
+    once speech is detected and closes after trailing silence. It can be held to a grammar (restricted mode) and to the
+    user's voice (speaker recognition).
+    """
+
+    def __init__(self, lang: str, config: dict, vad):
+        if Model is None:
+            raise RuntimeError("Speech recognition needs vosk")
         self.lang = lang
-        self._say = say
+        self.config = config
+        self._vad = vad
+        stt_cfg = config.get("audio", {}).get("stt", {})
         vosk_model = stt_cfg.get("vosk_model") or stt_cfg.get("model")
         self.size = "small" if not vosk_model or vosk_model in ("tiny", "base", "medium", "large") else vosk_model
-
-        self.vad_threshold = float(stt_cfg.get("vad_threshold", 0.5))
-        self.pause_threshold = float(stt_cfg.get("pause_threshold", 0.8))
-        self.min_speech_duration = float(stt_cfg.get("min_speech_duration", 0.25))
+        vad_threshold = float(stt_cfg.get("vad_threshold", 0.5))
         self._speaker_recognition = bool(stt_cfg.get("speaker-recognition", False))
 
-        # Vosk VAD gate state: in silence only Silero VAD runs; Kaldi receives a 10-chunk (0.64 s)
-        # pre-roll once speech is detected and closes after trailing silence.
-        self._gate_open_threshold = min(self.vad_threshold, 0.25)
-        self._gate_keep_threshold = min(self.vad_threshold * 0.5, 0.15)
+        self._gate_open_threshold = min(vad_threshold, 0.25)
+        self._gate_keep_threshold = min(vad_threshold * 0.5, 0.15)
         self._gate_final_quiet = 16
         self._gate_safety_quiet = 40
         self._gate_pre = collections.deque(maxlen=10)
@@ -101,93 +98,17 @@ class STT:
         self._last_partial_raw = ""
         self._last_partial_text = ""
 
-        # -------- Audio Stream Initialization --------
-        self.pyaudio_instance = playback.portaudio()  # shared with audio output
-        if self.pyaudio_instance is None:
-            raise RuntimeError("PortAudio could not be initialized")
-        self.stream = self._initialize_audio_stream()
-
-        # -------- VAD Model Loading --------
-        self._vad_model = None
-        self._load_vad_model()
-
-        # -------- Backend Specific Initialization --------
-        backend = str(stt_cfg.get("backend") or "vosk").lower()
-        self.transcriber = None
-        if backend == "gigaam" and lang == "ru":
-            self.transcriber = self._load("GigaAM", gigaam.load)
-        elif backend == "whisper":
-            self.transcriber = self._load("Whisper", self._load_whisper)
-        elif backend not in ("vosk", "gigaam"):
-            log.error(f"There is no speech recognition '{backend}', using Vosk instead")
-        self.backend = backend if self.transcriber else "vosk"
-        if self.backend == "vosk" and Model is None:
-            raise RuntimeError("Speech recognition needs vosk")
-
-        if self.backend == "vosk":
-            self.model_path = f"{MODEL_BASE_PATH}/vosk-model-{self.size}-{self.lang}"
-            self._rec_lock = threading.Lock()
-            self._mode_gen = 0
-            self._restricted_model = False
-            restricted = bool(stt_cfg.get("speech-mode-restricted", False))
-            self.model = self._load_model(restricted=restricted)
-            if stt_cfg.get("speaker-recognition"):
-                self.spk_model = self._load_speaker_model()
-            else:
-                self.spk_model = None
-            # In restricted mode App.run() builds the grammar recognizer directly once the command
-            # set is loaded, avoiding a throwaway unrestricted recognizer (~40 ms + RAM).
-            self.recognizer = None if restricted else self.create_new_recognizer()
-            log.info(f"Initialized Vosk STT engine (model: {self.size}, lang: {self.lang})")
-        else:
-            self.recognizer = self.model = self.spk_model = None
-            partials = self.backend == "gigaam" or self.transcriber.fast
-            self.utterances = gigaam.Utterances(self.transcriber, self.pause_threshold, self.min_speech_duration, partials)
-            log.info(f"Initialized {self.backend} STT engine")
-
-    def _load(self, name, load):
-        """What load() returns, or None (then Vosk listens instead), e.g. without the internet to download the model."""
-        try:
-            return load()
-        except Exception:
-            log.exception(f"{name} could not be loaded, using Vosk instead")
-            self._say("stt_failed", engine=name)
-            return None
-
-    def _load_whisper(self):
-        from audio.input.vad import SileroVAD
-        from audio.input.whisper import Whisper
-        return Whisper(self.lang, self.config, SileroVAD(self._vad_path()),
-                       downloading=lambda model: self._say("stt_downloading", engine="Whisper"))
-
-    def _initialize_audio_stream(self):
-        """
-        Set up PyAudio stream for audio input.
-
-        Uses a mono, 16kHz, 16-bit format.
-        """
-        device_index = self.config.get("audio", {}).get("stt", {}).get("device_index")
-        with playback.pa_lock, silence_c_stderr():
-            open_kwargs = {
-                "rate": 16000,
-                "channels": 1,
-                "format": pyaudio.paInt16,
-                "input": True,
-                "frames_per_buffer": 2048,
-            }
-            if device_index not in (None, ""):
-                open_kwargs["input_device_index"] = int(device_index)
-            stream = self.pyaudio_instance.open(**open_kwargs)
-        log.debug("PyAudio stream instance successfully opened for input")
-        return stream
-
-    def microphones(self) -> list:
-        """The input devices as {value: device_index, title}."""
-        with playback.pa_lock, silence_c_stderr():
-            devices = [self.pyaudio_instance.get_device_info_by_index(i)
-                       for i in range(self.pyaudio_instance.get_device_count())]
-        return [{"value": str(device["index"]), "title": device["name"]} for device in devices
-                if device["maxInputChannels"] > 0]
+        self.model_path = f"{MODEL_BASE_PATH}/vosk-model-{self.size}-{self.lang}"
+        self._rec_lock = threading.Lock()
+        self._mode_gen = 0
+        self._restricted_model = False
+        restricted = bool(stt_cfg.get("speech-mode-restricted", False))
+        self.model = self._load_model(restricted=restricted)
+        self.spk_model = self._load_speaker_model() if self._speaker_recognition else None
+        # In restricted mode App.run() builds the grammar recognizer directly once the command
+        # set is loaded, avoiding a throwaway unrestricted recognizer (~40 ms + RAM).
+        self.recognizer = None if restricted else self.create_new_recognizer()
+        log.info(f"Initialized Vosk STT engine (model: {self.size}, lang: {self.lang})")
 
     def _resolve_model_path(self) -> Path:
         candidate_paths = [
@@ -315,42 +236,6 @@ class STT:
         log.debug("Speaker model loaded")
         return spk_model
 
-    @staticmethod
-    def _vad_path() -> str:
-        vad_path = f"{MODEL_BASE_PATH}/silero_vad.onnx"
-        if not os.path.exists(vad_path):
-            alt = Path(PROJECT_DIR) / "audio/input/models/silero_vad.onnx"
-            if alt.exists():
-                vad_path = str(alt)
-            else:
-                cwd_path = Path.cwd() / "audio/input/models/silero_vad.onnx"
-                if cwd_path.exists():
-                    vad_path = str(cwd_path)
-        return vad_path
-
-    def _load_vad_model(self):
-        """
-        Load voice activity detection (VAD) model.
-        """
-        if self._vad_model is not None:
-            return self._vad_model
-        from audio.input.vad import SileroVAD
-        self._vad_model = SileroVAD(self._vad_path())
-        log.debug("VAD model loaded")
-        return self._vad_model
-
-    @property
-    def vad_model(self):
-        if self._vad_model is None:
-            self._load_vad_model()
-        return self._vad_model
-
-    def set_command_vocabulary(self, manager, triggers):
-        """Biases Whisper towards the wake words and the words of the commands of `manager`."""
-        if self.backend != "whisper":
-            return
-        self.transcriber.set_vocabulary(manager, list(triggers))
-
     def _reset_gate(self):
         self._gate_pre.clear()
         self._gate_open = False
@@ -386,128 +271,87 @@ class STT:
         return text
 
     def listen(self, data):
-        """
-        Listen for speech input.
-        - For Vosk: gates Kaldi behind Silero VAD in silence, feeding a pre-roll on speech onset.
-        - For GigaAM and Whisper: see gigaam.Utterances.
-        """
-        if self.backend == "vosk":
-            vad_model = self._vad_model
-            if vad_model is None:
-                result = self.process(data)
-                if result:
-                    yield result
-                return
+        """The transcripts of what was said up to `data`: Kaldi is fed only once Silero VAD hears speech, with a
+        pre-roll."""
+        if self._vad is None:
+            result = self.process(data)
+            if result:
+                yield result
+            return
 
-            score = self._vad_max_prob(data)
-            if not self._gate_open:
-                self._gate_pre.append(data)
-                if score <= self._gate_open_threshold:
-                    return
-                self._gate_open = True
+        score = self._vad_max_prob(data)
+        if not self._gate_open:
+            self._gate_pre.append(data)
+            if score <= self._gate_open_threshold:
+                return
+            self._gate_open = True
+            self._gate_quiet = 0
+            self._gate_got_final = False
+            feed = list(self._gate_pre)
+            self._gate_pre.clear()
+        else:
+            feed = (data,)
+            if score > self._gate_keep_threshold:
                 self._gate_quiet = 0
                 self._gate_got_final = False
-                feed = list(self._gate_pre)
-                self._gate_pre.clear()
             else:
-                feed = (data,)
-                if score > self._gate_keep_threshold:
-                    self._gate_quiet = 0
-                    self._gate_got_final = False
-                else:
-                    self._gate_quiet += 1
+                self._gate_quiet += 1
 
-            results = []
-            with self._rec_lock:
-                rec = self.recognizer
-                if rec is None:
-                    return
-                got_res_now = False
-                for chunk in feed:
-                    if rec.AcceptWaveform(chunk):
-                        text = self._extract_vosk_text(rec.Result())
-                        if text:
-                            results.append(text)
-                        got_res_now = True
-                        self._gate_got_final = True
-                        self._last_partial_raw = ""
-                        self._last_partial_text = ""
-
-                if not got_res_now and not self._gate_got_final and self._gate_quiet >= self._gate_final_quiet:
-                    if self._parse_partial(rec.PartialResult()):
-                        text = self._extract_vosk_text(rec.FinalResult())
-                        if text:
-                            results.append(text)
-                        self._gate_got_final = True
-                        self._last_partial_raw = ""
-                        self._last_partial_text = ""
-
-                if (
-                    (self._gate_got_final and self._gate_quiet >= self._gate_final_quiet)
-                    or self._gate_quiet >= self._gate_safety_quiet
-                ):
-                    self._gate_open = False
-                    self._gate_quiet = 0
-                    self._gate_got_final = False
+        results = []
+        with self._rec_lock:
+            rec = self.recognizer
+            if rec is None:
+                return
+            got_res_now = False
+            for chunk in feed:
+                if rec.AcceptWaveform(chunk):
+                    text = self._extract_vosk_text(rec.Result())
+                    if text:
+                        results.append(text)
+                    got_res_now = True
+                    self._gate_got_final = True
                     self._last_partial_raw = ""
                     self._last_partial_text = ""
 
-            for text in results:
-                yield text
-        else:
-            for text in self.utterances.hear(data, self.vad(data)):
-                log.info(f"Text recognized: {text}")
-                yield text
+            if not got_res_now and not self._gate_got_final and self._gate_quiet >= self._gate_final_quiet:
+                if self._parse_partial(rec.PartialResult()):
+                    text = self._extract_vosk_text(rec.FinalResult())
+                    if text:
+                        results.append(text)
+                    self._gate_got_final = True
+                    self._last_partial_raw = ""
+                    self._last_partial_text = ""
+
+            if (
+                (self._gate_got_final and self._gate_quiet >= self._gate_final_quiet)
+                or self._gate_quiet >= self._gate_safety_quiet
+            ):
+                self._gate_open = False
+                self._gate_quiet = 0
+                self._gate_got_final = False
+                self._last_partial_raw = ""
+                self._last_partial_text = ""
+
+        for text in results:
+            yield text
 
     @property
     def hearing(self) -> bool:
-        """Whether someone was speaking in the latest chunk given to listen()."""
-        return self._gate_open if self.backend == "vosk" else self.utterances.hearing
+        return self._gate_open
 
-    def flush(self):
-        """
-        Drains all pending audio frames from the hardware microphone stream
-        and resets speech buffers, silence counters, and VAD model state.
-        Ensures recognition starts with clean, current audio.
-        """
-        if hasattr(self, "stream") and self.stream:
-            try:
-                available = self.stream.get_read_available()
-                if available > 0:
-                    self.stream.read(available, exception_on_overflow=False)
-            except Exception as e:
-                log.debug(f"Audio stream flush warning: {e}")
-
+    def reset(self):
+        """Forgets the utterance in progress."""
         self._reset_gate()
-
-        if self.backend != "vosk":
-            self.utterances.reset()
-        if self.backend == "vosk":
-            with self._rec_lock:
-                rec = getattr(self, "recognizer", None)
-                if rec is not None:
-                    try:
-                        if hasattr(rec, "Reset"):
-                            rec.Reset()
-                    except Exception:
-                        pass
-
-        if hasattr(self, "_vad_model") and self._vad_model is not None:
-            try:
-                self._vad_model.reset_states()
-            except Exception:
-                pass
-        log.debug("STT audio stream and internal buffers flushed.")
-
+        with self._rec_lock:
+            if self.recognizer is not None:
+                try:
+                    self.recognizer.Reset()
+                except Exception:
+                    pass
 
     def partial(self):
-        """
-        The transcript so far of the utterance in progress ("" between utterances), or None without partial
-        transcripts (Whisper on a processor).
-        """
-        if self.backend != "vosk":
-            return self.utterances.partial
-        if self._vad_model is not None and not self._gate_open:
+        """The transcript so far of the utterance in progress ("" between utterances)."""
+        if self._vad is not None and not self._gate_open:
             return ""
         with self._rec_lock:
             rec = self.recognizer
@@ -516,35 +360,34 @@ class STT:
             return self._parse_partial(rec.PartialResult())
 
     def process(self, data):
-        """
-        Process audio data.
-        """
-        if self.backend == "vosk":
-            with self._rec_lock:
-                rec = self.recognizer
-                if rec and rec.AcceptWaveform(data):
-                    return self._extract_vosk_text(rec.Result())
+        """The transcript that `data` ends, without the VAD gate."""
+        with self._rec_lock:
+            rec = self.recognizer
+            if rec and rec.AcceptWaveform(data):
+                return self._extract_vosk_text(rec.Result())
 
     def check_speaker(self, data):
-        if self.backend == "vosk" and self._speaker_recognition:
-            spk_sig = _load_speaker_signature(self.lang)
-            with self._rec_lock:
-                rec = self.recognizer
-                if rec and rec.AcceptWaveform(data):
-                    answer = json.loads(rec.Result())
-                    if "spk" in answer and spk_sig:
-                        distance = cosine_dist(spk_sig, answer["spk"])
-                        log.info(f"Speaker recognized with distance: {distance}")
-                        return distance < 0.40
-                    return True
-                return False
-        return True
+        if not self._speaker_recognition:
+            return True
+        spk_sig = _load_speaker_signature(self.lang)
+        with self._rec_lock:
+            rec = self.recognizer
+            if rec and rec.AcceptWaveform(data):
+                answer = json.loads(rec.Result())
+                if "spk" in answer and spk_sig:
+                    distance = cosine_dist(spk_sig, answer["spk"])
+                    log.info(f"Speaker recognized with distance: {distance}")
+                    return distance < 0.40
+                return True
+            return False
 
-    # -------- Voice Activity Detection --------
+    def set_vocabulary(self, manager, triggers):
+        """Vosk is held to the commands' words by a grammar instead, see switch_to_restricted()."""
+
     def _vad_max_prob(self, data) -> float:
         if not data or len(data) < 1024:
             return 0.0
-        vad_model = self.vad_model
+        vad_model = self._vad
         if vad_model is None:
             return 0.0
         audio_float32 = np.frombuffer(data, np.int16).astype(np.float32) * (1.0 / 32768.0)
@@ -557,29 +400,6 @@ class STT:
             if conf > max_conf:
                 max_conf = conf
         return max_conf
-
-    def vad(self, data):
-        """
-        Detect voice activity using VAD model.
-        Silero VAD requires 512 samples at 16000Hz.
-        Handles arbitrary input lengths by checking 512-sample windows.
-        """
-        if not data or len(data) < 1024:
-            return False
-        vad_model = self.vad_model
-        if vad_model is None:
-            return False
-        audio_float32 = np.frombuffer(data, np.int16).astype(np.float32) * (1.0 / 32768.0)
-        n = len(audio_float32)
-        if n < 512:
-            return False
-
-        threshold = self.vad_threshold
-        for i in range(0, n - 511, 512):
-            confidence = vad_model(audio_float32[i : i + 512], 16000)
-            if confidence > threshold:
-                return True
-        return False
 
     @staticmethod
     def _grammar_json(grammar_source) -> Optional[str]:
@@ -601,7 +421,7 @@ class STT:
         Initialize a new Vosk recognizer, optionally constrained by `grammar`.
         """
         target_model = model if model is not None else self.model
-        if self.backend == "vosk" and target_model:
+        if target_model:
             grm_str = self._grammar_json(grammar) if grammar is not None else None
             if grm_str is not None:
                 recognizer = KaldiRecognizer(target_model, 16000, grm_str)
@@ -616,7 +436,7 @@ class STT:
 
     def switch_to_restricted(self, grammar_source):
         """Switch to restricted grammar mode immediately using the loaded model."""
-        if self.backend != "vosk" or not self.model:
+        if not self.model:
             return None
         with self._rec_lock:
             self._mode_gen += 1
@@ -630,8 +450,6 @@ class STT:
         loads the full model on a background thread while keeping the restricted recognizer active,
         then swaps atomically once ready.
         """
-        if self.backend != "vosk":
-            return None
         with self._rec_lock:
             self._mode_gen += 1
             gen = self._mode_gen
@@ -658,3 +476,235 @@ class STT:
         thread = threading.Thread(target=_load_full_and_swap, daemon=True, name="Vosk-FullLoad")
         thread.start()
         return thread
+
+
+class UtteranceRecognizer:
+    """
+    GigaAM or Whisper: `transcribe` turns a whole utterance into text, on a worker thread (see gigaam.Utterances),
+    with partial transcripts only if `partials` (Whisper on a processor is too slow for them).
+    """
+
+    def __init__(self, transcribe, vad, pause: float, shortest: float, partials: bool):
+        self.transcribe = transcribe
+        self._vad = vad
+        self.utterances = gigaam.Utterances(transcribe, pause, shortest, partials)
+
+    def listen(self, data):
+        for text in self.utterances.hear(data, self._vad(data)):
+            log.info(f"Text recognized: {text}")
+            yield text
+
+    @property
+    def hearing(self) -> bool:
+        return self.utterances.hearing
+
+    def reset(self):
+        self.utterances.reset()
+
+    def partial(self):
+        """The transcript so far of the utterance in progress ("" between utterances), or None without partials."""
+        return self.utterances.partial
+
+    def check_speaker(self, data):
+        return True
+
+    def set_vocabulary(self, manager, triggers):
+        if hasattr(self.transcribe, "set_vocabulary"):
+            self.transcribe.set_vocabulary(manager, triggers)
+
+    def switch_to_restricted(self, grammar_source):
+        return None
+
+    def switch_to_unrestricted(self):
+        return None
+
+
+class STT:
+    """
+    The microphone, Silero VAD, and the recognizer of the backend chosen (`audio.stt.backend`): VoskRecognizer, or an
+    UtteranceRecognizer for GigaAM and Whisper. Both have listen(), hearing, partial(), check_speaker() and the grammar
+    switches, which only Vosk has a use for.
+    """
+
+    def __init__(self, lang: str, config: dict, say=lambda key, **values: None):
+        """
+        say(key, **values) tells the user `answers.<key>` of the language file, such as that the model chosen is
+        being downloaded, or could not be loaded and Vosk listens instead.
+        """
+        self.config = config
+        stt_cfg = self.config.get("audio", {}).get("stt", {})
+        if pyaudio is None:
+            raise RuntimeError("Speech recognition needs pyaudio")
+        self.lang = lang
+        self._say = say
+        self.vad_threshold = float(stt_cfg.get("vad_threshold", 0.5))
+
+        self.pyaudio_instance = playback.portaudio()  # shared with audio output
+        if self.pyaudio_instance is None:
+            raise RuntimeError("PortAudio could not be initialized")
+        self.stream = self._initialize_audio_stream()
+
+        self._vad_model = None
+        self._load_vad_model()
+
+        backend = str(stt_cfg.get("backend") or "vosk").lower()
+        transcriber = None
+        if backend == "gigaam" and lang == "ru":
+            transcriber = self._load("GigaAM", gigaam.load)
+        elif backend == "whisper":
+            transcriber = self._load("Whisper", self._load_whisper)
+        elif backend != "vosk":
+            log.error(f"There is no speech recognition '{backend}', using Vosk instead")
+        self.backend = backend if transcriber else "vosk"
+        if transcriber:
+            self.recognizer = UtteranceRecognizer(
+                transcriber, self.vad, float(stt_cfg.get("pause_threshold", 0.8)),
+                float(stt_cfg.get("min_speech_duration", 0.25)), self.backend == "gigaam" or transcriber.fast)
+            log.info(f"Initialized {self.backend} STT engine")
+        else:
+            self.recognizer = VoskRecognizer(lang, config, self._vad_model)
+
+    def _load(self, name, load):
+        """What load() returns, or None (then Vosk listens instead), e.g. without the internet to download the model."""
+        try:
+            return load()
+        except Exception:
+            log.exception(f"{name} could not be loaded, using Vosk instead")
+            self._say("stt_failed", engine=name)
+            return None
+
+    def _load_whisper(self):
+        from audio.input.vad import SileroVAD
+        from audio.input.whisper import Whisper
+        return Whisper(self.lang, self.config, SileroVAD(self._vad_path()),
+                       downloading=lambda model: self._say("stt_downloading", engine="Whisper"))
+
+    def _initialize_audio_stream(self):
+        """
+        Set up PyAudio stream for audio input.
+
+        Uses a mono, 16kHz, 16-bit format.
+        """
+        device_index = self.config.get("audio", {}).get("stt", {}).get("device_index")
+        with playback.pa_lock, silence_c_stderr():
+            open_kwargs = {
+                "rate": 16000,
+                "channels": 1,
+                "format": pyaudio.paInt16,
+                "input": True,
+                "frames_per_buffer": 2048,
+            }
+            if device_index not in (None, ""):
+                open_kwargs["input_device_index"] = int(device_index)
+            stream = self.pyaudio_instance.open(**open_kwargs)
+        log.debug("PyAudio stream instance successfully opened for input")
+        return stream
+
+    def microphones(self) -> list:
+        """The input devices as {value: device_index, title}."""
+        with playback.pa_lock, silence_c_stderr():
+            devices = [self.pyaudio_instance.get_device_info_by_index(i)
+                       for i in range(self.pyaudio_instance.get_device_count())]
+        return [{"value": str(device["index"]), "title": device["name"]} for device in devices
+                if device["maxInputChannels"] > 0]
+
+    @staticmethod
+    def _vad_path() -> str:
+        vad_path = f"{MODEL_BASE_PATH}/silero_vad.onnx"
+        if not os.path.exists(vad_path):
+            alt = Path(PROJECT_DIR) / "audio/input/models/silero_vad.onnx"
+            if alt.exists():
+                vad_path = str(alt)
+            else:
+                cwd_path = Path.cwd() / "audio/input/models/silero_vad.onnx"
+                if cwd_path.exists():
+                    vad_path = str(cwd_path)
+        return vad_path
+
+    def _load_vad_model(self):
+        """
+        Load voice activity detection (VAD) model.
+        """
+        if self._vad_model is not None:
+            return self._vad_model
+        from audio.input.vad import SileroVAD
+        self._vad_model = SileroVAD(self._vad_path())
+        log.debug("VAD model loaded")
+        return self._vad_model
+
+    @property
+    def vad_model(self):
+        if self._vad_model is None:
+            self._load_vad_model()
+        return self._vad_model
+
+    def set_command_vocabulary(self, manager, triggers):
+        """Biases Whisper towards the wake words and the words of the commands of `manager`."""
+        self.recognizer.set_vocabulary(manager, list(triggers))
+
+    def listen(self, data):
+        """The transcripts of what was said, as `data`, the latest chunk of the microphone, ends them."""
+        return self.recognizer.listen(data)
+
+    @property
+    def hearing(self) -> bool:
+        """Whether someone was speaking in the latest chunk given to listen()."""
+        return self.recognizer.hearing
+
+    def partial(self):
+        """
+        The transcript so far of the utterance in progress ("" between utterances), or None without partial
+        transcripts (Whisper on a processor).
+        """
+        return self.recognizer.partial()
+
+    def check_speaker(self, data):
+        return self.recognizer.check_speaker(data)
+
+    def switch_to_restricted(self, grammar_source):
+        return self.recognizer.switch_to_restricted(grammar_source)
+
+    def switch_to_unrestricted(self):
+        return self.recognizer.switch_to_unrestricted()
+
+    def flush(self):
+        """
+        Drains all pending audio frames from the hardware microphone stream and forgets the utterance in progress and
+        the VAD's state, so that recognition starts with clean, current audio.
+        """
+        try:
+            available = self.stream.get_read_available()
+            if available > 0:
+                self.stream.read(available, exception_on_overflow=False)
+        except Exception as e:
+            log.debug(f"Audio stream flush warning: {e}")
+        self.recognizer.reset()
+        if self._vad_model is not None:
+            try:
+                self._vad_model.reset_states()
+            except Exception:
+                pass
+        log.debug("STT audio stream and internal buffers flushed.")
+
+    def vad(self, data):
+        """
+        Detect voice activity using VAD model.
+        Silero VAD requires 512 samples at 16000Hz.
+        Handles arbitrary input lengths by checking 512-sample windows.
+        """
+        if not data or len(data) < 1024:
+            return False
+        vad_model = self.vad_model
+        if vad_model is None:
+            return False
+        audio_float32 = np.frombuffer(data, np.int16).astype(np.float32) * (1.0 / 32768.0)
+        n = len(audio_float32)
+        if n < 512:
+            return False
+
+        threshold = self.vad_threshold
+        for i in range(0, n - 511, 512):
+            confidence = vad_model(audio_float32[i : i + 512], 16000)
+            if confidence > threshold:
+                return True
+        return False

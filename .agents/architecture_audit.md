@@ -61,7 +61,7 @@ gives each command's part of the request; the wake words and follow-ups are modu
   `sleep`, ...) and `launch_app` for its list of programs.
 - `understood` is still computed by `App`, with the tokens of the commands run early taken out.
 
-### 6. Speech recognition: one class for three engines (effort M, risk medium)
+### 6. Speech recognition: Whisper (effort M, risk medium)
 
 Whisper now has one implementation (`audio/input/whisper.py`), is transcribed off the listening thread by
 `gigaam.Utterances`, says when its model downloads or cannot be loaded (Vosk then listens), and decodes again when a
@@ -73,8 +73,7 @@ transcript repeats itself. What is left:
   whether the hotwords, the prompt, the corrector and the voice isolator help, and what a model small enough for the
   CPU gets right. Delete what does not pay.
 
-`STT` still branches on `backend` throughout. Replace with `VoskRecognizer` and `UtteranceRecognizer(transcribe)` with
-the same `listen`, `partial`, `hearing` and `flush`; GigaAM and Whisper are already two transcribe functions.
+`STT` is split into `VoskRecognizer` and `UtteranceRecognizer`; what is left needs a real voice and a graphics card.
 
 ### 9. The desktop app reimplements the storage format (effort S to M, risk low)
 
@@ -96,4 +95,4 @@ Gets worse: the sidebar appears a little later while Stewart is not running, and
 Each step leaves the project working.
 
 8. Return results from actions, one plugin at a time behind an adapter (rest of 2).
-9. Split the recognizers and measure Whisper's helpers (6). Remove `history.cpp` (9) if wanted.
+9. Measure Whisper's helpers on recordings of a real voice (6). Remove `history.cpp` (9) if wanted.

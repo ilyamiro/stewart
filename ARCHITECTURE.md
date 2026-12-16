@@ -72,6 +72,10 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   is logged with its reason and said (`answers.stt_failed`), and Vosk listens instead; GigaAM with another language
   than Russian is Vosk too. A Whisper model not downloaded yet is said to be downloading (`answers.stt_downloading`),
   and the microphone waits for it.
+- **Recognizers**: `STT` holds the microphone and Silero VAD and hands the audio to `VoskRecognizer` (which
+  transcribes as it hears, behind a VAD gate, and has the grammar modes and the speaker check) or to
+  `UtteranceRecognizer` (GigaAM's or Whisper's transcribe function, see `gigaam.Utterances`). Both have `listen()`,
+  `hearing`, `partial()` and `reset()`.
 - **GigaAM and Whisper** (`gigaam.Utterances`): transcribe whole utterances on their own thread, as soon as the user
   falls silent, so that the text is ready when `pause_threshold` ends the utterance; the one in progress again and
   again for the partial transcript, except Whisper on a processor, where a transcript takes seconds.
