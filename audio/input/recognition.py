@@ -480,7 +480,7 @@ class VoskRecognizer:
 
 class UtteranceRecognizer:
     """
-    GigaAM or Whisper: `transcribe` turns a whole utterance into text, on a worker thread (see gigaam.Utterances),
+    GigaAM, Parakeet or Whisper: `transcribe` turns a whole utterance into text, on a worker thread (see gigaam.Utterances),
     with partial transcripts only if `partials` (Whisper on a processor is too slow for them).
     """
 
@@ -522,7 +522,7 @@ class UtteranceRecognizer:
 class STT:
     """
     The microphone, Silero VAD, and the recognizer of the backend chosen (`audio.stt.backend`): VoskRecognizer, or an
-    UtteranceRecognizer for GigaAM and Whisper. Both have listen(), hearing, partial(), check_speaker() and the grammar
+    UtteranceRecognizer for GigaAM, Parakeet and Whisper. Both have listen(), hearing, partial(), check_speaker() and the grammar
     switches, which only Vosk has a use for.
     """
 
@@ -551,6 +551,8 @@ class STT:
         transcriber = None
         if backend == "gigaam" and lang == "ru":
             transcriber = self._load("GigaAM", gigaam.load)
+        elif backend == "parakeet":
+            transcriber = self._load("Parakeet", self._load_parakeet)
         elif backend == "whisper":
             transcriber = self._load("Whisper", self._load_whisper)
         elif backend != "vosk":
@@ -572,6 +574,10 @@ class STT:
             log.exception(f"{name} could not be loaded, using Vosk instead")
             self._say("stt_failed", engine=name)
             return None
+
+    def _load_parakeet(self):
+        from audio.input.parakeet import Parakeet
+        return Parakeet(self.lang, downloading=lambda: self._say("stt_downloading", engine="Parakeet"))
 
     def _load_whisper(self):
         from audio.input.whisper import Whisper

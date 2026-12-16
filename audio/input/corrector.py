@@ -71,6 +71,9 @@ ENGLISH_ACOUSTIC_MAP = {
     "stewert": "stewart",
     "stewerd": "stewart",
     "stuert": "stewart",
+    "dewart": "stewart",
+    "jewart": "stewart",
+    "duart": "stewart",
     # Actions & keywords
     "paws": "pause",
     "paus": "pause",
@@ -398,6 +401,13 @@ class WhisperVoiceCorrector:
             if t_clean in self.known_words or t_clean in self.trigger_words or t_clean in COMMON_CONNECTORS:
                 corrected_tokens.append(t_clean)
                 continue
+
+            # "Stewart turned down the volume": Parakeet tells it as a story
+            if self.lang == "en" and t_clean.endswith("ed"):
+                base = next((b for b in (t_clean[:-2], t_clean[:-1]) if b in self.known_words), None)
+                if base:
+                    corrected_tokens.append(base)
+                    continue
 
             # Check confidence probability if available
             prob = prob_dict.get(t_clean, 1.0)

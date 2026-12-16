@@ -69,16 +69,17 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 ## 3. Speech Subsystems
 
 ### A. Speech-to-Text (STT) — `audio/input/recognition.py`
-- **Supported Backends**: `vosk` (Kaldi, streaming), `gigaam` (GigaAM v3 through `onnx-asr`, Russian only) and
-  `whisper` (`faster-whisper`, the only Whisper implementation: `audio/input/whisper.py`). A model that cannot be loaded
-  is logged with its reason and said (`answers.stt_failed`), and Vosk listens instead; GigaAM with another language
-  than Russian is Vosk too. A Whisper model not downloaded yet is said to be downloading (`answers.stt_downloading`),
-  and the microphone waits for it.
+- **Supported Backends**: `vosk` (Kaldi, streaming), `gigaam` (GigaAM v3 through `onnx-asr`, Russian only), `parakeet`
+  (NVIDIA Parakeet TDT 0.6B v3 through `onnx-asr`, English and Russian: `audio/input/parakeet.py`) and `whisper`
+  (`faster-whisper`, the only Whisper implementation: `audio/input/whisper.py`). A model that cannot be loaded is logged
+  with its reason and said (`answers.stt_failed`), and Vosk listens instead; GigaAM with another language than Russian
+  is Vosk too. A Parakeet or Whisper model not downloaded yet is said to be downloading (`answers.stt_downloading`), and
+  the microphone waits for it.
 - **Recognizers**: `STT` holds the microphone and Silero VAD and hands the audio to `VoskRecognizer` (which
   transcribes as it hears, behind a VAD gate, and has the grammar modes and the speaker check) or to
-  `UtteranceRecognizer` (GigaAM's or Whisper's transcribe function, see `gigaam.Utterances`). Both have `listen()`,
+  `UtteranceRecognizer` (GigaAM's, Parakeet's or Whisper's transcribe function, see `gigaam.Utterances`). Both have `listen()`,
   `hearing`, `partial()` and `reset()`.
-- **GigaAM and Whisper** (`gigaam.Utterances`): transcribe whole utterances on their own thread, as soon as the user
+- **GigaAM, Parakeet and Whisper** (`gigaam.Utterances`): transcribe whole utterances on their own thread, as soon as the user
   falls silent, so that the text is ready when `pause_threshold` ends the utterance; the one in progress again and
   again for the partial transcript, except Whisper on a processor, where a transcript takes seconds.
 - **Recognition Strength Presets** (`audio.stt.strength` in `config.yaml`):
@@ -102,11 +103,18 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 
   Do not give it the words of the commands as `hotwords`: `tiny` then understood 0 and `base` 11, `large-v3-turbo` fell
   to 83 with noise, and some transcripts took 8-27 s. A voice isolator in front of it made no difference.
+- **Parakeet** (measured the same way, and on the same 20 requests in English in five Piper voices): 98 clean and 97 noisy
+  of 100 in Russian, 98 and 94 in English, 0.24 s each on the processor. Whisper on the English ones: `small` 91 and 83
+  on the card, `medium` 91 and 91, `large-v3-turbo` 94 and 82. It writes punctuation, writes what follows the wake word
+  as a story ("Stewart turned down the volume and opened Telegram") and mishears the wake word ("Dewart"):
+  `parakeet.py` takes the punctuation away and `corrector.py` puts back the commands' words, which took English from
+  92 and 90 to 98 and 94, and Russian from 96 and 96 to 98 and 97. With `providers=["CPUExecutionProvider"]`, as GigaAM
+  is loaded, it transcribes nothing.
 - **Pause & Cutoff Protection**:
   - `pause_threshold`: Number of seconds of silence required to end an utterance (default: `0.8s`). This allows natural pauses between words (300ms–600ms) without fragmenting sentences.
   - `vad_threshold`: Silero VAD threshold (default: `0.5`).
   - Pre-buffer: 350ms of audio preceding voice onset is preserved to avoid clipping initial consonants.
-- **Early Execution** (`app/early.py`, `settings.early-execution`, not with Whisper): from the partial transcript, a command
+- **Early Execution** (`app/early.py`, `settings.early-execution`, with Vosk, GigaAM and Parakeet): from the partial transcript, a command
   runs before the utterance ends once what follows it can only be another command (the next command is complete, or
   the next two words begin one). The last command and free-text (`continues`) commands wait for the end; a decision
   must be repeated by a newer partial transcript; speech is held (`Speech.hold/release`) until the user stops talking.
@@ -190,7 +198,7 @@ api/                 AppAPI (`from api import app`) and its services
   events.py          session event history, and live events for the desktop app
   runtime.py         key/value store kept across runs (USER_STATE_DIR/runtime.json, replaced whole) + cache directories
   services/          desktop (compositor, windows, apps, Serpantinum CLI) and audio (mpv)
-audio/input/         speech recognition (Vosk / GigaAM / Whisper), VAD, corrector
+audio/input/         speech recognition (Vosk / GigaAM / Parakeet / Whisper), VAD, corrector
 audio/tts/           Supertonic / Silero synthesis, Russian text normalization
 plugins/<name>/      one directory per plugin (see below)
 utils/               constants (paths, version), logging, system helpers, weather (Serpantinum),

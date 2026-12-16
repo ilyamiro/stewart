@@ -3,8 +3,10 @@ from unittest import mock
 
 import faster_whisper
 import faster_whisper.utils
+import huggingface_hub
+import onnx_asr
 
-from audio.input import recognition, whisper
+from audio.input import parakeet, recognition, whisper
 from audio.input.recognition import STT
 
 
@@ -15,8 +17,8 @@ def stt(backend, load=None):
     with mock.patch.object(recognition.playback, "portaudio"), mock.patch.object(STT, "_initialize_audio_stream"), \
             mock.patch.object(recognition.VoskRecognizer, "_load_model"), \
             mock.patch.object(recognition.VoskRecognizer, "create_new_recognizer"), \
-            mock.patch.object(STT, "_load_whisper", side_effect=load), mock.patch.object(recognition.gigaam, "load",
-                                                                                         side_effect=load):
+            mock.patch.object(STT, "_load_whisper", side_effect=load), mock.patch.object(STT, "_load_parakeet", side_effect=load), \
+            mock.patch.object(recognition.gigaam, "load", side_effect=load):
         result = STT("ru", config, lambda key, **values: said.append(key))
     return result, said
 
@@ -31,6 +33,12 @@ class Loading(unittest.TestCase):
     def test_gigaam_too(self):
         with self.assertLogs("stt", "ERROR"):
             self.assertEqual(stt("gigaam", ImportError("onnx_asr"))[1], ["stt_failed"])
+
+    def test_parakeet_too(self):
+        with self.assertLogs("stt", "ERROR"):
+            self.assertEqual(stt("parakeet", ImportError("onnx_asr"))[1], ["stt_failed"])
+        result, said = stt("parakeet", lambda: mock.Mock(fast=True))
+        self.assertEqual((result.backend, said, result.partial()), ("parakeet", [], ""))
 
     def test_loaded(self):
         transcriber = mock.Mock(fast=False)
@@ -64,6 +72,37 @@ class WhisperVocabulary(unittest.TestCase):
             self.assertEqual(transcribe(bytes(32000)), "открой телеграм")
         hints = model.return_value.transcribe.call_args.kwargs
         self.assertEqual((hints["initial_prompt"], hints.get("hotwords")), ("Стюарт.", None))
+
+
+class ParakeetTranscripts(unittest.TestCase):
+    def load(self, downloaded, transcript=""):
+        def snapshot_download(repo, local_files_only=False):
+            if not downloaded:
+                raise OSError("not in the cache")
+            return f"/models/{repo}"
+
+        said = []
+        model = mock.Mock()
+        model.recognize.return_value = transcript
+        with mock.patch.object(huggingface_hub, "snapshot_download", snapshot_download), \
+                mock.patch.object(onnx_asr, "load_model", return_value=model) as load_model:
+            transcribe = parakeet.Parakeet("en", downloading=lambda: said.append("downloading"))
+        return transcribe, said, load_model
+
+    def test_downloaded_once(self):
+        _, said, load_model = self.load(True)
+        self.assertEqual((said, load_model.call_args.args[1]), ([], "/models/istupakov/parakeet-tdt-0.6b-v3-onnx"))
+        _, said, load_model = self.load(False)
+        self.assertEqual((said, load_model.call_args.args), (["downloading"], (parakeet.MODEL,)))
+
+    def test_told_as_a_story(self):
+        """Parakeet writes what follows the wake word as a story, with punctuation; Stewart takes commands."""
+        transcribe, _, _ = self.load(True, "Dewart turned down the volume and opened Telegram.")
+        transcribe.set_vocabulary(mock.Mock(get_all_vocabulary=lambda: {"turn", "down", "volume", "open", "telegram"}),
+                                  ["stewart"])
+        self.assertEqual(transcribe(bytes(32000)), "stewart turn down the volume and open telegram")
+        transcribe._model.recognize.return_value = "Set a timer for twenty-five minutes."
+        self.assertEqual(transcribe(bytes(32000)), "set a timer for twenty five minutes")
 
 
 class Download(unittest.TestCase):

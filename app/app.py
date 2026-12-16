@@ -195,7 +195,7 @@ class App:
         """Running commands before the utterance ends needs partial transcripts, which Whisper has not, and no
         speaker check (only Vosk's final transcript carries the speaker)."""
         return (self.config["settings"].get("early-execution", True)
-                and getattr(self.stt, "backend", None) in ("vosk", "gigaam")
+                and getattr(self.stt, "backend", None) in ("vosk", "gigaam", "parakeet")
                 and hasattr(self.stt, "partial")
                 and not self.config.get("audio", {}).get("stt", {}).get("speaker-recognition"))
 
