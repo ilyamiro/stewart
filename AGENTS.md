@@ -1,6 +1,7 @@
 # Stewart — Agent Guide
 
-How Stewart works is in [ARCHITECTURE.md](ARCHITECTURE.md).
+How Stewart works is in [ARCHITECTURE.md](ARCHITECTURE.md). Stewart speaks Russian and English: a third language is not
+expected, so do not design for one. Whisper is in use: keep it working.
 
 ## Git
 
