@@ -18,12 +18,10 @@ A description has a `title` and may have:
   live        whether a change takes effect at once, without restarting Stewart
 The type follows from the default value.
 
-`stewart --settings` serves this to the app while Stewart is not running (see serve()).
+`stewart --settings` serves this to the app while Stewart is not running (see utils/offline.py).
 """
 import io
-import json
 import os
-import sys
 from pathlib import Path
 
 import yaml
@@ -314,9 +312,3 @@ def respond(message: dict) -> dict:
         return {**describe(), "error": error}
     except (OSError, yaml.YAMLError) as e:
         return {"error": f"The configuration cannot be read: {e}"}
-
-
-def serve():
-    """Answers the app's messages from the standard input, one JSON object per line, until it is closed."""
-    for line in sys.stdin:
-        print(json.dumps({"type": "settings", **respond(json.loads(line))}, ensure_ascii=False), flush=True)

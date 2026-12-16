@@ -12,6 +12,7 @@ log = logging.getLogger("API: conversations")
 DIRECTORY = USER_STATE_DIR / "conversations"
 NEW_AFTER = 12 * 3600  # seconds without requests after which the next one starts a new conversation
 TITLE_LENGTH = 60
+SHOWN = 200  # the last messages of a conversation that the desktop app is sent
 PINNED = "pinned.json"  # the ids of the pinned conversations
 
 
@@ -25,7 +26,8 @@ class Conversations:
     command, the `request` it was said in and the `answer` its action gave) or unmatched (no
     command was found in the request). A request has a `trace` too, for the analysis of the sessions (see trace()).
 
-    The pinned ones are listed in pinned.json, which the desktop app also changes while Stewart is not running.
+    The pinned ones are listed in pinned.json. While Stewart is not running, `stewart --settings` lists, opens, pins and
+    deletes them for the desktop app with this class too (see utils/offline.py).
 
     Published events: "message" (added or changed), "chat" (another conversation was opened: `id`, `messages`) and
     "chats" (the list of conversations changed).

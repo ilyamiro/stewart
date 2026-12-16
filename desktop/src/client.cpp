@@ -1,9 +1,9 @@
 #include "client.h"
 
 #include "blocks.h"
-#include "history.h"
 
 #include <QClipboard>
+#include <QDir>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -11,6 +11,12 @@
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
+
+QString stateDirectory()
+{
+    const QString state = qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state"_L1);
+    return qEnvironmentVariable("STEWART_STATE_DIR", state + "/stewart"_L1);
+}
 
 static QString socketPath()
 {
@@ -40,7 +46,8 @@ Client::Client(QObject *parent)
     });
     // Not from stateChanged: it also comes for every attempt, and before anything can be written.
     connect(&m_socket, &QLocalSocket::connected, this, [this] {
-        m_settingsHelper.closeWriteChannel(); // it ends by itself
+        m_helper.closeWriteChannel(); // it ends by itself
+        m_helperClosed = true;
         emit connectedChanged();
     });
     connect(&m_socket, &QLocalSocket::disconnected, this, &Client::connectedChanged);
@@ -49,14 +56,14 @@ Client::Client(QObject *parent)
             receive(QJsonDocument::fromJson(m_socket.readLine()).object().toVariantMap());
     });
 
-    m_settingsHelper.setProgram(u"stewart"_s);
-    m_settingsHelper.setArguments({u"--settings"_s});
-    m_settingsHelper.setStandardErrorFile(QProcess::nullDevice());
-    connect(&m_settingsHelper, &QProcess::readyReadStandardOutput, this, [this] {
-        while (m_settingsHelper.canReadLine())
-            receive(QJsonDocument::fromJson(m_settingsHelper.readLine()).object().toVariantMap());
+    m_helper.setProgram(u"stewart"_s);
+    m_helper.setArguments({u"--settings"_s});
+    m_helper.setStandardErrorFile(QProcess::nullDevice());
+    connect(&m_helper, &QProcess::readyReadStandardOutput, this, [this] {
+        while (m_helper.canReadLine())
+            receiveOffline(QJsonDocument::fromJson(m_helper.readLine()).object().toVariantMap());
     });
-    connect(&m_settingsHelper, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+    connect(&m_helper, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
             setSettingsError(u"The stewart command was not found."_s);
     });
@@ -66,9 +73,9 @@ Client::Client(QObject *parent)
 Client::~Client()
 {
     m_socket.disconnect(this);
-    m_settingsHelper.disconnect(this);
-    m_settingsHelper.closeWriteChannel();
-    m_settingsHelper.waitForFinished(1000);
+    m_helper.disconnect(this);
+    m_helper.closeWriteChannel();
+    m_helper.waitForFinished(1000);
 }
 
 void Client::connectToStewart()
@@ -85,8 +92,7 @@ void Client::goOffline()
     if (m_offline)
         return;
     m_offline = true;
-    m_chats = savedChats();
-    emit chatsChanged();
+    askHelper({{u"type"_s, u"chats"_s}});
 }
 
 bool Client::isSaved(const QString &chat) const
@@ -144,6 +150,21 @@ void Client::receive(const QVariantMap &event)
     }
 }
 
+void Client::receiveOffline(const QVariantMap &event)
+{
+    const QString type = event.value(u"type"_s).toString();
+    if (type == "settings"_L1) {
+        receiveSettings(event);
+    } else if (connected()) {
+        return; // asked before Stewart was started, which tells its own
+    } else if (type == "chats"_L1) {
+        m_chats = event.value(u"chats"_s).toList();
+        emit chatsChanged();
+    } else if (type == "chat"_L1) {
+        show(event.value(u"id"_s).toString(), event.value(u"messages"_s).toList());
+    }
+}
+
 void Client::receiveSettings(const QVariantMap &event)
 {
     if (event.contains(u"pages"_s)) {
@@ -174,9 +195,18 @@ void Client::askSettings(const QVariantMap &message)
 {
     if (connected())
         return write(message);
-    if (m_settingsHelper.state() == QProcess::NotRunning)
-        m_settingsHelper.start();
-    m_settingsHelper.write(QJsonDocument(QJsonObject::fromVariantMap(message)).toJson(QJsonDocument::Compact) + '\n');
+    askHelper(message);
+}
+
+void Client::askHelper(const QVariantMap &message)
+{
+    if (m_helperClosed && m_helper.state() != QProcess::NotRunning)
+        m_helper.waitForFinished(1000); // Stewart has just stopped again: what it was asked last is done first
+    if (m_helper.state() == QProcess::NotRunning) {
+        m_helper.start();
+        m_helperClosed = false;
+    }
+    m_helper.write(QJsonDocument(QJsonObject::fromVariantMap(message)).toJson(QJsonDocument::Compact) + '\n');
 }
 
 void Client::setPartial(const QString &partial)
@@ -233,16 +263,14 @@ void Client::openChat(const QString &id)
     if (connected())
         write({{u"type"_s, u"open_chat"_s}, {u"id"_s, id}});
     else
-        show(id, savedMessages(id));
+        askHelper({{u"type"_s, u"open_chat"_s}, {u"id"_s, id}});
 }
 
 void Client::deleteChat(const QString &id)
 {
     if (connected())
         return write({{u"type"_s, u"delete_chat"_s}, {u"id"_s, id}});
-    deleteSavedChat(id);
-    m_chats = savedChats();
-    emit chatsChanged();
+    askHelper({{u"type"_s, u"delete_chat"_s}, {u"id"_s, id}});
     if (id == m_chat)
         show({}, {});
 }
@@ -251,9 +279,7 @@ void Client::pinChat(const QString &id, bool pinned)
 {
     if (connected())
         return write({{u"type"_s, u"pin_chat"_s}, {u"id"_s, id}, {u"pinned"_s, pinned}});
-    pinSavedChat(id, pinned);
-    m_chats = savedChats();
-    emit chatsChanged();
+    askHelper({{u"type"_s, u"pin_chat"_s}, {u"id"_s, id}, {u"pinned"_s, pinned}});
 }
 
 void Client::loadSettings()

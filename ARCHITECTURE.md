@@ -171,7 +171,6 @@ api/                 AppAPI (`from api import app`) and its services
   locales.py         per-plugin translated strings
   shown.py           what the desktop app shows of what was done: "Opened app: Telegram", its icon and a preview
   events.py          session event history, and live events for the desktop app
-  conversations.py   the conversations the desktop app shows, kept on disk
   runtime.py         key/value store kept across runs (USER_STATE_DIR/runtime.json, replaced whole) + cache directories
   services/          desktop (compositor, windows, apps, Serpantinum CLI) and audio (mpv)
 audio/input/         speech recognition (Vosk / Whisper), VAD, voice isolation, corrector
@@ -179,6 +178,8 @@ audio/tts/           Supertonic / Silero synthesis, Russian text normalization
 plugins/<name>/      one directory per plugin (see below)
 utils/               constants (paths, version), logging, system helpers, weather (Serpantinum),
                      config.py (config loading and language overlay), settings.py (the settings in the desktop app),
+                     conversations.py (the conversations the desktop app shows, kept on disk),
+                     offline.py (`stewart --settings`: the settings and conversations while Stewart is not running),
                      utils/lang/<lang>.py number & phrase helpers (app.lang_utils),
                      tools.py (`stewart --<tool>`, the plugins' tools),
                      soundcloud.py (SoundCloud's likes and search played in mpv, `stewart --soundcloud`),
@@ -478,15 +479,15 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   build (commit and source hash, set by `default.nix` in `STEWART_BUILD`), the commands found, the words nothing
   accounts for, where it went and why, and for the agent what it was sent and how long it waited, looked up and
   answered. A command's message gets `ended` when it is no longer running.
-- What the app shows is what Stewart continues with. While Stewart is not running, the app lists and opens the saved
-  conversations itself (`src/history.cpp`, which reads the format `api/conversations.py` writes) and begins with a new
-  one; it also deletes and pins them then, in the same files (the pinned ones are listed in `pinned.json`). Its Start button passes the one shown in `STEWART_CHAT` (an id, or `new`); to a Stewart started otherwise the
+- What the app shows is what Stewart continues with. While Stewart is not running, the app begins with a new
+  conversation, and `stewart --settings` (`utils/offline.py`) lists, opens, pins and deletes the saved ones for it with
+  `utils/conversations.py` (the pinned ones are listed in `pinned.json`), so that the app does not read the files itself. Its Start button passes the one shown in `STEWART_CHAT` (an id, or `new`); to a Stewart started otherwise the
   app sends `open_chat` or `new_chat` once connected. An app opened while Stewart runs shows Stewart's conversation.
 - Settings (Ctrl+,): `utils/settings.py` describes them to the app and is the only place that writes them, keeping the
   comments and order of the YAML files. A running Stewart does this for the app through the socket and applies what is
   `live`; for the rest it counts as waiting for a restart until the values are those it started with, and `restart`
   replaces the process by a new one with the same arguments and conversation. While Stewart is not running, the app
-  starts `stewart --settings`, which answers the same messages on its standard input. The app knows no setting
+  starts `stewart --settings`, which answers the same messages on its standard input, and the chats' too. The app knows no setting
   itself, except the key of the agent's model and those of its window, face and voice visualizer (`desktop.*`). Its window is built
   on first open and kept afterwards, and closing the main window collapses it to the system tray (`src/tray.cpp`) while
   `desktop.close-to-tray` is enabled.

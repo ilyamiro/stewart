@@ -10,8 +10,12 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
-// The connection to Stewart (see app/server.py for the protocol). It is retried until Stewart runs; meanwhile the saved
-// conversations are shown, and the one open here is the one Stewart continues with.
+// Where Stewart keeps its state, as in utils/constants.py.
+QString stateDirectory();
+
+// The connection to Stewart (see app/server.py for the protocol). It is retried until Stewart runs; meanwhile
+// `stewart --settings` (utils/offline.py) answers for it: the saved conversations are shown, and the one open here is
+// the one Stewart continues with.
 class Client : public QObject
 {
     Q_OBJECT
@@ -75,6 +79,8 @@ private:
     void write(const QVariantMap &message);
     void receive(const QVariantMap &event);
     void askSettings(const QVariantMap &message);
+    void askHelper(const QVariantMap &message);
+    void receiveOffline(const QVariantMap &event);
     void receiveSettings(const QVariantMap &event);
     void setSettingsError(const QString &error);
     void setPartial(const QString &partial);
@@ -91,7 +97,8 @@ private:
     QVariantList m_voice;
     QVariantList m_stream;
     Messages m_messages;
-    QProcess m_settingsHelper; // `stewart --settings`, while Stewart itself is not running
+    QProcess m_helper; // `stewart --settings`, while Stewart itself is not running
+    bool m_helperClosed = false; // told to end, when Stewart connected
     QVariantMap m_settings;
     QVariantMap m_values;
     QVariantMap m_defaults;

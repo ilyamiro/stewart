@@ -12,7 +12,7 @@ from utils.lang import lang_helpers
 from utils.system import load_lang, load_yaml
 
 from .commands import Command, Manager, register_validator
-from .conversations import Conversations
+from utils.conversations import Conversations
 from .events import Event, EventLogger
 from .locales import Locales
 from .plugins import load_plugins

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from api import shown
-from api.conversations import Conversations
+from utils.conversations import Conversations
 from api.plugins import load_plugin
 from tests.helpers import api, assistant, manager
 from utils.constants import DEFAULT_PLUGINS_DIR

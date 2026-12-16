@@ -75,13 +75,6 @@ transcript repeats itself. What is left:
 
 `STT` is split into `VoskRecognizer` and `UtteranceRecognizer`; what is left needs a real voice and a graphics card.
 
-### 9. The desktop app reimplements the storage format (effort S to M, risk low)
-
-`desktop/src/history.cpp` copies `api/conversations.py` (title truncation, the pin file, "running means stopped", the
-200 message limit), kept in step by hand. A `stewart --history` helper, like `--settings`, would delete it.
-
-Gets worse: the sidebar appears a little later while Stewart is not running, and needs `stewart` installed.
-
 ## Leave alone
 
 - The matcher's algorithm: well tested, 0.25 ms over 404 commands. Matching a request three times costs nothing.
@@ -95,4 +88,4 @@ Gets worse: the sidebar appears a little later while Stewart is not running, and
 Each step leaves the project working.
 
 8. Return results from actions, one plugin at a time behind an adapter (rest of 2).
-9. Measure Whisper's helpers on recordings of a real voice (6). Remove `history.cpp` (9) if wanted.
+9. Measure Whisper's helpers on recordings of a real voice (6).

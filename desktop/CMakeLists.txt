@@ -16,7 +16,6 @@ qt_add_qml_module(stewart-desktop
     SOURCES
         src/blocks.cpp src/blocks.h
         src/client.cpp src/client.h
-        src/history.cpp src/history.h
         src/messages.cpp src/messages.h
         src/prose.cpp src/prose.h
         src/tray.cpp src/tray.h
@@ -83,7 +82,8 @@ qt_add_executable(blocks-test tests/blocks_test.cpp src/blocks.cpp)
 target_include_directories(blocks-test PRIVATE src)
 target_link_libraries(blocks-test PRIVATE Qt6::Test)
 add_test(NAME blocks COMMAND blocks-test)
-qt_add_executable(history-test tests/history_test.cpp src/history.cpp)
-target_include_directories(history-test PRIVATE src)
-target_link_libraries(history-test PRIVATE Qt6::Test)
-add_test(NAME history COMMAND history-test)
+qt_add_executable(client-test tests/client_test.cpp src/client.cpp src/client.h src/messages.cpp src/messages.h
+    src/blocks.cpp src/blocks.h)
+target_include_directories(client-test PRIVATE src)
+target_link_libraries(client-test PRIVATE Qt6::Network Qt6::Quick Qt6::Test)
+add_test(NAME client COMMAND client-test)

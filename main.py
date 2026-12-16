@@ -33,7 +33,8 @@ Options:
   --set-lang <lang>       Set default language permanently in ~/.config/stewart/lang.txt
   --text-mode             Force text mode input instead of voice recognition
   --phone ...             Pair the phone app, set alarms on the phone (see utils/phone.py)
-  --settings              Read and change the settings, for the desktop app (see utils/settings.py)
+  --settings              Answer the desktop app while Stewart is not running: the settings and the saved
+                          conversations (see utils/offline.py)
 {listed}  -v, --version           Show version and exit
   -h, --help              Show this help message and exit
 
@@ -68,7 +69,7 @@ Environment Variables:
                 sys.exit(f"stewart: {e}")
             sys.exit(0)
         elif option == "--settings":
-            from utils.settings import serve
+            from utils.offline import serve
             serve()
             sys.exit(0)
         elif option.startswith("--"):  # a plugin's tool, or an error

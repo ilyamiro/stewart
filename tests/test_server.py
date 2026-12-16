@@ -12,7 +12,7 @@ from unittest import mock
 
 import numpy as np
 
-from api.conversations import NEW_AFTER, Conversations
+from utils.conversations import NEW_AFTER, Conversations
 from api.events import EventLogger
 from app.server import Server
 from tests.helpers import Inline, api, assistant

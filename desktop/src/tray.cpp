@@ -1,6 +1,6 @@
 #include "tray.h"
 
-#include "history.h"
+#include "client.h"
 
 #include <QAction>
 #include <QCoreApplication>
