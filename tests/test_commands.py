@@ -1,7 +1,11 @@
+import threading
+import time
 import unittest
 from unittest import mock
 
 from api.commands import Command, Manager
+from api.shown import Shown
+from app.early import Ran
 from app.patience import Held
 from tests.helpers import api, assistant, manager
 from utils.lang import lang_helpers, ru
@@ -454,3 +458,59 @@ class Wake(unittest.TestCase):
         with mock.patch.object(type(api), "is_speaking", new_callable=mock.PropertyMock) as speaking:
             speaking.side_effect = [True, False, False]
             self.assertEqual(self.wake("enabled", ["стюарт время вышло", "", "стюарт"]), "")
+
+
+class InOrder(unittest.TestCase):
+    """The commands of a request run in the order said, and what they came to is said once they have ended."""
+
+    def run_request(self, request, early=(), **actions):
+        with mock.patch.dict(api.actions, actions), mock.patch.object(api.speech, "say") as say, \
+                mock.patch.object(api, "request_handlers", []):
+            assistant.handle(request, list(early))
+            for _ in range(200):
+                if say.called:
+                    break
+                time.sleep(0.01)
+        return [call.args[0] for call in say.call_args_list]
+
+    def test_one_after_another(self):
+        ran = []
+
+        def launch_app(**_):
+            time.sleep(0.2)
+            ran.append("open")
+
+        said = self.run_request("открой телеграм и закрой окно", launch_app=launch_app,
+                                close_window=lambda **_: ran.append("close"))
+        self.assertEqual(ran, ["open", "close"])
+        self.assertEqual(len(said), 1)
+
+    def test_after_those_run_early(self):
+        ran, opened = [], threading.Event()
+
+        def launch_app(**_):
+            opened.wait(5)
+            ran.append("open")
+
+        request = "открой телеграм и закрой окно"
+        (match, context), _ = api.manager.match(request)[1]
+        with mock.patch.dict(api.actions, launch_app=launch_app):
+            shown = Shown(api.conversations, match.command, "открой телеграм")
+            early = Ran(match.command, context, shown, assistant.do([match.command, context], shown=shown))
+        threading.Timer(0.2, opened.set).start()
+        self.run_request(request, [early], launch_app=launch_app, close_window=lambda **_: ran.append("close"))
+        self.assertEqual(ran, ["open", "close"])
+
+    def test_failure_is_said(self):
+        def close_window(**_):
+            raise RuntimeError("no window")
+
+        with self.assertLogs("tasks", "ERROR"):
+            said = self.run_request("закрой окно", close_window=close_window)
+        self.assertEqual(len(said), 1)
+        self.assertIn(said[0], api.config["answers"]["failed"])
+
+    def test_action_that_speaks_is_not_confirmed(self):
+        said = self.run_request("закрой окно", close_window=lambda **_: api.say("Окна нет, сэр."))
+        time.sleep(0.1)
+        self.assertEqual(said, ["Окна нет, сэр."])

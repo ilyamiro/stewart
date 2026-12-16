@@ -163,12 +163,19 @@ class PhoneServerTest(unittest.TestCase):
         self.connect()
         self.until("chat")
         with mock.patch.dict(api.config["settings"], {"react-no-command": False}):
+            acks, messages = 0, []
             for _ in range(2):
                 self.send(type="send", id="r1", text="абракадабра", time=time.time())
-                self.assertEqual(self.until("ack")["id"], "r1")
-            user = self.until("message")["message"]
+            while acks < 2 or len(messages) < 2:  # in whatever order they come
+                message = self.receive()
+                if message["type"] == "ack":
+                    self.assertEqual(message["id"], "r1")
+                    acks += 1
+                elif message["type"] == "message":
+                    messages.append(message["message"])
+            user, unmatched = messages
             self.assertEqual((user["type"], user["text"], user["via"]), ("user", "абракадабра", "phone"))
-            self.until("message")  # unmatched
+            self.assertEqual(unmatched["type"], "unmatched")
             self.send(type="ping")
             while (message := self.receive())["type"] != "pong":
                 self.assertNotEqual(message.get("message", {}).get("type"), "user")  # not run again

@@ -51,6 +51,7 @@ answers:
   - Yes, how can I help, sir?
   - I'm listening, sir.
   - How may I be of service, sir?
+  failed: ['That did not work, sir.']
   half_day:
   - How may I assist you today, sir?
   - Welcome back after your break, sir.

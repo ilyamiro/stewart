@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from api import shown
+from app.early import Ran
 from tests.helpers import api, assistant
 from tests.test_antigravity import load_antigravity
 from tests.test_life import client
@@ -128,8 +129,10 @@ class Commands(WithPrograms):
         """What the action says is kept until the command is in the conversation."""
         match, _ = api.manager.match("сколько времени")[1][0]
         with mock.patch.object(api, "say"):
-            assistant.do([match.command, ""]).result()
-            message = self.run_command("сколько времени", [(match.command, "")])
+            ran = shown.Shown(api.conversations, match.command, "сколько времени")
+            future = assistant.do([match.command, ""], shown=ran)
+            future.result()
+            message = self.run_command("сколько времени", [Ran(match.command, "", ran, future)])
         self.assertRegex(message["parts"][0]["detail"], r"^\d\d:\d\d$")
 
     def test_outside_of_a_command(self):

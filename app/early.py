@@ -8,23 +8,29 @@ follows it can only be another command:
   - the two words after it begin a command. One word is not enough: "на" begins commands too, and
     "сделай громче на двадцать" must wait for "двадцать".
 Its context then ends where the next command begins, as in the final transcript. The last command always
-waits for the end of the utterance, and commands run in the order they were said. Commands taking free text
-(`continues`, e.g. a search query) never run early: Vosk keeps revising such text until the very end, even
-inserting words no partial transcript had.
+waits for the end of the utterance, and commands run in the order they were said: each action waits for the one
+before it to end. Commands taking free text (`continues`, e.g. a search query) never run early: Vosk keeps revising
+such text until the very end, even inserting words no partial transcript had.
 
 Vosk revises the newest words of a partial transcript (a spurious last word often appears and vanishes),
 so a decision is acted on only once a newer, different partial transcript repeats it. What actions say is
 held until the utterance ends, because speaking stops the listening.
 """
 import logging
+from collections import namedtuple
+
+from api.shown import Shown
 
 log = logging.getLogger("app: early")
+
+# A command run early: its context, how the desktop app shows it, and the future of its action (None if it has none)
+Ran = namedtuple("Ran", "command context shown future", defaults=(None, None))
 
 
 class EarlyCommands:
     def __init__(self, app):
         self.app = app
-        self.executed = []  # [(Command, context)] run early during the current utterance
+        self.executed = []  # [Ran] run early during the current utterance, in order
         self._pending = None  # (Command, context, said, evidence) decided on the previous partial transcript
         self._last_partial = ""
 
@@ -67,8 +73,8 @@ class EarlyCommands:
             return None
         # The commands already run must still lead the transcript; if Vosk revised it, the rest is left
         # to the final transcript.
-        for (command, _), (match, _) in zip(self.executed, matches):
-            if match.command is not command:
+        for ran, (match, _) in zip(self.executed, matches):
+            if match.command is not ran.command:
                 return None
 
         match, context = matches[done]
@@ -90,7 +96,9 @@ class EarlyCommands:
 
     def _run(self, command, context, request):
         self.app.api.speech.hold()
-        self.executed.append((command, context))
         print(f"✓ ⚡ Executing early: {command.action} ({' '.join(command.keywords)})")
         log.info(f"Running '{command.action}' before the utterance ended (context: '{context}')")
-        self.app.do([command, context], request=request)
+        shown = Shown(self.app.api.conversations, command, request)
+        before = next((ran.future for ran in reversed(self.executed) if ran.future), None)
+        self.executed.append(Ran(command, context, shown,
+                                 self.app.do([command, context], request=request, shown=shown, after=before)))

@@ -49,7 +49,8 @@ Cost: every action changes, and user plugins need an adapter. Confirmations wait
 video search) must say "searching" and finish in the background. Keep the order within one request, never through one
 global queue.
 
-First step: chain a request's commands and speak from the completion callback.
+Done: a request's actions run in order, the confirmation is said once they ended ("failed" if one failed, nothing
+if an action spoke), and the early ones are no longer keyed by command. Left: returning results.
 
 ### 4. A plugin cannot own its whole feature (effort M, risk low to medium)
 
@@ -151,7 +152,6 @@ Gets worse: the sidebar appears a little later while Stewart is not running, and
 
 Each step leaves the project working. ★ is a quick win.
 
-4. ★ Run a request's commands in order and confirm after they finish (first step of 2).
 5. ★ Small cleanups: delete the dead code (6); delete `check_text_mode_early` (`main.py:113-130`), which reads
    `text-mode: false  # not true` as true; remove the `lang_utils` swap and the `TypeError` probe (8); fix the store and
    the TTS cache (7).

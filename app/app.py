@@ -1,4 +1,5 @@
 import concurrent.futures
+import functools
 import logging
 import os
 import random
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from api.commands import filler
 from api.shown import Shown
-from app.early import EarlyCommands
+from app.early import EarlyCommands, Ran
 from app.patience import Held
 from audio.input.corrector import fast_damerau_levenshtein
 from audio.input.loudness import bands
@@ -33,7 +34,6 @@ class App:
         self.stt = None
         self._action_executor = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="stewart-action")
         self.early = EarlyCommands(self)
-        self._shown_early = {}  # command run early -> its Shown
         self._voice_shown = False
         self._last_command = None  # (Command, monotonic timestamp) for short follow-ups
 
@@ -200,11 +200,12 @@ class App:
 
     def handle(self, request, early=None, addressed=True, typed=False, via=None):
         """
-        Runs the commands in `request`, unless a request handler takes it over; `early` lists (command, context)
-        pairs of it already run, `addressed` tells whether the user was certainly talking to the assistant, `typed`
-        whether the request was written in the desktop app, and `via` "phone" if it came from the phone app.
+        Runs the commands in `request`, unless a request handler takes it over; `early` lists those of it already run
+        (app.early.Ran, or (command, context) pairs), `addressed` tells whether the user was certainly talking to the
+        assistant, `typed` whether the request was written in the desktop app, and `via` "phone" if it came from the
+        phone app. The actions run one after another, in the order said, and what they came to is said once they ended.
         """
-        early = early or []
+        early = [Ran(*ran) for ran in early or []]
         if not request and not early:
             if self.config["settings"]["trigger"]["trigger-mode"] != "disabled":
                 self.api.acknowledge()
@@ -230,8 +231,13 @@ class App:
         message = self.api.conversations.add("user", text=raw_request.strip(), trace=initial_trace,
                                              **({"via": via} if via else {}))
         self.api.handling(message)
-        for command, _ in early:
-            (self._shown_early.pop(command, None) or Shown(self.api.conversations, command)).add("done")
+        runs = []  # (command, Shown, future of its action) in the order said
+        for ran in early:
+            shown = ran.shown or Shown(self.api.conversations, ran.command)
+            message = shown.add("running")
+            future = ran.future if ran.shown else self._ended()
+            self._show_result(message, future)
+            runs.append((ran.command, shown, future))
 
         manager = self.api.manager
         tokens, matches = manager.match(request)
@@ -255,14 +261,14 @@ class App:
             end = manager._split_between(tokens, match.end, next_start) if i + 1 < len(matches) else next_start
             said = manager.said(request, tokens, start, end)
             remaining.append((match.command, context, said))
-        for command, context in early:
+        for ran in early:
             for i, (cmd, ctx, _) in enumerate(remaining):
-                if cmd is command:
-                    if ctx != context:
-                        log.warning(f"'{cmd.action}' ran early with context '{context}'; the full transcript gives '{ctx}'")
+                if cmd is ran.command:
+                    if ctx != ran.context:
+                        log.warning(f"'{cmd.action}' ran early with context '{ran.context}'; the full transcript gives '{ctx}'")
                     del remaining[i]
                     break
-        commands = [[command, context] for command, context in early] + remaining
+        commands = [[ran.command, ran.context] for ran in early] + remaining
         self.api.trace(route="commands" if commands else "nothing",
                        **({} if commands else {"why": "no command found" + ("" if addressed else ", and no wake word")}))
 
@@ -273,28 +279,19 @@ class App:
                     and last_cmd.action not in ("repeat", "repeat_answer", "stop", "sleep")):
                 self._last_command = (last_cmd, time.monotonic())
 
-            for command in remaining:
-                print(f"✓ ⚡ Executing: {command[0].action} ({' '.join(command[0].keywords)})")
-                shown = Shown(self.api.conversations, command[0], command[2])
+            last = next((future for _, _, future in reversed(runs) if future is not None), None)
+            for command, context, said in remaining:
+                print(f"✓ ⚡ Executing: {command.action} ({' '.join(command.keywords)})")
+                shown = Shown(self.api.conversations, command, said)
                 message = shown.add("running")
-                self._show_result(message, self.do(command, request=command[2], shown=shown))
-
-            if len(commands) == 1:
-                cmd_obj = commands[0][0]
-                if cmd_obj.responses and not cmd_obj.tts:
-                    answer = random.choice(cmd_obj.responses)
-                    print(f'Stewart: "{answer}"')
-                    self.api.say(answer)
-                elif not cmd_obj.tts:
-                    answers_list = self.config.get("answers", {}).get("multi", ["Done, Sir."])
-                    answer = random.choice(answers_list)
-                    print(f'Stewart: "{answer}"')
-                    self.api.say(answer)
-            elif all(not command[0].tts for command in commands):
-                answers_list = self.config.get("answers", {}).get("multi", ["Done, Sir."])
-                answer = random.choice(answers_list)
-                print(f'Stewart: "{answer}"')
-                self.api.say(answer)
+                future = self.do([command, context], request=said, shown=shown, after=last)
+                self._show_result(message, future)
+                runs.append((command, shown, future))
+                last = future or last
+            if last is None:
+                self._confirm(runs)
+            else:  # each action waits for the one before it: once the last has ended, they all have
+                last.add_done_callback(lambda _: self._confirm(runs))
 
             result_visual = {" ".join(cmd[0].keywords): cmd[1] for cmd in commands}
             self.api.events.record(self.api.Event(
@@ -392,6 +389,29 @@ class App:
         wake_words = {word for trigger in self._all_triggers() for word in trigger.split()}
         return [t for t in tokens if t.clean not in wake_words]
 
+    @staticmethod
+    def _ended():
+        """A future already done, of an action that ran without one (in tests)."""
+        future = concurrent.futures.Future()
+        future.set_result(None)
+        return future
+
+    def _confirm(self, runs):
+        """
+        Says what the commands of a request came to, once their actions have ended: that one failed, or the command's
+        fixed response, unless an action said something itself or speaks for its command (`tts`).
+        """
+        if any(future is None or future.exception() and not shown.answer for _, shown, future in runs):
+            answer = random.choice(self.config["answers"]["failed"])
+        elif any(command.tts or shown.answer for command, shown, _ in runs):
+            return
+        elif len(runs) == 1 and runs[0][0].responses:
+            answer = random.choice(runs[0][0].responses)
+        else:
+            answer = random.choice(self.config["answers"]["multi"])
+        print(f'Stewart: "{answer}"')
+        self.api.say(answer)
+
     def _show_result(self, message, future):
         """Shows how the action started by do() ended."""
         if future is None:
@@ -409,8 +429,8 @@ class App:
             return False
         tokens = self._without_wake_words(tokens)
         if early:
-            for command, _ in early:
-                if matches and matches[0][0].command is command:
+            for ran in early:
+                if matches and matches[0][0].command is ran.command:
                     matches = matches[1:]
             tokens = [t for t in tokens if matches and t.index >= matches[0][0].start]
         if not tokens:
@@ -522,11 +542,12 @@ class App:
     def trigger_change(self):
         self.trigger_timed_needed = True
 
-    def do(self, command, request="", shown=None):
+    def do(self, command, request="", shown=None, after=None):
         """
-        Runs the action of a matched (command, context) pair in the action thread pool. An action without a
-        context gets `request`, the words the command was said in ("ten percent louder"). Returns its future, or
-        None if there is no such action. `shown` is how the desktop app shows it; without, it is run early.
+        Runs the action of a matched (command, context) pair in the action thread pool, once the future `after`, that of
+        the action said before it, is done. An action without a context gets `request`, the words the command was said
+        in ("ten percent louder"). Returns its future, or None if there is no such action. `shown` is how the desktop
+        app shows it.
         """
         cmd_obj = command[0]
         ctx = command[1] if (len(command) > 1 and command[1]) else request
@@ -534,10 +555,18 @@ class App:
         if not action:
             log.warning(f"Action '{cmd_obj.action}' not found")
             return None
-        if shown is None:
-            shown = self._shown_early[cmd_obj] = Shown(self.api.conversations, cmd_obj, request)
-        return submit_logged(self._action_executor, shown.shown_by(action), command=cmd_obj, context=ctx,
-                             history=self.api.events.history)
+        run = (shown or Shown(self.api.conversations, cmd_obj, request)).shown_by(action)
+        if after is not None:
+            run = self._after(after, run)
+        return submit_logged(self._action_executor, run, command=cmd_obj, context=ctx, history=self.api.events.history)
+
+    @staticmethod
+    def _after(future, action):
+        @functools.wraps(action)
+        def run(**arguments):
+            concurrent.futures.wait([future])
+            return action(**arguments)
+        return run
 
     def get_or_create_grammar_file(self) -> Path:
         # Rebuilt on every start: a file kept from an older command set lacks the newer commands' words.
