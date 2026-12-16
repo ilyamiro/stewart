@@ -63,6 +63,15 @@ class Endings(unittest.TestCase):
                                  [("grammar_restrict", way)])
                 self.assertTrue(api.manager.understood(tokens, matches, api.lang_utils.is_quantity))
 
+    def test_words_of_other_phrases(self):
+        # "переведи" is a word of "переведи компьютер в сон", not of "компьютер в спящий режим"
+        for request, understood in (("переведи компьютер в спящий режим", True),
+                                    ("переведи компьютер в спящий режим маме", False)):
+            with self.subTest(request):
+                tokens, matches = api.manager.match(request)
+                self.assertEqual([m.command.action for m, _ in matches], ["suspend"])
+                self.assertEqual(api.manager.understood(tokens, matches, api.lang_utils.is_quantity), understood)
+
     def test_exact_form_is_preferred(self):
         commands = ("открой файл", "one"), ("открой файлы", "all")
         for order in (commands, commands[::-1]):

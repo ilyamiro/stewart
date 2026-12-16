@@ -285,6 +285,7 @@ class Manager:
         self._fuzzy_word_cache: Dict[str, Optional[str]] = {}
         self._words_by_len: Dict[int, List[str]] = {}
         self._words_by_stem: Dict[str, Set[str]] = {}
+        self._words_of_command: Dict[tuple, Set[str]] = {}
         self._query_cache: Dict[str, List] = {}
 
     def find(self, request: str):
@@ -299,6 +300,7 @@ class Manager:
         self._fuzzy_word_cache = {}
         self._words_by_len = {}
         self._words_by_stem = {}
+        self._words_of_command = {}
         self._query_cache.clear()
 
         for idx, command in enumerate(self.commands):
@@ -315,11 +317,23 @@ class Manager:
             for word in command._all_req_words:
                 self._all_known_words.add(word)
                 self._word_to_cmd_indices.setdefault(word, []).append(idx)
+            self._words_of_command.setdefault(self._same_command(command), set()).update(
+                form for word in command._all_req_words for form in (word, self._stem(word)))
 
         for word in self._all_known_words:
             self._words_by_len.setdefault(len(word), []).append(word)
             if len(word) >= MIN_INEXACT_LENGTH:
                 self._words_by_stem.setdefault(self._stem(word), set()).add(word)
+
+    @staticmethod
+    def _same_command(command: Command) -> tuple:
+        """What the phrases of one command share: the action and its parameters."""
+        return command.action, repr(sorted(command.parameters.items()))
+
+    def _of_command(self, command: Command, word: str) -> bool:
+        """Whether `word`, or another form of it unless the command is exact, is in any phrase of `command`."""
+        words = self._words_of_command.get(self._same_command(command), ())
+        return word in words or (not command.exact and len(word) >= MIN_INEXACT_LENGTH and self._stem(word) in words)
 
     def _other_forms(self, word: str) -> Set[str]:
         """The known words that differ from `word` only in the ending ("свободный" for "свободной")."""
@@ -883,11 +897,14 @@ class Manager:
                 continue  # a one-word command said inexactly explains nothing
             explained.update(match.matched_indices)
             next_start = matches[i + 1][0].start if i + 1 < len(matches) else total
+            prev_end = matches[i - 1][0].end + 1 if i > 0 else 0
+            # A word of its other phrases: "переведи компьютер в спящий режим" of "переведи компьютер в сон"
+            explained.update(t.index for t in tokens
+                             if prev_end <= t.index < next_start and self._of_command(match.command, t.clean))
             if match.command.continues and self._accepts(match.command, context, span_text):
                 explained.update(range(match.end + 1, next_start))
                 explained.update(t.index for t in self.inner_payload(tokens, match.matched_indices))
             if match.command.quantity:
-                prev_end = matches[i - 1][0].end + 1 if i > 0 else 0
                 for idx in range(prev_end, next_start):
                     quantity_kinds.setdefault(idx, set()).add(match.command.quantity)
         if matches and self._accepts_telling_lead_in(matches[0][0].command):

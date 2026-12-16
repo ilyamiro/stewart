@@ -338,7 +338,8 @@ on a change subscribes to the event `setting` (`key`, `value`), published after 
 - `@app.request_handler`: called for each request before its commands run, as
   `func(request, commands=, understood=, addressed=, typed=) -> bool`; returning `True` takes the request over and none of
   its commands run. `understood` (`Manager.understood()`) is true when the commands account for every word said,
-  apart from fillers (`filler()`: by part of speech in Russian), typed quantities matching each command's `quantity` kind,
+  apart from fillers (`filler()`: by part of speech in Russian), words of the command's other phrases ("переведи
+  компьютер в спящий режим" mixes two), typed quantities matching each command's `quantity` kind,
   polite telling lead-ins before answering commands, and the free text of `continues` commands whose `@app.action(accepts=...)`
   validator accepts it. That free text is what follows the command's words and what is said between them ("включи
   *металлику* на саундклауде"), unless what is between points at something said before (`pointing()`: "добавь *это* в

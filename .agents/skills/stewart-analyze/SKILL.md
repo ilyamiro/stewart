@@ -49,8 +49,8 @@ Only requests where the user clearly meant something and did not get it at once 
 once, list those, and leave the rest without another thought and without mentioning it:
 
 - Requests that were done correctly, even if by the agent and in some seconds.
-- Garbled or incomplete speech, speech not meant for Stewart, tests of the microphone. Do not try to work out what it
-  could have been, unless it is obvious what the user wanted.
+- What failed only because of how it was said: garbled, incomplete or oddly pronounced speech ("стюарт соп"), speech
+  not meant for Stewart, tests of the microphone. Do not try to work out what it could have been.
 
 The signs of a problem:
 
@@ -58,14 +58,11 @@ The signs of a problem:
   by hand. What the user said last, and what then worked, shows what the first request meant.
 - The answer misses the point, is wrong, or contradicts the output of the command above it.
 - `said` something like "Да, сэр?", or `NOTHING`, after a clear request.
-- A command of the agent failed, or it looked something up in the wrong place before getting there.
+- A command of the agent or a lookup failed or timed out, or it looked in the wrong place before getting there.
 - A request for which a voice command exists went to the agent.
-- Seconds lost: a lookup that timed out, an agent that waited for nothing.
-
-Each problem found is fixed in this analysis, even if it happened once, or the setting it happened in (a recogniser, a
-model) has changed since: once is enough to show the cause, and it will come back. Never leave one for "if it comes
-back".
 - A `WARNING` or `ERROR`.
+
+These are faults of Stewart: fix each, even if it happened once or the setup has changed since.
 
 Then find the cause of each, not only the symptom: the code, the notes the agent was given, the output of the command.
 Was the information missing, cut off, in another place, or there and ignored? The session and its trace are the
@@ -140,12 +137,8 @@ A fix that fails here is taken back, not kept in the hope that it helps.
 
 ## 5. Good to know
 
-- A misheard word depends on the recogniser: the session's `Initialized … STT engine` line says which one heard it,
-  `audio.stt.backend` in `~/.config/stewart/config.yaml` which one listens now. Whisper and Parakeet go through
-  `audio/input/corrector.py`, GigaAM and Vosk do not. Fix a mishearing where every recogniser gets it, the phrases
-  and topics, not in the corrector.
-- `try.py` stands in for parts of `App` and the agent's queue: when a refactor changes their signatures it fails with a
-  `TypeError`; fix its stand-ins to match, then go on.
+- A word that recognisers often mishear (loanwords like "мейл") is fixed in the phrases and topics, which every
+  recogniser reaches; only Whisper and Parakeet go through `audio/input/corrector.py`.
 - `try.py` does not know that the agent just asked something. In Stewart, a command said within `follow-up` seconds of an
   answer that ends in "?" goes to the agent as the reply (`take_request()` in `plugins/antigravity/actions.py`); the
   trace then says "the reply to its question".
@@ -159,8 +152,9 @@ A fix that fails here is taken back, not kept in the hope that it helps.
   gate `understood()` before anything runs. Polite telling lead-ins ("скажи", "подскажи", "tell me") are accepted before
   commands that answer a question. Mid-utterance self-corrections ("открой ютуб, нет, телеграм") and shared-verb pairs
   ("открой ютуб и телеграм") are resolved in `Manager.match()`.
-- Word order does not matter to the matcher, and words with the same stem stand for each other: phrases that differ only
-  in these are needless. The free text of a `continues` command is what follows its words or stands between them.
+- Word order does not matter to the matcher, words with the same stem stand for each other, and a word of any phrase of
+  a command counts in each: phrases that differ only in these are needless. The free text of a `continues` command is
+  what follows its words or stands between them.
 - When a phrase fails, try it in another order or with one word fewer in the same `try.py` call: which variant works
   points at the cause faster than reading the code.
 - A feature added since the session may not be reached by the commands of its kind that were there before (stop, pause,
