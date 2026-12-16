@@ -311,7 +311,7 @@ class Routing(unittest.TestCase):
     def test_question_detection_and_reset(self):
         session = mock.Mock(conversation="c1", ask=mock.Mock(return_value='Отправить письмо?» '))
         with mock.patch.object(self.actions, "_session", session), mock.patch.object(api, "say_sync"):
-            self.actions._answer("отправь письмо")
+            self.actions._answer(self.actions.Turn("отправь письмо", api.conversations.current))
             self.assertTrue(self.actions._asked)
             self.actions._resume(None)
             self.assertFalse(self.actions._asked)
@@ -369,7 +369,8 @@ class AgentTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def sent(self, request="верни как было"):
-        self.actions._answer(request, message=self.chats.add("user", text=request))
+        message = self.chats.add("user", text=request)
+        self.actions._answer(self.actions.Turn(request, message["chat"], message=message))
         return self.session.ask.call_args.args[0]
 
 
@@ -453,3 +454,51 @@ class Failures(AgentTest):
         with self.assertLogs("plugin: antigravity", "ERROR"):
             self.sent()
         self.assertIn("Антигравити", api.say_sync.call_args.args[0])
+
+
+class Chats(AgentTest):
+    """A request stays in the conversation it was made in, whichever is opened meanwhile."""
+
+    def setUp(self):
+        super().setUp()
+        self.session.conversation = None
+        self.request = self.chats.add("user", text="сколько я съел")
+        self.chat = self.request["chat"]
+
+    def test_opening_another_chat_does_not_stop_the_agent(self):
+        asked, go_on = threading.Event(), threading.Event()
+
+        def ask(*_):
+            asked.set()
+            go_on.wait(5)
+            return "Немного."
+
+        self.session.ask.side_effect = ask
+        thread = threading.Thread(target=self.actions._answer,
+                                  args=(self.actions.Turn("сколько я съел", self.chat, True, self.request),))
+        thread.start()
+        self.assertTrue(asked.wait(5))
+        self.chats.new()
+        go_on.set()
+        thread.join(5)
+        self.session.stop.assert_not_called()
+        self.assertEqual(self.chats.messages, [])
+        self.assertEqual(self.chats.messages_of(self.chat)[-1]["text"], "Немного.")
+
+    def test_queued_request_is_answered_in_its_chat(self):
+        queue = mock.Mock()
+        api.handling(self.request)
+        with mock.patch.object(self.actions, "_requests", queue):
+            self.assertTrue(self.actions.take_request("сколько я съел", [], False, True, typed=True))
+        self.chats.new()
+        func, turn = queue.submit.call_args.args
+        func(turn)
+        self.assertEqual(self.chats.messages_of(self.chat)[-1]["text"], "Готово.")
+        self.assertEqual(self.chats.messages, [])
+
+    def test_agent_conversation_of_the_chat_is_resumed(self):
+        api.runtime.write(self.actions._key(self.chat), {"id": "of A", "time": time.time()})
+        self.addCleanup(api.runtime.delete, self.actions._key(self.chat))
+        self.sent()
+        self.assertEqual(self.session.conversation, "of A")
+        self.session.stop.assert_called_once()

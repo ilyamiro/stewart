@@ -137,7 +137,8 @@ void Client::receive(const QVariantMap &event)
     } else if (type == "loudness"_L1) {
         emit sounded(event.value(u"levels"_s).toList(), event.value(u"step"_s).toDouble());
     } else if (type == "stream"_L1) {
-        setStream(event.value(u"text"_s).toString());
+        if (event.value(u"chat"_s) == m_chat) // not of a conversation left while the agent works on it
+            setStream(event.value(u"text"_s).toString());
     } else if (type == "settings"_L1) {
         receiveSettings(event);
     }

@@ -147,6 +147,15 @@ Rectangle {
                             elide: Text.ElideRight
                             font.pixelSize: 13
                         }
+                        Rectangle { // the agent still works on a request made in it
+                            visible: !entry.current && !entry.hovered && Client.status.thinking === true
+                                     && Client.status.working === entry.modelData.id
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: Theme.accent
+                            Layout.rightMargin: 10
+                        }
                         IconButton {
                             visible: (entry.hovered && !entry.confirming) || (entry.modelData.pinned && !entry.hovered)
                             iconName: "pin"

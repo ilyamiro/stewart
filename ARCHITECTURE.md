@@ -315,6 +315,10 @@ plugins:
 - `session.py`: one long-lived `agy --input-format stream-json` process holding the conversation, so a request costs
   no startup. After a crash it is restarted and the conversation resumed; a request is repeated only if it had not
   run any command. The conversation also survives restarts of Stewart (`forget-after`).
+- Each conversation of the desktop app has its own conversation of the agent. A request (`Turn`) keeps the one it was
+  made in: opening another while the agent works does not stop it, and its commands and answer go to the conversation it
+  was made in, which the sidebar marks while the agent works on it (`status.working`). The process switches to another
+  conversation of the agent only between requests, when the next one needs it.
 - `actions.py`: routing, and agy's configuration in `~/.local/state/stewart/antigravity/`, rewritten on every start.
   That separate `--gemini_dir` keeps out the user's own MCP servers, hooks, skills and rules, which can add many
   seconds to each request.

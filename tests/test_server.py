@@ -70,6 +70,18 @@ class ConversationsTest(unittest.TestCase):
         self.conversations.open(chat)
         self.assertEqual(self.conversations.messages[1]["state"], "done")
 
+    def test_added_to_a_conversation_left_meanwhile(self):
+        self.conversations.add("user", text="a")
+        chat = self.conversations.current
+        self.conversations.new()
+        tool = self.conversations.add("tool", chat=chat, state="running")
+        self.conversations.add("assistant", chat=chat, text="b")
+        self.assertEqual(self.conversations.messages, [])
+        self.conversations.open(chat)
+        self.conversations.update(tool, state="done")  # shown, and given to an app that connects now
+        self.assertEqual([m.get("state") for m in self.conversations.messages], [None, "done", None])
+        self.assertEqual(self.conversations.messages_of(chat)[-1]["text"], "b")
+
     def test_new_one_after_a_long_pause(self):
         self.conversations.add("user", text="a")
         first = self.conversations.current
@@ -246,28 +258,29 @@ class Typed(unittest.TestCase):
         actions, _ = load_antigravity()
         session = mock.Mock(conversation="c1", ask=mock.Mock(return_value="**4**"))
         with mock.patch.object(actions, "_session", session), mock.patch.object(api, "say_sync") as say_sync:
-            actions._answer("2+2", typed=True)
+            actions._answer(actions.Turn("2+2", api.conversations.current, typed=True))
             say_sync.assert_not_called()
             self.assertEqual(api.conversations.messages[-1]["text"], "**4**")
             self.assertTrue(session.ask.call_args.args[0].startswith("(typed) "))
-            actions._answer("2+2")
+            actions._answer(actions.Turn("2+2", api.conversations.current))
             say_sync.assert_called_once()
 
     def test_feeling_goes_to_the_face_and_is_not_said(self):
         actions, _ = load_antigravity()
         session = mock.Mock(conversation="c1")
         with mock.patch.object(actions, "_session", session), mock.patch.object(api, "say_sync") as say_sync:
-            for answer, said in (("<warm> Рад помочь.", mock.call("Рад помочь.", cache=False, feeling="warm")),
-                                 ("<br> Вот.", mock.call("<br> Вот.", cache=False)),
-                                 ("Готово.", mock.call("Готово.", cache=False))):
+            chat = api.conversations.current
+            for answer, said in (("<warm> Рад помочь.", mock.call("Рад помочь.", cache=False, chat=chat, feeling="warm")),
+                                 ("<br> Вот.", mock.call("<br> Вот.", cache=False, chat=chat)),
+                                 ("Готово.", mock.call("Готово.", cache=False, chat=chat))):
                 session.ask.return_value = answer
-                actions._answer("спасибо")
+                actions._answer(actions.Turn("спасибо", api.conversations.current))
                 self.assertEqual(say_sync.call_args, said)
             session.ask.side_effect = actions.SessionError("no answer")
-            actions._answer("спасибо")
+            actions._answer(actions.Turn("спасибо", api.conversations.current))
             self.assertEqual(say_sync.call_args.kwargs["feeling"], "deflated")
             session.ask.side_effect, session.ask.return_value = None, "<curious> А **зачем**?"
-            actions._answer("спасибо", typed=True)
+            actions._answer(actions.Turn("спасибо", api.conversations.current, typed=True))
         message = api.conversations.messages[-1]
         self.assertEqual((message["text"], message["feeling"]), ("А **зачем**?", "curious"))
 
@@ -345,7 +358,7 @@ class AgentProgress(unittest.TestCase):
         patcher = mock.patch.object(api.events, "_subscribers", [lambda event: self.events.append(event)])
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.progress = self.actions._Progress()
+        self.progress = self.actions._Progress(api.conversations.current)
 
     def tool(self, state, **info):
         self.progress.step({"step_type": "tool", "state": state, "step_index": 2, "tool_info": {

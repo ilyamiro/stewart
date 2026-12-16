@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 from api import app
@@ -112,11 +113,9 @@ def start():
         return
     _configure()
     _session = Session(_command(settings["model"]), cwd=Path.home())
-    last = app.runtime.read(_key())
-    if last and time.time() - last["time"] < settings["forget-after"] * 3600:
-        _session.conversation = last["id"]
+    _session.conversation = _remembered(app.conversations.current)
     _session.start()
-    app.events.subscribe(_switch)
+    app.events.subscribe(_opened)
     app.events.subscribe(_on_setting)
     # The models listed last time, so that the desktop app has them at once.
     app.events.publish("status", agent=settings["model"], models=app.runtime.read(MODELS, []))
@@ -142,9 +141,18 @@ def _list_models():
         app.events.publish("status", models=models)
 
 
-def _key() -> str:
-    """Where the id of the agent's conversation belonging to the current one is stored."""
-    return f"antigravity:conversation:{app.conversations.current}"
+def _key(chat) -> str:
+    """Where the id of the agent's conversation belonging to the conversation `chat` is stored."""
+    return f"antigravity:conversation:{chat}"
+
+
+def _remembered(chat):
+    """The id of the agent's conversation belonging to `chat`, or None if there is none or it is forgotten."""
+    last = app.runtime.read(_key(chat))
+    if last and time.time() - last["time"] > settings["forget-after"] * 3600:
+        app.runtime.delete(_key(chat))
+        return None
+    return last and last["id"]
 
 
 def _resume(conversation):
@@ -157,13 +165,12 @@ def _resume(conversation):
     _session.start()
 
 
-def _switch(event):
-    """When another conversation is opened, the agent continues what it remembers of that one."""
+def _opened(event):
+    """A conversation opened on purpose is not forgotten by the agent, however old."""
     if event.type == "chat":
-        last = app.runtime.read(_key())
+        last = app.runtime.read(_key(event.details["id"]))
         if last:
-            app.runtime.write(_key(), {**last, "time": time.time()})  # opened on purpose: not to be forgotten now
-        _resume(last["id"] if last else None)
+            app.runtime.write(_key(event.details["id"]), {**last, "time": time.time()})
 
 
 def _on_setting(event):
@@ -197,16 +204,28 @@ def take_request(request, commands, understood, addressed, typed=False) -> bool:
     else:
         why = f"the reply to its question {time.time() - _answered:.0f} s before"
     print(f"→ Antigravity: {request}")
-    submit_logged(_requests, _answer, request, typed, app.trace(route="agent", why=why), time.time())
+    message = app.trace(route="agent", why=why)
+    chat = message["chat"] if message else app.conversations.current
+    submit_logged(_requests, _answer, Turn(request, chat, typed, message, time.time()))
     return True
 
 
-def _done_meanwhile() -> str:
+@dataclass
+class Turn:
+    """A request for the agent, and the conversation it was made in, which stays its own if another is opened."""
+    request: str
+    chat: str
+    typed: bool = False
+    message: dict | None = None  # the user's, in which what happened is traced
+    taken: float | None = None  # when it was taken over
+
+
+def _done_meanwhile(chat) -> str:
     """
     What the voice commands did since the agent was last told, so that "put it back" can mean that too:
     "3 min ago какая погода (0°) → Идёт снег, ноль градусов". The format was measured, see ARCHITECTURE.md.
     """
-    messages = list(app.conversations.messages)
+    messages = app.conversations.messages_of(chat)
     told = max((message.get("trace", {}).get("told", 0) for message in messages), default=0)
     done = [message for message in messages if "request" in message and message["time"] > told]
     return f"(Done meanwhile by voice commands: {'; '.join(map(_described, done[-MOST_DONE:]))})\n" if done else ""
@@ -252,25 +271,30 @@ def _trace(message, **fields):
 
 
 class _Progress:
-    """Shows in the desktop app what the agent is doing: its commands, and its answer while it is being written."""
+    """
+    Shows in the desktop app what the agent is doing in the conversation `chat`: its commands, and its answer while it
+    is being written.
+    """
 
-    def __init__(self):
+    def __init__(self, chat):
+        self.chat = chat
         self.commands = {}  # running ones: step index -> message
         self.text = ""
+        app.events.publish("status", thinking=True, working=chat)
 
     def step(self, step):
         if step["step_type"] == "agent_response":
             self.text += step.get("text_delta") or ""
             text = _feeling(self.text)[1]
             if text.strip() != NOT_FOR_ME and not BEGUN_FEELING.fullmatch(text):
-                app.events.publish("stream", text=text)
+                app.events.publish("stream", text=text, chat=self.chat)
         elif step["step_type"] == "tool":
             self.text = ""
             tool, index = step["tool_info"], step.get("step_index")
             if index not in self.commands:
                 command = tool["parameters"].get("CommandLine") or json.dumps(tool["parameters"], ensure_ascii=False)
                 self.commands[index] = app.conversations.add(
-                    "tool", name=tool.get("name", "run_command"), title=command, input=command, output="", state="running",
+                    "tool", chat=self.chat, name=tool.get("name", "run_command"), title=command, input=command, output="", state="running",
                     parts=shown.views(command))
             if step["state"] == "DONE":
                 error = tool.get("error")
@@ -290,40 +314,39 @@ class _Progress:
     def end(self):
         for message in self.commands.values():
             app.conversations.update(message, state="stopped")
-        app.events.publish("stream", text="")
-        app.events.publish("status", thinking=False)
+        app.events.publish("stream", text="", chat=self.chat)
+        app.events.publish("status", thinking=False, working=None)
 
 
-def _answer(request, typed=False, message=None, taken=None):
-    """Has the agent answer `request`; `message` is the user's, in which what happened is traced, `taken` when."""
+def _answer(turn: Turn):
+    """Has the agent answer `turn`, in the agent's conversation belonging to the one the request was made in."""
     global _answered, _asked
     _asked = False
-    key = _key()
-    last = app.runtime.read(key)
-    if last and time.time() - last["time"] > settings["forget-after"] * 3600 and _session.conversation == last["id"]:
-        app.runtime.delete(key)
-        _resume(None)
-    progress = _Progress()
+    message = turn.message
+    progress = _Progress(turn.chat)
     feeling = None
-    app.events.publish("status", thinking=True)
     try:
+        wanted = _remembered(turn.chat)
+        if _session.conversation != wanted:
+            _resume(wanted)
         started = time.time()
-        sent = ("(typed) " if typed else "") + _done_meanwhile() + request + _notes(request)
+        sent = ("(typed) " if turn.typed else "") + _done_meanwhile(turn.chat) + turn.request + _notes(turn.request)
         asked = time.time()
-        _trace(message, model=settings["model"], sent=sent, told=started, waited=round(started - (taken or started), 2),
-               looked_up=round(asked - started, 2))
-        feeling, answer = _feeling(_session.ask(sent, settings["timeout-typed" if typed else "timeout"], progress.step))
+        _trace(message, model=settings["model"], sent=sent, told=started,
+               waited=round(started - (turn.taken or started), 2), looked_up=round(asked - started, 2))
+        timeout = settings["timeout-typed" if turn.typed else "timeout"]
+        feeling, answer = _feeling(_session.ask(sent, timeout, progress.step))
         _trace(message, answered=round(time.time() - asked, 2), silent=answer == NOT_FOR_ME)
-        log.info(f"'{request}' answered in {time.time() - started:.1f} s: {answer}")
-        app.runtime.write(key, {"id": _session.conversation, "time": time.time()})
+        log.info(f"'{turn.request}' answered in {time.time() - started:.1f} s: {answer}")
+        app.runtime.write(_key(turn.chat), {"id": _session.conversation, "time": time.time()})
     except Stopped:
         _trace(message, error="stopped")
         return
     except Exception as e:
         if isinstance(e, SessionError):
-            log.error(f"No answer to '{request}': {e}")
+            log.error(f"No answer to '{turn.request}': {e}")
         else:
-            log.exception(f"No answer to '{request}'")
+            log.exception(f"No answer to '{turn.request}'")
         _trace(message, error=str(e) or repr(e))
         answer = app.locales.translate("antigravity", "failed")
         feeling = "deflated"
@@ -334,10 +357,10 @@ def _answer(request, typed=False, message=None, taken=None):
     print(f'Stewart: "{answer}"')
     _asked = answer.rstrip(' \t\n"\'»)\u201d').endswith("?")
     felt = {"feeling": feeling} if feeling else {}
-    if typed:
-        app.conversations.add("assistant", text=answer, **felt)
+    if turn.typed:
+        app.conversations.add("assistant", chat=turn.chat, text=answer, **felt)
     else:
-        app.say_sync(answer, cache=False, **felt)
+        app.say_sync(answer, cache=False, chat=turn.chat, **felt)
     _answered = time.time()
 
 
@@ -405,4 +428,4 @@ def agent_stop(**_):
 @app.action
 def agent_forget(**_):
     if _session:
-        app.conversations.new()  # and _switch() has the agent do the same
+        app.conversations.new()  # and the next request starts a new conversation of the agent

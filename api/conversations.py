@@ -57,9 +57,17 @@ class Conversations:
             chats = [{**chat, "pinned": chat["id"] in self._pinned} for chat in self._chats.values()]
             return sorted(chats, key=lambda chat: (chat["pinned"], chat["time"]), reverse=True)
 
-    def add(self, message_type: str, **fields) -> dict:
-        """Adds a message to the current conversation and returns it."""
+    def add(self, message_type: str, chat: str = None, **fields) -> dict:
+        """
+        Adds a message to the current conversation, or to `chat` (not of a user), the conversation a request was made in
+        and that may have been left since, and returns it.
+        """
         with self._lock:
+            if chat is not None and chat != self.current:
+                message = {"id": uuid.uuid4().hex, "chat": chat, "type": message_type, "time": time.time(), **fields}
+                if chat in self._chats:
+                    self._write(chat, [message])
+                return message
             if message_type == "user":
                 if self.current in self._chats and time.time() - self._last_request > NEW_AFTER:
                     self.new()
@@ -90,7 +98,16 @@ class Conversations:
             if message["chat"] in self._chats:
                 self._write(message["chat"], [message])
             if message["chat"] == self.current:
+                # Loaded again if the conversation was left and opened since: that copy is the one shown.
+                self.messages = [message if kept["id"] == message["id"] else kept for kept in self.messages]
                 self.events.publish("message", message=dict(message))
+
+    def messages_of(self, chat: str) -> list:
+        """The messages of the conversation `chat`, which need not be the current one."""
+        with self._lock:
+            if chat == self.current:
+                return list(self.messages)
+            return self._load(chat) if chat in self._chats else []
 
     def trace(self, message: dict, **fields):
         """

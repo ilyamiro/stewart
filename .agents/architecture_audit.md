@@ -18,33 +18,6 @@ biggest structural risk, and it already causes bugs.
 
 ## Findings, by impact
 
-### 1. A request does not own its conversation (effort M, risk medium)
-
-`conversations.current` is one global, read at whatever moment code happens to need it, and opening a chat kills the
-agent process (`plugins/antigravity/actions.py:159-165` → `session.stop()`).
-
-Reproduced:
-- The agent is working on a request and a new chat is opened: the request is killed, with its running command, and no
-  answer appears. A click in the sidebar does this, and so does a phone message naming another chat
-  (`app/phone.py:142-150`).
-- A request queued in chat A, then a switch to chat B: it is answered in chat B, because `_key()` is read when the
-  request runs (`actions.py:292`), not when it was made.
-
-Replace with: fix the chat when the request arrives, and switch the agent's session only when the next request needs
-another one.
-
-```python
-# before
-_requests.submit(_answer, request, typed, message, taken)   # chat looked up later
-# after
-_requests.submit(_answer, Turn(text=request, chat=message["chat"], typed=typed, message=message))
-app.conversations.add("assistant", chat=turn.chat, text=answer)
-```
-
-Delete the `_switch` subscription; `_answer` resumes `turn.chat`'s agent conversation if it is not the session's.
-
-Gets worse: a long request keeps running in a chat that was left, so the app should show that.
-
 ### 2. Actions are fire-and-forget, and success is announced before it happens (effort S first step, L in full; risk medium)
 
 `App.do()` submits to an 8-thread pool (`app/app.py:541`) and `handle()` speaks the confirmation at once
@@ -178,7 +151,6 @@ Gets worse: the sidebar appears a little later while Stewart is not running, and
 
 Each step leaves the project working. ★ is a quick win.
 
-3. ★ Capture the chat per request and stop killing the agent on a chat switch (1).
 4. ★ Run a request's commands in order and confirm after they finish (first step of 2).
 5. ★ Small cleanups: delete the dead code (6); delete `check_text_mode_early` (`main.py:113-130`), which reads
    `text-mode: false  # not true` as true; remove the `lang_utils` swap and the `TypeError` probe (8); fix the store and

@@ -127,7 +127,7 @@ Flickable {
         }
 
         Row { // the agent is thinking
-            visible: Client.status.thinking === true && Client.stream.length === 0
+            visible: Client.status.thinking === true && Client.status.working === Client.chat && Client.stream.length === 0
             spacing: 5
             Repeater {
                 model: 3
