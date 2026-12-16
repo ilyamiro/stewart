@@ -77,28 +77,14 @@ A new tool then touches only its own folder. Keep the import lazy, so that tools
 
 Gets worse: a small discovery step replaces six explicit lines.
 
-### 5. Commands and actions are identified by loose strings (effort M, risk low)
+### 5. Commands and actions: what is left (effort S, risk low)
 
-Reproduced: adding a command with an existing phrase silently replaces the other one (`api/commands.py:348-350`), so the
-winner depends on the order plugins load. Actions are registered globally by function name (`api/app.py:87`), so two
-plugins with a `status` function overwrite each other.
+Commands have ids, flags (`repeatable`, `follow_up`) and their plugin's actions; duplicates are logged; `Manager.parse()`
+gives each command's part of the request; the wake words and follow-ups are modules. Left:
 
-Also:
-- Behaviour hangs on name sets spread around: `_REPEATABLE_ACTIONS`, `{"agent_stop", ..., "sleep"}`,
-  `action != "launch_app"`, `"agent_stop" in self.api.actions`.
-- The command id from YAML is thrown away.
-- `app.py:249-258` repeats `Manager._command_spans` (`commands.py:816-830`), using its private `_split_between`.
-
-Replace with: `Command` as a dataclass with `id="media.volume_up"` and flags from YAML (`repeatable`, `follow_up`),
-actions namespaced by plugin, duplicates logged as errors, and `Manager.parse()` returning each command with its `said`,
-context and `understood`, so that `App` stops recomputing them.
-
-`App` can then move wake-word detection and follow-ups into two plain modules. The wake words are now listed in three
-places (`app.py:381`, `app.py:557`, `recognition.py:496`).
-
-Done: a phrase of two commands and an action registered twice are logged as errors (four phrases of the desktop
-widgets were also `open_app`'s, which won), actions are `<plugin>.<name>`, and a command keeps its plugin and id. Left:
-the flags, `Manager.parse()` and the two modules.
+- `plugins/antigravity/actions.py` still names actions: those it never takes when understood (`agent_stop`, `stop`,
+  `sleep`, ...) and `launch_app` for its list of programs.
+- `understood` is still computed by `App`, with the tokens of the commands run early taken out.
 
 ### 6. Speech recognition: one class for three engines (effort M, risk medium)
 
@@ -134,7 +120,6 @@ Gets worse: the sidebar appears a little later while Stewart is not running, and
 
 Each step leaves the project working.
 
-6. Flags from YAML, `Manager.parse()`, and modules for the wake words and follow-ups (5).
 7. Move tools, agent topics and views into plugins (4).
 8. Return results from actions, one plugin at a time behind an adapter (rest of 2).
 9. Split the recognizers and measure Whisper's helpers (6). Remove `history.cpp` (9) if wanted.

@@ -547,3 +547,15 @@ class Names(unittest.TestCase):
                 self.assertIsNone(api.find_action("status"))
             del api.actions["two.status"]
             self.assertIs(api.find_action("status"), status)  # a command made in code names the action alone
+
+    def test_parse(self):
+        _, _, commands = api.manager.parse("Сделай громче, и поставь таймер на двадцать минут")
+        self.assertEqual([(command.id, context, said) for command, context, said in commands],
+                         [("media.volume_up", "", "Сделай громче, и"),
+                          ("clock.timer", "на двадцать минут", "поставь таймер на двадцать минут")])
+
+    def test_flags(self):
+        flags = {command.id: (command.repeatable, command.follow_up) for command in api.manager.commands}
+        self.assertEqual(flags["media.volume_up"], (True, True))
+        self.assertEqual(flags["core.repeat"], (False, False))
+        self.assertEqual(flags["desktop.open_app"], (False, True))

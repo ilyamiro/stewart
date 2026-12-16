@@ -4,6 +4,7 @@ battery:
   tts: true
 brightness_up:
   action: brightness
+  repeatable: true
   show: {icon: brightness, doing: Turning the brightness up, done: Turned the brightness up}
   parameters:
     command: up
@@ -11,6 +12,7 @@ brightness_up:
   quantity: percent
 brightness_down:
   action: brightness
+  repeatable: true
   show: {icon: brightness, doing: Turning the brightness down, done: Turned the brightness down}
   parameters:
     command: down
@@ -18,6 +20,7 @@ brightness_down:
   quantity: percent
 brightness_set:
   action: brightness
+  repeatable: true
   show: {icon: brightness, doing: Setting the brightness, done: Set the brightness}
   parameters:
     command: set

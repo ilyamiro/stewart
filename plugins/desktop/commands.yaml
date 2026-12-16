@@ -57,16 +57,19 @@ monitor_previous:
     direction: previous
 workspace_next:
   action: switch_workspace
+  repeatable: true
   show: {icon: workspace, doing: Switching workspace, done: Switched workspace, detail: next}
   parameters:
     workspace: '+1'
 workspace_previous:
   action: switch_workspace
+  repeatable: true
   show: {icon: workspace, doing: Switching workspace, done: Switched workspace, detail: previous}
   parameters:
     workspace: '-1'
 workspace_go:
   action: switch_workspace
+  repeatable: true
   show: {icon: workspace, doing: Switching workspace, done: Switched workspace}
   tts: true
   quantity: ordinal

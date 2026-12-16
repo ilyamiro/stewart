@@ -6,16 +6,19 @@ chill_stream:
   tts: true
 play_pause:
   action: media_control
+  repeatable: true
   show: {icon: play-pause, doing: Switching playback, done: Paused or resumed playback}
   parameters:
     control: play-pause
 next_track:
   action: media_control
+  repeatable: true
   show: {icon: skip-next, doing: Skipping to the next one, done: Skipped to the next one}
   parameters:
     control: next
 previous_track:
   action: media_control
+  repeatable: true
   show: {icon: skip-previous, doing: Going back to the previous one, done: Went back to the previous one}
   parameters:
     control: previous
@@ -30,6 +33,7 @@ music_resume:
   show: {icon: play, doing: Resuming the music, done: Resumed the music}
 volume_up:
   action: volume
+  repeatable: true
   show: {icon: volume-up, doing: Turning the volume up, done: Turned the volume up}
   parameters:
     command: up
@@ -37,6 +41,7 @@ volume_up:
   quantity: percent
 volume_down:
   action: volume
+  repeatable: true
   show: {icon: volume-down, doing: Turning the volume down, done: Turned the volume down}
   parameters:
     command: down
@@ -44,6 +49,7 @@ volume_down:
   quantity: percent
 volume_set:
   action: volume
+  repeatable: true
   show: {icon: volume, doing: Setting the volume, done: Set the volume}
   parameters:
     command: set

@@ -8,11 +8,10 @@ import threading
 import time
 from pathlib import Path
 
-from api.commands import filler
 from api.shown import Shown
+from app import follow_up, wake
 from app.early import EarlyCommands, Ran
 from app.patience import Held
-from audio.input.corrector import fast_damerau_levenshtein
 from audio.input.loudness import bands
 from utils.constants import BUILD, DEFAULT_CONFIG_DIR, PROJECT_DIR, USER_DATA_DIR
 from utils.log import submit_logged
@@ -68,8 +67,7 @@ class App:
                 self.stt.switch_to_restricted(str(grammar_path))
                 log.info(f"Initialized Vosk STT in restricted grammar mode from: {grammar_path}")
 
-            triggers = self.config.get("settings", {}).get("trigger", {}).get("triggers", ["stewart"])
-            self.stt.set_command_vocabulary(self.api.manager, triggers=triggers)
+            self.stt.set_command_vocabulary(self.api.manager, triggers=wake.words(self.config))
             self.stt.flush()
 
             self.recognition()
@@ -240,7 +238,7 @@ class App:
             runs.append((ran.command, shown, future))
 
         manager = self.api.manager
-        tokens, matches = manager.match(request)
+        tokens, matches, remaining = manager.parse(request)  # remaining: (command, context, the part it was said in)
         self.api.trace(commands=[" ".join(match.command.keywords) for match, _ in matches],
                        unaccounted=manager.unaccounted(self._without_wake_words(tokens), matches,
                                                        self.api.lang_utils.is_quantity))
@@ -250,17 +248,6 @@ class App:
             self.api.events.trim(self.config["settings"]["max-history-length"])
             return
 
-        remaining = []  # (command, context, the part of the request it was said in)
-        for i, (match, context) in enumerate(matches):
-            next_start = matches[i + 1][0].start if i + 1 < len(matches) else len(tokens)
-            if i == 0:
-                start = 0
-            else:
-                split = manager._split_between(tokens, matches[i - 1][0].end, match.start)
-                start = split + 1 if split < match.start else match.start
-            end = manager._split_between(tokens, match.end, next_start) if i + 1 < len(matches) else next_start
-            said = manager.said(request, tokens, start, end)
-            remaining.append((match.command, context, said))
         for ran in early:
             for i, (cmd, ctx, _) in enumerate(remaining):
                 if cmd is ran.command:
@@ -275,8 +262,7 @@ class App:
         if commands:
             self.last_time = time.time()
             last_cmd = commands[-1][0]
-            if (not last_cmd.exact and not last_cmd.continues
-                    and last_cmd.action not in ("repeat", "repeat_answer", "stop", "sleep")):
+            if not last_cmd.exact and not last_cmd.continues and last_cmd.follow_up:
                 self._last_command = (last_cmd, time.monotonic())
 
             last = next((future for _, _, future in reversed(runs) if future is not None), None)
@@ -311,54 +297,15 @@ class App:
 
         self.api.events.trim(self.config["settings"]["max-history-length"])
 
-    _FOLLOW_UP_WINDOW = 25.0
-    _SAME_CUES = (
-        ("то", "же", "самое"), ("тоже", "самое"), ("and", "the", "same"), ("the", "same"),
-        ("а", "ещё"), ("а", "еще"), ("и",), ("ещё",), ("еще",),
-        ("также",), ("тоже",), ("and",), ("also",), ("same",),
-    )
-    _MORE_WORDS = {"ещё", "еще", "опять", "more", "again"}
-    _REPEATABLE_ACTIONS = {"volume", "brightness", "media_control", "switch_workspace"}
-
     def _with_follow_up(self, request: str) -> str:
         """Resolves short follow-ups to the previous voice command ("и телеграм", "same for browser", "ещё на 10")."""
         if not self._last_command or self._understood(request):
             return request
         last_cmd, when = self._last_command
-        if time.monotonic() - when > self._FOLLOW_UP_WINDOW:
+        if time.monotonic() - when > follow_up.WINDOW:
             return request
-
-        tokens = self._without_wake_words(self.api.manager._tokenize(request))
-        if not tokens:
-            return request
-        words = [t.clean for t in tokens]
-
-        # 1. "ещё" / "ещё на 10" / "a bit more" after relative adjustments (volume/brightness/track/workspace).
-        if (last_cmd.action in self._REPEATABLE_ACTIONS and last_cmd.parameters.get("command") != "set"
-                and any(w in self._MORE_WORDS for w in words)):
-            is_qty = self.api.lang_utils.is_quantity
-            qty_kind = last_cmd.quantity if isinstance(last_cmd.quantity, str) else None
-            if all(w in self._MORE_WORDS or filler(w) or (last_cmd.quantity and is_qty(w, qty_kind)) for w in words):
-                extras = [t.text for t in tokens if t.clean not in self._MORE_WORDS]
-                base = " ".join(last_cmd.keywords)
-                return f"{base} {' '.join(extras)}".strip() if extras else base
-
-        # 2. "и телеграм" / "то же самое для браузера" / "and the same for telegram".
-        if len(last_cmd.keywords) >= 2:
-            for cue in self._SAME_CUES:
-                clen = len(cue)
-                if len(words) > clen and tuple(words[:clen]) == cue:
-                    rest = tokens[clen:]
-                    while rest and (rest[0].clean in ("для", "с", "for", "with") or filler(rest[0].clean)):
-                        rest = rest[1:]
-                    if not rest:
-                        continue
-                    rewritten = f"{last_cmd.keywords[0]} {' '.join(t.text for t in rest)}"
-                    r_tokens, r_matches = self.api.manager.match(rewritten)
-                    if (r_matches and not any(m.command.exact for m, _ in r_matches)
-                            and self.api.manager.understood(r_tokens, r_matches, self.api.lang_utils.is_quantity)):
-                        return rewritten
-        return request
+        return follow_up.resolve(request, last_cmd, self.api.manager, self.api.lang_utils.is_quantity,
+                                 wake.words(self.config))
 
     def _in_right_layout(self, request) -> str:
         """`request`, or what it reads in the other keyboard layout if only that is a command ("cnjg" is "стоп")."""
@@ -373,21 +320,8 @@ class App:
         tokens, matches = self.api.manager.match(request)
         return self.api.manager.understood(self._without_wake_words(tokens), matches, self.api.lang_utils.is_quantity)
 
-    _STANDARD_TRIGGERS = ("стюарт", "стюард", "stewart", "steward", "stuart", "stewert")
-    _EDGE_PUNCT = ",.!?;:—–-()[]{}\"'`~*"
-
-    def _all_triggers(self) -> list:
-        configured = self.config.get("settings", {}).get("trigger", {}).get("triggers") or []
-        triggers = []
-        for trigger in (*configured, *self._STANDARD_TRIGGERS):
-            clean = trigger.strip().lower()
-            if clean and clean not in triggers:
-                triggers.append(clean)
-        return triggers
-
     def _without_wake_words(self, tokens) -> list:
-        wake_words = {word for trigger in self._all_triggers() for word in trigger.split()}
-        return [t for t in tokens if t.clean not in wake_words]
+        return wake.without(tokens, wake.words(self.config))
 
     @staticmethod
     def _ended():
@@ -480,60 +414,9 @@ class App:
                 pass
             self.handle(request)
 
-    @classmethod
-    def _clean_after_trigger(cls, tokens: list) -> str:
-        text = " ".join(tokens).strip().lstrip(cls._EDGE_PUNCT).rstrip(",;:—–-").strip()
-        return text if any(ch.isalnum() for ch in text) else ""
-
     def remove_trigger_word(self, request):
-        req_clean = request.strip().lower()
-        if not req_clean:
-            return "blank", "blank"
-
-        tokens = req_clean.split()
-        if not tokens:
-            return "blank", "blank"
-
-        while len(tokens) > 1 and filler(tokens[0].strip(self._EDGE_PUNCT)):  # "э, привет, Стюарт, ..."
-            if self._understood(tokens[0]):  # "стоп, Стюарт": an interjection, but a command too
-                break
-            tokens = tokens[1:]
-
-        if (len(tokens) >= 2 and tokens[0].strip(self._EDGE_PUNCT) == "stew"
-                and tokens[1].strip(self._EDGE_PUNCT) in ("art", "ward", "ert")):
-            tokens = ["stewart"] + tokens[2:]
-
-        clean_tokens = [tok.strip(self._EDGE_PUNCT) for tok in tokens]
-        all_triggers = self._all_triggers()
-
-        # Check multi-word and single-word triggers on whole tokens (no substring hits inside words).
-        for trigger in all_triggers:
-            trig_words = trigger.split()
-            tlen = len(trig_words)
-            if tlen <= len(clean_tokens) and clean_tokens[:tlen] == trig_words:
-                return trigger, self._clean_after_trigger(tokens[tlen:])
-
-        for trigger in all_triggers:
-            trig_words = trigger.split()
-            tlen = len(trig_words)
-            for i in range(1, len(clean_tokens) - tlen + 1):
-                if clean_tokens[i:i + tlen] == trig_words:
-                    after = self._clean_after_trigger(tokens[i + tlen:])
-                    if after:
-                        return trigger, after
-                    return trigger, self._clean_after_trigger(tokens[:i])
-
-        first = clean_tokens[0]
-        if first:
-            for trigger in all_triggers:
-                if " " in trigger:
-                    continue
-                if abs(len(first) - len(trigger)) <= 2:
-                    d = fast_damerau_levenshtein(first, trigger, max_dist=2)
-                    if d <= 1 or (len(trigger) >= 6 and d <= 2):
-                        return trigger, self._clean_after_trigger(tokens[1:])
-
-        return "blank", "blank"
+        """(the wake word said, the request without it), or ("blank", "blank"): see app.wake.remove()."""
+        return wake.remove(request, wake.words(self.config), self._understood)
 
     def trigger_counter(self, times):
         trigger_word_countdown_thread = threading.Timer(times, self.trigger_change)
@@ -574,7 +457,7 @@ class App:
 
     def grammar_recognition_restricted_create(self) -> Path:
         lang = self.lang
-        triggers = self.config.get("settings", {}).get("trigger", {}).get("triggers") or ["stewart", "стюарт"]
+        triggers = wake.words(self.config)
         restricted_add = self.config.get("audio", {}).get("stt", {}).get("restricted-add-line", "") or ""
         rec_str = self.api.manager.construct_recognizer_string()
         content = '["' + " ".join(triggers) + ((" " + restricted_add.strip()) if restricted_add.strip() else "") + ((" " + rec_str.strip()) if rec_str.strip() else "") + '"]'
@@ -627,7 +510,7 @@ class App:
                 continue
             prev = event.details["request"]
             matches = self.api.manager.find(prev)
-            if any(cmd.action in ("repeat", "repeat_answer") or cmd.exact for cmd, _ in matches):
+            if any(not cmd.follow_up or cmd.exact for cmd, _ in matches):
                 continue
             self.handle(prev)
             return

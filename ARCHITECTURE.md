@@ -153,7 +153,9 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 
 ```
 main.py              CLI entry: arguments, startup sound/greeting, STT init, main loop
-app/app.py           App: wake word, command matching, action dispatch, built-in actions
+app/app.py           App: command matching, action dispatch, built-in actions
+app/wake.py          the wake words, and taking them out of what was said
+app/follow_up.py     short follow-ups to the last command ("ещё", "и телеграм")
 app/server.py        the Unix socket the desktop app connects to
 app/phone.py         the phone app's connection over Tailscale (see section 9)
 desktop/             the desktop app (C++ and QML, see section 8)
@@ -230,6 +232,8 @@ weather:
   exact: true          # optional: no fuzzy word matches (shutdown, reboot)
   quantity: percent    # optional: typed quantity kind (percent, duration, ordinal, date, effort)
   yields: true         # optional: gives way to another command of its action ("make the *volume* louder")
+  repeatable: true     # optional: "ещё" right after it says it again (louder, next track)
+  follow_up: false     # optional: about the conversation itself (repeat, stop): no follow-up, not repeated
 open_site:             # one command per link: parameters[parameter] = the link's value
   action: browser
   parameter: url

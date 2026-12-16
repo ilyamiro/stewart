@@ -349,9 +349,7 @@ class STT:
         """Biases Whisper towards the wake words and the words of the commands of `manager`."""
         if self.backend != "whisper":
             return
-        triggers = list(triggers)
-        triggers += [word for word in ("стюарт", "стюард", "stewart", "steward") if word not in triggers]
-        self.transcriber.set_vocabulary(manager, triggers)
+        self.transcriber.set_vocabulary(manager, list(triggers))
 
     def _reset_gate(self):
         self._gate_pre.clear()

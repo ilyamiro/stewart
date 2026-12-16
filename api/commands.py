@@ -155,7 +155,8 @@ class Command:
     def __init__(self, keywords: List[str], action: str, synonyms: Dict[str, List[str]] = None, responses: List = None,
                  parameters: Dict = None, continues: bool = False, equivalents: List = None, tts: bool = False,
                  exact: bool = False, quantity: bool = False, yields: bool = False, show: Dict = None,
-                 plugin: Optional[str] = None, id: Optional[str] = None):
+                 plugin: Optional[str] = None, id: Optional[str] = None, repeatable: bool = False,
+                 follow_up: bool = True):
         if synonyms is None:
             synonyms = {}
         if parameters is None:
@@ -179,6 +180,8 @@ class Command:
         self.show = show  # how the desktop app shows it, see api/shown.py
         self.plugin = plugin  # whose action it runs: `core` or a plugin's name; None for a command made in code
         self.id = id  # "<plugin>.<id in commands.yaml>", the same for all the phrases of one command
+        self.repeatable = repeatable  # "ещё" right after it says it again (a relative change: louder, next track)
+        self.follow_up = follow_up  # False: about the conversation itself (repeat, stop): no follow-up, not repeated
 
         self._all_words_set = set(self.keywords)
         self._synonym_to_key_map = {}
@@ -197,7 +200,8 @@ class Command:
     def copy(self, keywords):
         return Command(keywords, self.action, self.synonyms, self.responses, self.parameters, self.continues,
                        tts=self.tts, exact=self.exact, quantity=self.quantity, yields=self.yields,
-                       show=self.show, plugin=self.plugin, id=self.id)
+                       show=self.show, plugin=self.plugin, id=self.id, repeatable=self.repeatable,
+                       follow_up=self.follow_up)
 
     @property
     def action_key(self) -> str:
@@ -393,7 +397,8 @@ class Manager:
                            tts=entry.get("tts", False), continues=entry.get("continues", False),
                            exact=entry.get("exact", False), quantity=entry.get("quantity", False),
                            yields=entry.get("yields", False),
-                           show=entry.get("show"), plugin=source or None, id=f"{source}.{cid}")
+                           show=entry.get("show"), plugin=source or None, id=f"{source}.{cid}",
+                           repeatable=entry.get("repeatable", False), follow_up=entry.get("follow_up", True))
             if "parameter" not in entry:
                 built.append(Command(phrases[0], entry["action"], parameters=params, equivalents=phrases[1:],
                                      **options))
@@ -884,6 +889,16 @@ class Manager:
                 continue
             result.append(t.clean)
         return result
+
+    def parse(self, request: str):
+        """
+        (tokens, matches, commands) of `request`: match()'s tokens and matches, and for each match (command, context,
+        the part of `request` it was said in, which the desktop app shows).
+        """
+        tokens, matches = self.match(request)
+        commands = [(match.command, context, self.said(request, tokens, start, end))
+                    for (match, context), (start, end, _) in zip(matches, self._command_spans(tokens, matches))]
+        return tokens, matches, commands
 
     @staticmethod
     def said(request: str, tokens: List[Token], start: int, next_start: int) -> str:
