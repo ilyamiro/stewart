@@ -250,6 +250,7 @@ weather:
   quantity: percent    # optional: typed quantity kind (percent, duration, ordinal, date, effort)
   yields: true         # optional: gives way to another command of its action ("make the *volume* louder")
   repeatable: true     # optional: "ещё" right after it says it again (louder, next track)
+  taken_over: false    # optional: the agent never gets a request it understands with it (stop, sleep)
   follow_up: false     # optional: about the conversation itself (repeat, stop): no follow-up, not repeated
 open_site:             # one command per link: parameters[parameter] = the link's value
   action: browser
@@ -318,11 +319,15 @@ on a change subscribes to the event `setting` (`key`, `value`), published after 
   *металлику* на саундклауде"), unless what is between points at something said before (`pointing()`: "добавь *это* в
   дневник"), which is left to the agent; `addressed` is false when no wake word
   is required and none was said; `typed` is true for a request written in the desktop app. Handlers must return at once and work in their own thread.
+  A request that is understood and has a command marked `taken_over: false` (stop, sleep, stopping the agent) is not
+  offered. `Manager.parse()` gives the commands, the words left without the wake word and those run early, and `understood`.
   A handler that takes a request records why with `app.trace(route=..., why=...)`, which returns the request's message
   for `app.conversations.trace()` later.
 - `@app.agent_notes`: called with each request the agent is about to get, as `func(request) -> str`; what it returns is
   put under the request in brackets. It may take its time. `@app.agent_notes(about=("калори", "food"), whole=("ate",))`
   calls it only for the requests with a word that begins with one of `about` or is one of `whole`.
+- `@app.agent_knows`: called without arguments when the agent is set up, as `func() -> str`; what it returns goes into
+  the agent's instructions. The desktop plugin tells it the programs its commands start.
 
 ---
 

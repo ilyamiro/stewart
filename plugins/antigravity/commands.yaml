@@ -1,8 +1,10 @@
 agent_stop:
   action: agent_stop
+  taken_over: false
   show: {icon: stop, doing: Stopping the agent, done: Stopped the agent}
 agent_forget:
   action: agent_forget
+  taken_over: false
   show: {icon: chat, doing: Starting a new conversation, done: Started a new conversation}
 agent_model:
   action: agent_model

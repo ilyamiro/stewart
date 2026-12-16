@@ -247,24 +247,16 @@ class App:
             self._show_result(message, future)
             runs.append((ran.command, shown, future))
 
-        manager = self.api.manager
-        tokens, matches, remaining = manager.parse(request)  # remaining: (command, context, the part it was said in)
-        self.api.trace(commands=[" ".join(match.command.keywords) for match, _ in matches],
-                       unaccounted=manager.unaccounted(self._without_wake_words(tokens), matches,
-                                                       self.api.lang_utils.is_quantity))
-        if self._taken_over(request, tokens, matches, early, addressed, typed):
+        parsed = self._parse(request, early)
+        self.api.trace(commands=[" ".join(match.command.keywords) for match, _ in parsed.matches],
+                       unaccounted=parsed.unaccounted)
+        if self._taken_over(request, parsed, addressed, typed):
             self._last_command = None
             self.last_time = time.time()
             self.api.events.trim(self.config["settings"]["max-history-length"])
             return
 
-        for ran in early:
-            for i, (cmd, ctx, _) in enumerate(remaining):
-                if cmd is ran.command:
-                    if ctx != ran.context:
-                        log.warning(f"'{cmd.action}' ran early with context '{ran.context}'; the full transcript gives '{ctx}'")
-                    del remaining[i]
-                    break
+        remaining = parsed.commands  # (command, context, the part it was said in), but those run early
         commands = [[ran.command, ran.context] for ran in early] + remaining
         self.api.trace(route="commands" if commands else "nothing",
                        **({} if commands else {"why": "no command found" + ("" if addressed else ", and no wake word")}))
@@ -327,11 +319,12 @@ class App:
         return request
 
     def _understood(self, request) -> bool:
-        tokens, matches = self.api.manager.match(request)
-        return self.api.manager.understood(self._without_wake_words(tokens), matches, self.api.lang_utils.is_quantity)
+        return self._parse(request).understood
 
-    def _without_wake_words(self, tokens) -> list:
-        return wake.without(tokens, wake.words(self.config))
+    def _parse(self, request, early=()):
+        """What Manager.parse() finds in `request`, without the wake words and the commands run early (app.early.Ran)."""
+        return self.api.manager.parse(request, self.api.lang_utils.is_quantity, wake.heard(wake.words(self.config)),
+                                      [(ran.command, ran.context) for ran in early])
 
     @staticmethod
     def _ended():
@@ -378,22 +371,17 @@ class App:
             self.api.conversations.update(message, state="error" if error else "done", output=str(error or ""))
         future.add_done_callback(finished)
 
-    def _taken_over(self, request, tokens, matches, early, addressed, typed) -> bool:
-        """Offers the request, without the wake word and the commands run early, to the request handlers."""
-        if not self.api.request_handlers:
+    def _taken_over(self, request, parsed, addressed, typed) -> bool:
+        """
+        Offers the request, without the wake word and the commands run early, to the request handlers; not one they
+        understand with a command that is never taken over (stop, sleep).
+        """
+        commands = [command for command, _, _ in parsed.commands]
+        if (not self.api.request_handlers or not parsed.rest
+                or parsed.understood and not all(command.taken_over for command in commands)):
             return False
-        tokens = self._without_wake_words(tokens)
-        if early:
-            for ran in early:
-                if matches and matches[0][0].command is ran.command:
-                    matches = matches[1:]
-            tokens = [t for t in tokens if matches and t.index >= matches[0][0].start]
-        if not tokens:
-            return False
-        understood = self.api.manager.understood(tokens, matches, self.api.lang_utils.is_quantity)
-        rest = request if typed else " ".join(t.text for t in tokens)
-        commands = [match.command for match, _ in matches]
-        return any(handler(rest, commands=commands, understood=understood, addressed=addressed, typed=typed)
+        rest = request if typed else " ".join(t.text for t in parsed.rest)
+        return any(handler(rest, commands=commands, understood=parsed.understood, addressed=addressed, typed=typed)
                    for handler in self.api.request_handlers)
 
     def process_trigger(self, request, early=None):

@@ -53,25 +53,6 @@ ABOUT_MODEL = re.compile(r"\b(модел|эф+орт|усили|думай|ум�
                          r"|model|effort|smarter|think|reasoning|hydrogen|neon|carbon|opus|sonnet)", re.IGNORECASE)
 
 
-_NON_APP_BINS = {"killall", "pkill", "gio", "bluetoothctl", "sudo", "serpantinum"}
-
-
-def _programs() -> str:
-    """The programs the voice commands start: "открой телеграм: Telegram"."""
-    programs = {}
-    for command in app.manager.commands:
-        if command.action != "launch_app":
-            continue
-        cmd = command.parameters.get("command")
-        if not cmd:
-            continue
-        words = cmd if isinstance(cmd, list) else str(cmd).split()
-        if not words or words[0] in _NON_APP_BINS:
-            continue
-        programs.setdefault(" ".join(words), " ".join(command.keywords))
-    return "\n".join(f"{said}: {program}" for program, said in programs.items())
-
-
 def _folders() -> str:
     """The names of the folders in the home directory, which are said without their capitals."""
     return ", ".join(sorted(path.name for path in Path.home().iterdir()
@@ -84,7 +65,7 @@ def _configure():
     agents.mkdir(parents=True, exist_ok=True)
     prompt = Path(__file__).with_name("prompt.txt").read_text(encoding="utf-8")
     for key, value in {"{home}": str(Path.home()), "{folders}": _folders(), "{desktop}": app.desktop.get_compositor(),
-                       "{programs}": _programs()}.items():
+                       "{plugins}": "\n".join(filter(None, (know() for know in app.knowledge_sources)))}.items():
         prompt = prompt.replace(key, value)
     (agents / "stewart.md").write_text(
         "---\nname: stewart\ndescription: Voice assistant\nexcludeDefaultComponents: true\n"
@@ -192,8 +173,7 @@ def take_request(request, commands, understood, addressed, typed=False) -> bool:
     if not (addressed or in_conversation or settings["without-wake-word"]):
         return False
     actions = {command.action for command in commands}
-    if understood and (actions & {"agent_stop", "agent_forget", "stop", "sleep", "repeat_answer"}
-                       or not (_asked and in_conversation or actions & set(settings["take-over"]))):
+    if understood and not (_asked and in_conversation or actions & set(settings["take-over"])):
         return False
     if not commands:
         why = "no command found"

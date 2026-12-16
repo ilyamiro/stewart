@@ -47,6 +47,7 @@ class AppAPI:
       app.on_start         decorator registering a function to call once every plugin and command is loaded
       app.request_handler  decorator registering a function offered each request before its commands run
       app.agent_notes      decorator registering a function that tells the agent what helps with a request
+      app.agent_knows      decorator registering a function that tells the agent what it always needs to know
       app.Result           what an action returns: what Stewart answers and what the desktop app shows of it
       app.Failure          raised by an action that failed, with what Stewart says of it
       app.say / say_sync   speak text, other than an action's answer: when a timer rings, what the agent answers
@@ -82,6 +83,7 @@ class AppAPI:
         self.start_hooks: list[Callable] = []
         self.request_handlers: list[Callable] = []
         self.note_sources: list[Callable] = []
+        self.knowledge_sources: list[Callable] = []
         self._handling = threading.local()  # the message of the request being handled on this thread
         user_commands = USER_CONFIG_DIR / "commands" / f"{self.lang}.yaml"
         self.user_commands = (load_yaml(str(user_commands)) if user_commands.exists() else None) or {}
@@ -123,7 +125,8 @@ class AppAPI:
         case none of `commands` run:
           request     what was said, without the wake word and without commands already run early
           commands    the voice commands found in it
-          understood  whether those commands account for everything that was said
+          understood  whether those commands account for everything that was said; the request is not offered
+                      when they do and one of them is `taken_over: false` (stop, sleep)
           addressed   whether the user was certainly talking to the assistant (False: no wake word is required
                       and none was said)
           typed       whether the request was written in the desktop app; it is then passed exactly as written
@@ -151,6 +154,15 @@ class AppAPI:
             self.note_sources.append(fn)
             return fn
         return register(func) if func is not None else register
+
+    def agent_knows(self, func: Callable) -> Callable:
+        """
+        Registers `func` to be called without arguments when an agent is set up (see plugins/antigravity), once every
+        plugin and command is loaded. It returns what the agent always needs to know, such as the programs the voice
+        commands start, or "". It goes into the agent's instructions.
+        """
+        self.knowledge_sources.append(func)
+        return func
 
     def handling(self, message):
         """Makes `message` (a user message of app.conversations) the request that trace() records in."""

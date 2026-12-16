@@ -18,15 +18,6 @@ biggest structural risk, and it already causes bugs.
 
 ## Findings, by impact
 
-### 5. Commands and actions: what is left (effort S, risk low)
-
-Commands have ids, flags (`repeatable`, `follow_up`) and their plugin's actions; duplicates are logged; `Manager.parse()`
-gives each command's part of the request; the wake words and follow-ups are modules. Left:
-
-- `plugins/antigravity/actions.py` still names actions: those it never takes when understood (`agent_stop`, `stop`,
-  `sleep`, ...) and `launch_app` for its list of programs.
-- `understood` is still computed by `App`, with the tokens of the commands run early taken out.
-
 ### 6. Speech recognition: Whisper (effort M, risk medium)
 
 Whisper now has one implementation (`audio/input/whisper.py`), is transcribed off the listening thread by

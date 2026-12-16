@@ -148,6 +148,15 @@ class RequestHandlers(unittest.TestCase):
         self.assertTrue(self.handler.call_args.kwargs["understood"])
         assistant.do.assert_called_once()
 
+    def test_never_taken_over(self):
+        with mock.patch.object(assistant, "_last_command", None):
+            for said in ("стоп", "засыпай", "повтори ответ"):
+                self.handler.reset_mock()
+                assistant.handle(said)
+                self.handler.assert_not_called()
+            assistant.handle("стоп и напиши маме")  # not understood: the agent may know what is meant
+            self.handler.assert_called_once()
+
     def test_commands_run_early_are_left_out(self):
         command = api.manager.find("сделай громче")[0][0]
         assistant.handle("сделай громче и открой телеграм для мамы", [(command, "")])
@@ -305,10 +314,6 @@ class Routing(unittest.TestCase):
                 mock.patch.object(api, "trace") as trace:
             self.assertTrue(self.takes(understood=True, addressed=False))
             self.assertTrue(trace.call_args.kwargs["why"].startswith("the reply to its question"))
-            self.assertFalse(self.takes(understood=True, action="agent_stop"))
-            self.assertFalse(self.takes(understood=True, action="stop"))
-            self.assertFalse(self.takes(understood=True, action="sleep"))
-            self.assertFalse(self.takes(understood=True, action="repeat_answer"))
 
     def test_question_detection_and_reset(self):
         session = mock.Mock(conversation="c1", ask=mock.Mock(return_value='Отправить письмо?» '))
@@ -319,9 +324,13 @@ class Routing(unittest.TestCase):
             self.assertFalse(self.actions._asked)
             self.assertEqual(self.actions._answered, 0.0)
 
-    def test_programs_filters_non_apps(self):
-        listed = self.actions._programs()
-        self.assertIn("Telegram", listed)
+    def test_programs(self):
+        with mock.patch.object(api, "knowledge_sources", [lambda: "known", lambda: ""]):
+            self.actions._configure()
+        self.assertIn("(Wayland)", self.actions.HOME.joinpath("config/agents/stewart.md").read_text())
+        self.assertIn("\nknown\n", self.actions.HOME.joinpath("config/agents/stewart.md").read_text())
+        listed = sys.modules["plugins.desktop.actions"].programs()
+        self.assertIn("открой телеграм: Telegram", listed)
         self.assertNotIn("killall", listed)
         self.assertNotIn("bluetoothctl", listed)
         self.assertNotIn("gio trash", listed)

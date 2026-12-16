@@ -227,7 +227,7 @@ class WakeWordAmongCommands(unittest.TestCase):
         ):
             with self.subTest(request):
                 tokens, matches = manager.match(request)
-                said = assistant._without_wake_words(tokens)
+                said = assistant._parse(request).rest
                 self.assertEqual([text for _, _, text in manager._command_spans(said, matches)], spans)
                 self.assertTrue(assistant._understood(request))
 
@@ -580,13 +580,24 @@ class Names(unittest.TestCase):
             self.assertIs(api.find_action("status"), status)  # a command made in code names the action alone
 
     def test_parse(self):
-        _, _, commands = api.manager.parse("Сделай громче, и поставь таймер на двадцать минут")
-        self.assertEqual([(command.id, context, said) for command, context, said in commands],
-                         [("media.volume_up", "", "Сделай громче, и"),
+        request = "Стюарт, сделай громче, и поставь таймер на двадцать минут"
+        parsed = api.manager.parse(request, api.lang_utils.is_quantity, {"стюарт"})
+        self.assertEqual([(command.id, context, said) for command, context, said in parsed.commands],
+                         [("media.volume_up", "", "Стюарт, сделай громче, и"),
                           ("clock.timer", "на двадцать минут", "поставь таймер на двадцать минут")])
+        self.assertEqual((parsed.understood, parsed.unaccounted), (True, []))
+        self.assertEqual([t.clean for t in parsed.rest][:2], ["сделай", "громче"])
+
+        louder = parsed.commands[0][0]
+        parsed = api.manager.parse(request + " для мамы", api.lang_utils.is_quantity, {"стюарт"}, [(louder, "")])
+        self.assertEqual([command.id for command, _, _ in parsed.commands], ["clock.timer"])
+        self.assertEqual([t.clean for t in parsed.rest][0], "поставь")
+        self.assertEqual((parsed.understood, parsed.unaccounted), (False, ["мамы"]))
 
     def test_flags(self):
-        flags = {command.id: (command.repeatable, command.follow_up) for command in api.manager.commands}
-        self.assertEqual(flags["media.volume_up"], (True, True))
-        self.assertEqual(flags["core.repeat"], (False, False))
-        self.assertEqual(flags["desktop.open_app"], (False, True))
+        flags = {command.id: (command.repeatable, command.follow_up, command.taken_over)
+                 for command in api.manager.commands}
+        self.assertEqual(flags["media.volume_up"], (True, True, True))
+        self.assertEqual(flags["core.repeat"], (False, False, True))
+        self.assertEqual(flags["core.stop"], (False, False, False))
+        self.assertEqual(flags["desktop.open_app"], (False, True, True))

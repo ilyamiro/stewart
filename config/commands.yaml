@@ -16,13 +16,16 @@ repeat:
 repeat_answer:
   action: repeat_answer
   follow_up: false
+  taken_over: false
   show: {icon: repeat, doing: Repeating the last answer, done: Repeated the last answer}
   answers: true
 stop:
   action: stop
   follow_up: false
+  taken_over: false
   show: {icon: power, doing: Closing Stewart, done: Closed Stewart}
 sleep:
   action: sleep
   follow_up: false
+  taken_over: false
   show: {icon: sleep, doing: Going to sleep, done: Went to sleep}

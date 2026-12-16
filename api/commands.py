@@ -1,6 +1,7 @@
 import functools
 import logging
 import re
+from dataclasses import dataclass
 from typing import List, Dict, Optional, Any, Set, Tuple, Callable
 
 import pymorphy3
@@ -156,7 +157,7 @@ class Command:
                  parameters: Dict = None, continues: bool = False, equivalents: List = None, tts: bool = False,
                  exact: bool = False, quantity: bool = False, yields: bool = False, show: Dict = None,
                  plugin: Optional[str] = None, id: Optional[str] = None, repeatable: bool = False,
-                 follow_up: bool = True, answers: bool = False):
+                 follow_up: bool = True, answers: bool = False, taken_over: bool = True):
         if synonyms is None:
             synonyms = {}
         if parameters is None:
@@ -183,6 +184,7 @@ class Command:
         self.id = id  # "<plugin>.<id in commands.yaml>", the same for all the phrases of one command
         self.repeatable = repeatable  # "ещё" right after it says it again (a relative change: louder, next track)
         self.follow_up = follow_up  # False: about the conversation itself (repeat, stop): no follow-up, not repeated
+        self.taken_over = taken_over  # False: a request handler (the agent) is not offered a request it understands
 
         self._all_words_set = set(self.keywords)
         self._synonym_to_key_map = {}
@@ -202,12 +204,24 @@ class Command:
         return Command(keywords, self.action, self.synonyms, self.responses, self.parameters, self.continues,
                        tts=self.tts, exact=self.exact, quantity=self.quantity, yields=self.yields,
                        show=self.show, plugin=self.plugin, id=self.id, repeatable=self.repeatable,
-                       follow_up=self.follow_up, answers=self.answers)
+                       follow_up=self.follow_up, answers=self.answers, taken_over=self.taken_over)
 
     @property
     def action_key(self) -> str:
         """The name its action is registered by: `<plugin>.<action>`, or the action alone for a command made in code."""
         return f"{self.plugin}.{self.action}" if self.plugin else self.action
+
+
+@dataclass
+class Parsed:
+    """What Manager.parse() found in a request."""
+    tokens: list  # the words of the request (Token)
+    matches: list  # match()'s
+    commands: list  # (command, context, the part of the request it was said in, which the desktop app shows),
+                    # in the order said, but those already run
+    rest: list  # the tokens of what is left to do: without the ignored words and what was run early
+    understood: bool  # whether the commands account for all of `rest`, see Manager.understood()
+    unaccounted: list  # the words of `rest` they do not account for
 
 
 class Token:
@@ -400,7 +414,8 @@ class Manager:
                            exact=entry.get("exact", False), quantity=entry.get("quantity", False),
                            yields=entry.get("yields", False),
                            show=entry.get("show"), plugin=source or None, id=f"{source}.{cid}",
-                           repeatable=entry.get("repeatable", False), follow_up=entry.get("follow_up", True))
+                           repeatable=entry.get("repeatable", False), follow_up=entry.get("follow_up", True),
+                           taken_over=entry.get("taken_over", True))
             if "parameter" not in entry:
                 built.append(Command(phrases[0], entry["action"], parameters=params, equivalents=phrases[1:],
                                      **options))
@@ -892,15 +907,27 @@ class Manager:
             result.append(t.clean)
         return result
 
-    def parse(self, request: str):
+    def parse(self, request: str, is_quantity, ignored=(), ran=()) -> "Parsed":
         """
-        (tokens, matches, commands) of `request`: match()'s tokens and matches, and for each match (command, context,
-        the part of `request` it was said in, which the desktop app shows).
+        What `request` says, but the words `ignored` (the wake words) and the commands of `ran` already run early,
+        (command, context) pairs: see Parsed. `is_quantity` is understood()'s.
         """
         tokens, matches = self.match(request)
         commands = [(match.command, context, self.said(request, tokens, start, end))
                     for (match, context), (start, end, _) in zip(matches, self._command_spans(tokens, matches))]
-        return tokens, matches, commands
+        left, run = list(matches), set()  # run: the words of the commands run early
+        for command, context in ran:
+            for i, (cmd, ctx, _) in enumerate(commands):
+                if cmd is command:
+                    if ctx != context:
+                        log.warning(f"'{cmd.action}' ran early with context '{context}'; the full transcript gives '{ctx}'")
+                    run.update(left[i][0].matched_indices)
+                    del commands[i], left[i]
+                    break
+        rest = [t for t in tokens if t.clean not in ignored and t.index not in run
+                and not (ran and (not left or t.index < left[0][0].start))]
+        understood = bool(rest) and self.understood(rest, left, is_quantity)
+        return Parsed(tokens, matches, commands, rest, understood, self.unaccounted(rest, left, is_quantity))
 
     @staticmethod
     def said(request: str, tokens: List[Token], start: int, next_start: int) -> str:

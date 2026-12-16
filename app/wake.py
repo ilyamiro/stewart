@@ -20,9 +20,14 @@ def words(config) -> list:
     return result
 
 
+def heard(triggers) -> set:
+    """The words of `triggers`."""
+    return {word for trigger in triggers for word in trigger.split()}
+
+
 def without(tokens, triggers) -> list:
     """`tokens` (api.commands.Token) but the words of `triggers`."""
-    wake = {word for trigger in triggers for word in trigger.split()}
+    wake = heard(triggers)
     return [t for t in tokens if t.clean not in wake]
 
 

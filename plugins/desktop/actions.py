@@ -11,6 +11,7 @@ from utils.levels import parse_level_change
 log = logging.getLogger("plugin: desktop")
 
 SCREENSHOTS = "~/Pictures/Screenshots"  # where Serpantinum saves them by default
+NOT_PROGRAMS = {"killall", "pkill", "gio", "bluetoothctl", "sudo", "serpantinum"}  # what launch_app runs but programs
 
 
 @app.action
@@ -29,6 +30,22 @@ def launch_app(command, context="", *, shown, **_):
     address = next((word for word in words if word.startswith("http")), None)
     if address:
         return app.Result(**views.look_up(address))
+
+
+@app.agent_knows
+def programs() -> str:
+    """The programs the voice commands start, the user's own included: "открой телеграм: Telegram"."""
+    started = {}
+    for command in app.manager.commands:
+        cmd = command.parameters.get("command")
+        if not cmd or app.find_action(command.action_key) is not launch_app:
+            continue
+        words = cmd if isinstance(cmd, list) else str(cmd).split()
+        if words and words[0] not in NOT_PROGRAMS:
+            started.setdefault(" ".join(words), " ".join(command.keywords))
+    if not started:
+        return ""
+    return "What the fixed voice commands start:\n" + "\n".join(f"{said}: {program}" for program, said in started.items())
 
 
 def _check(done):
