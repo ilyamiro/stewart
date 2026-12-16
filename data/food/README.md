@@ -1,6 +1,6 @@
 # foods.db
 
-The foods that `stewart --food` (`utils/food.py`) knows, per 100 g, built by `scripts/build_foods.py` from:
+The foods that `stewart --food` (`plugins/food/food.py`) knows, per 100 g, built by `scripts/build_foods.py` from:
 
 | `source` | Database | Licence |
 | :--- | :--- | :--- |

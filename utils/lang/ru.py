@@ -344,7 +344,7 @@ _ORDINAL_EXTRA = {"номер"}
 _DATE_EXTRA = {"год", "года", "году", "число", "числа", "был", "было", "была", "будет"}
 
 
-# How much the agent is to think, see utils/models.py: Russian words by their normal form or as they are, and the
+# How much the agent is to think, see plugins/antigravity/models.py: Russian words by their normal form or as they are, and the
 # English ones as they are heard.
 _EFFORTS = {
     "минимальный": "minimal", "минимум": "minimal", "низкий": "low", "слабый": "low", "low": "low", "лоу": "low", "лов": "low",
@@ -365,7 +365,7 @@ def _effort(word: str) -> str | None:
 
 
 def find_effort(text: str) -> str | None:
-    """The thinking level named in `text`, one that utils/models.py knows, or None."""
+    """The thinking level named in `text`, one that plugins/antigravity/models.py knows, or None."""
     words = re.findall(r"[а-яa-z]+", (text or "").lower().replace("ё", "е"))
     found = next(filter(None, map(_effort, words)), None)
     return "xhigh" if found == "high" and _VERY & set(words) else found

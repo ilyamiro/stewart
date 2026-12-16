@@ -1,0 +1,3 @@
+# How the desktop app shows the commands of this plugin that the agent runs, see plugins/antigravity/shown.yaml.
+stewart --diary add: {show: [book, Writing in the diary, Wrote in the diary]}
+stewart --diary open: {show: [book, Opening the diary, Opened the diary]}

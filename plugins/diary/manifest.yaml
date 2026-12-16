@@ -1,4 +1,5 @@
 name: diary
 title: Diary
 description: Writes what you dictate in your diary in Obsidian, and opens today's entry, made from the vault's own diary template. Antigravity gets the same for what is said in other words.
+tools: {diary: diary}  # stewart --<tool>: run() of the module, see utils/tools.py
 enabled: false

@@ -489,9 +489,9 @@ then say plainly that it is not on the phone yet, so that the user can check the
 set, with the time."""
 
 
-@app.agent_notes
+@app.agent_notes(about=PHONE_ABOUT)
 def phone_notes(request: str) -> str:
     """How the agent sets alarms on the phone, for the requests that speak of alarms or the phone."""
-    if not any(word.startswith(PHONE_ABOUT) for word in re.findall(r"\w+", request.lower())) or not phone.token():
+    if not phone.token():
         return ""
     return f"Now: {datetime.now():%A %Y-%m-%d %H:%M}\n{PHONE_HOW}"

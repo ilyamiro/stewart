@@ -5,6 +5,7 @@ import shlex
 from pathlib import Path
 
 from api import app, shown
+from utils.constants import DEFAULT_PLUGINS_DIR, USER_PLUGINS_DIR
 from utils.system import load_yaml
 
 MOST_PARTS = 4  # of a command that does several things; more are shown as the command itself
@@ -13,8 +14,9 @@ SILENT = {"cd", "sleep", "true", "wait", "export", "exit", "set", "printf", "ech
 # Words that make it a script, which is shown as it is
 SCRIPT = {"for", "while", "until", "if", "case", "function", "{", "(", "[", "[[", "eval", "source", "."}
 
-_known = {tuple(words.split()): about
-          for words, about in load_yaml(str(Path(__file__).with_name("shown.yaml"))).items()}
+_known = {tuple(words.split()): about  # of every plugin, enabled or not
+          for path in sorted({*DEFAULT_PLUGINS_DIR.glob("*/shown.yaml"), *USER_PLUGINS_DIR.glob("*/shown.yaml")})
+          for words, about in (load_yaml(str(path)) or {}).items()}
 
 
 def _as_run(command: str) -> dict:

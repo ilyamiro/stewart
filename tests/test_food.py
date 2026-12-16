@@ -7,8 +7,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 from tests.helpers import api, manager, plugin
-from utils import food
+from utils import tools
 from utils.lang import en, ru
+
+food = tools.load("food")
 
 RICE = "boiled rice / kogte ris|350|130|2.7|0.3|28"
 PORK = "fried pork / stegt svinekød|200|240|27|14|0"

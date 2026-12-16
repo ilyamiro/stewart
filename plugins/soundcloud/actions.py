@@ -4,7 +4,6 @@ the system's media controls. Which of the likes to play is left to the agent, wh
 that speak of songs.
 """
 import logging
-import re
 
 from api import app
 from utils import soundcloud
@@ -67,10 +66,8 @@ def play_soundcloud(context="", **_):
     app.say(app.locales.translate("soundcloud", "playing"))
 
 
-@app.agent_notes
+@app.agent_notes(about=ABOUT)
 def notes(request: str) -> str:
-    if not any(word.startswith(ABOUT) for word in re.findall(r"\w+", request.lower())):
-        return ""
     try:
         return HOW.format(profile=soundcloud.profile())
     except ValueError:

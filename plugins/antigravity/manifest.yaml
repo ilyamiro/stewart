@@ -1,6 +1,7 @@
 name: antigravity
 title: Antigravity
 description: Hands what no command covers to Google's Antigravity agent, which can run programs and remembers the conversation. Needs the agy command.
+tools: {model: models}  # stewart --<tool>: run() of the module, see utils/tools.py
 enabled: false
 settings:
   model: gemini-4-hydrogen-low

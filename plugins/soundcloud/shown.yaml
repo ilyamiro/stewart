@@ -1,0 +1,5 @@
+# How the desktop app shows the commands of this plugin that the agent runs, see plugins/antigravity/shown.yaml.
+stewart --soundcloud likes: {show: [soundcloud, Reading your SoundCloud likes, Read your SoundCloud likes]}
+stewart --soundcloud search: {show: [soundcloud, Searching SoundCloud, Searched SoundCloud]}
+stewart --soundcloud play: {show: [soundcloud, Playing from SoundCloud, Played from SoundCloud]}
+stewart --soundcloud stop: {show: [soundcloud, Stopping SoundCloud, Stopped SoundCloud]}

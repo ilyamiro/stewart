@@ -21,7 +21,10 @@ if admin():
 
 def parse_cli_early():
     if "-h" in sys.argv or "--help" in sys.argv:
-        print("""Stewart Voice Assistant
+        from utils import tools
+        listed = "".join(f"  --{tool} ...{' ' * max(1, 18 - len(tool))}A tool of the {plugin} plugin: stewart --{tool} for how\n"
+                         for tool, plugin in tools.names().items())
+        print(f"""Stewart Voice Assistant
 
 Usage: stewart [OPTIONS]
 
@@ -29,13 +32,9 @@ Options:
   -l, --lang <lang>       Run with specified language code (e.g. 'en', 'ru')
   --set-lang <lang>       Set default language permanently in ~/.config/stewart/lang.txt
   --text-mode             Force text mode input instead of voice recognition
-  --model [WORDS]         Show or switch the agent's model: --model neon high, --model smarter, --model low
-  --food ...              Log and show what was eaten, for the agent (see utils/food.py)
-  --diary ...             Write in the diary in Obsidian, for the agent (see utils/diary.py)
   --phone ...             Pair the phone app, set alarms on the phone (see utils/phone.py)
-  --soundcloud ...        List and play SoundCloud likes and tracks, for the agent (see utils/soundcloud.py)
   --settings              Read and change the settings, for the desktop app (see utils/settings.py)
-  -v, --version           Show version and exit
+{listed}  -v, --version           Show version and exit
   -h, --help              Show this help message and exit
 
 Environment Variables:
@@ -49,62 +48,40 @@ Environment Variables:
         print(f"stewart {APP_VERSION}")
         sys.exit(0)
 
-    if "--model" in sys.argv:
-        from utils.models import switch
-        try:
-            print(switch(sys.argv[sys.argv.index("--model") + 1:]))
-        except (ValueError, OSError) as e:
-            sys.exit(f"stewart: {e}")
-        sys.exit(0)
-
-    if "--food" in sys.argv:
-        from utils import food
-        try:
-            print(json.dumps(food.run(sys.argv[sys.argv.index("--food") + 1:]), ensure_ascii=False))
-        except (ValueError, OSError) as e:
-            sys.exit(f"stewart: {e}")
-        sys.exit(0)
-
-    if "--diary" in sys.argv:
-        from utils import diary
-        try:
-            print(json.dumps(diary.run(sys.argv[sys.argv.index("--diary") + 1:]), ensure_ascii=False))
-        except (ValueError, OSError) as e:
-            sys.exit(f"stewart: {e}")
-        sys.exit(0)
-
-    if "--phone" in sys.argv:
-        from utils import phone
-        try:
-            result = phone.run(sys.argv[sys.argv.index("--phone") + 1:])
-            print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False))
-        except (ValueError, OSError) as e:
-            sys.exit(f"stewart: {e}")
-        sys.exit(0)
-
-    if "--soundcloud" in sys.argv:
-        from utils import soundcloud
-        try:
-            print(json.dumps(soundcloud.run(sys.argv[sys.argv.index("--soundcloud") + 1:]), ensure_ascii=False))
-        except (ValueError, OSError) as e:
-            sys.exit(f"stewart: {e}")
-        sys.exit(0)
-
-    if "--settings" in sys.argv:
-        from utils.settings import serve
-        serve()
-        sys.exit(0)
-
-    for idx, arg in enumerate(sys.argv):
-        lang = None
-        if arg == "--set-lang" and idx + 1 < len(sys.argv):
-            lang = sys.argv[idx + 1]
-        elif arg.startswith("--set-lang="):
-            lang = arg.split("=", 1)[1]
-        if lang:
-            path = set_lang(lang.strip().lower())
-            print(f"Default language set to '{lang}' ({path})")
+    arguments = sys.argv[1:]
+    while arguments:
+        option, *rest = arguments
+        if option in ("-l", "--lang", "--set-lang") and rest:
+            if option == "--set-lang":
+                set_lang_and_exit(rest[0])
+            arguments = rest[1:]
+        elif option.startswith("--set-lang="):
+            set_lang_and_exit(option.split("=", 1)[1])
+        elif option == "--text-mode" or not option.startswith("-"):
+            arguments = rest
+        elif option == "--phone":
+            from utils import phone
+            try:
+                result = phone.run(rest)
+                print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False))
+            except (ValueError, OSError) as e:
+                sys.exit(f"stewart: {e}")
             sys.exit(0)
+        elif option == "--settings":
+            from utils.settings import serve
+            serve()
+            sys.exit(0)
+        elif option.startswith("--"):  # a plugin's tool, or an error
+            from utils import tools
+            tools.run(option[2:], rest)
+        else:
+            sys.exit(f"stewart: unknown option {option}, see stewart --help")
+
+
+def set_lang_and_exit(lang):
+    path = set_lang(lang.strip().lower())
+    print(f"Default language set to '{lang}' ({path})")
+    sys.exit(0)
 
 
 parse_cli_early()

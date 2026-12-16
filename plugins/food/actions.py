@@ -1,12 +1,11 @@
 """
-What the user ate, see utils/food.py. How much it was is answered here; logging it takes understanding, so the agent,
+What the user ate, see food.py. How much it was is answered here; logging it takes understanding, so the agent,
 which is told how along with the requests about food, does that.
 """
-import re
 from datetime import date, datetime, timedelta
 
 from api import app
-from utils import food
+from . import food
 
 # A request is about food if a word in it begins with one of these, or is one of WHOLE.
 ABOUT = ("съел", "съем", "поел", "доел", "выпил", "скушал", "покушал", "кушал", "перекус", "завтрак", "позавтрак", "обед",
@@ -35,10 +34,8 @@ def calories(command, **_):
     app.say(app.locales.translate("food", f"some.{day}", kcal=kcal, protein=protein, fat=fat, carbs=carbs))
 
 
-@app.agent_notes
+@app.agent_notes(about=ABOUT, whole=WHOLE)
 def notes(request: str) -> str:
-    if not any(word.startswith(ABOUT) or word in WHOLE for word in re.findall(r"\w+", request.lower())):
-        return ""
     today = food.eaten(date.today())
     logged = "; ".join(f"{one['at'][11:]} {one['name']} {one['grams']:g} g, {one['kcal']:.0f} kcal (id {one['id']})" for one in today)
     total = ", ".join(f"{name} {value:g}" for name, value in food.total(today, food.MAIN).items())

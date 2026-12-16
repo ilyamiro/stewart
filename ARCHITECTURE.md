@@ -176,8 +176,7 @@ plugins/<name>/      one directory per plugin (see below)
 utils/               constants (paths, version), logging, system helpers, weather (Serpantinum),
                      config.py (config loading and language overlay), settings.py (the settings in the desktop app),
                      utils/lang/<lang>.py number & phrase helpers (app.lang_utils),
-                     models.py (choosing the agent's model, `stewart --model`),
-                     food.py (what the user ate, `stewart --food`), diary.py (the diary in Obsidian, `stewart --diary`),
+                     tools.py (`stewart --<tool>`, the plugins' tools),
                      soundcloud.py (SoundCloud's likes and search played in mpv, `stewart --soundcloud`),
                      phone.py (pairing the phone app, its alarms and what waits for it, `stewart --phone`)
 modules/words2num/   vendored English words→number parser
@@ -195,7 +194,10 @@ docs/                built documentation website
 ```
 plugins/weather/
   manifest.yaml        name: weather, title and description (+ optional `enabled: false`, `settings:` and `fields:`,
-                       see below)
+                       see below, and `tools: {weather: forecast}`: `stewart --weather ARGS` prints what run(ARGS) of
+                       forecast.py returns, text or JSON, without starting the assistant; see utils/tools.py)
+  shown.yaml           how the desktop app shows the agent running the plugin's tools (optional, see
+                       plugins/antigravity/shown.yaml)
   actions.py           any number of .py modules
   commands.yaml        voice commands: what each one does (optional)
   locales/en.yaml      strings + how each command is said (one file per language; optional)
@@ -304,7 +306,8 @@ on a change subscribes to the event `setting` (`key`, `value`), published after 
   A handler that takes a request records why with `app.trace(route=..., why=...)`, which returns the request's message
   for `app.conversations.trace()` later.
 - `@app.agent_notes`: called with each request the agent is about to get, as `func(request) -> str`; what it returns is
-  put under the request in brackets. It may take its time.
+  put under the request in brackets. It may take its time. `@app.agent_notes(about=("калори", "food"), whole=("ate",))`
+  calls it only for the requests with a word that begins with one of `about` or is one of `whole`.
 
 ---
 
@@ -351,11 +354,11 @@ plugins:
   suspending, shutting down and restarting too (`systemctl suspend`, `shutdown`, …), and tells the agent to have the user
   say the voice command, which asks «подтверждаю» first, as all three do. Both guard
   against misheard requests and are no security boundary: a script the agent writes and runs is not looked into.
-- `shown.py` and `shown.yaml` turn the agent's commands into what the desktop app shows ("Looked for emails: invoice"). What
+- `shown.py` and the `shown.yaml` of each plugin turn the agent's commands into what the desktop app shows ("Looked for emails: invoice"). What
   they do not know, and scripts, are shown as they were run, so that nothing the agent does is hidden.
 - The model and its effort (thinking level) are switched by voice ("переключись на неон", "switch your effort to high", "стань
   умнее"), in the desktop app, or with `stewart --model neon high`, which asks the running Stewart through its socket
-  (`utils/models.py`) and is how the agent switches its own: a request about its model comes with a note on it
+  (`plugins/antigravity/models.py`) and is how the agent switches its own: a request about its model comes with a note on it
   (`about_model()`). `ladder` orders the models for "smarter" and "faster". The session is restarted after the requests in
   progress, with the same conversation.
 - With the wake word disabled, speech reaches the agent only if it contains the wake word or follows an answer within
@@ -393,9 +396,9 @@ the agent (`plugins.life.enabled: true`).
 What the user ate, in `~/.local/state/stewart/food.db`, with its calories, nutrients, vitamins and minerals.
 
 - "Я съел 350 граммов риса" goes to the agent, with a note on `stewart --food add` and what is logged today. "Сколько
-  калорий я съел" is a voice command. The log and the command are `utils/food.py`, which `main.py` runs before anything
-  else is loaded (0.2 s). The agent runs the `stewart` that is first in `PATH`, which must be this version or newer:
-  an older one does not know the option and starts a second assistant.
+  калорий я съел" is a voice command. The log and the command are `plugins/food/food.py`, which `main.py` runs before
+  anything else is loaded (0.2 s). The agent runs the `stewart` that is first in `PATH`, which must be this version or
+  newer: one older than the option starts a second assistant.
 - `data/food/foods.db` (its sources and licences are in the README there) is built by `scripts/build_foods.py`: the Danish
   Food Composition Database, USDA's survey foods for what that lacks (cooked meat, dishes), and the labels of Open Food
   Facts for what is sold in Denmark and for Lidl's products of all Europe, for few of them are entered as Danish.
@@ -410,7 +413,7 @@ What the user ate, in `~/.local/state/stewart/food.db`, with its calories, nutri
 The user's diary in the Obsidian vault `~/Life/Obsidian`. Opt-in (`plugins.diary.enabled: true`).
 
 - An entry is made as Obsidian makes it on "new diary entry": `Diary/<year>/DD.MM.YYYY.md` from the vault's own template,
-  `Templates/Diary.md`, whose Templater tags `utils/diary.py` fills in the same way (the dates, the text where the cursor
+  `Templates/Diary.md`, whose Templater tags `plugins/diary/diary.py` fills in the same way (the dates, the text where the cursor
   goes). It is read each time, so a change to it is followed; a tag only Obsidian can fill in is refused, not left in.
   Written atomically and never empty, so that Templater, which fills in empty notes created in the folder, leaves it be.
 - "Запиши в дневник …" / "write in my diary …" (`write_diary`, `continues`) adds what follows as a paragraph, as said;

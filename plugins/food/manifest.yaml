@@ -1,3 +1,4 @@
 name: food
 title: Food
 description: Logs what you say you ate, with its calories, nutrients and vitamins from Danish and open food databases. Antigravity does the logging; how many calories it was is answered at once.
+tools: {food: food}  # stewart --<tool>: run() of the module, see utils/tools.py

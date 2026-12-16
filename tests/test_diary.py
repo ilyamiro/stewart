@@ -9,9 +9,11 @@ from unittest import mock
 
 from api.plugins import load_plugin
 from tests.helpers import api, manager
-from utils import diary
+from utils import tools
 from utils.constants import DEFAULT_PLUGINS_DIR
 from utils.lang import en, ru
+
+diary = tools.load("diary")
 
 with mock.patch.dict(api.config["plugins"], {"diary": {"enabled": True}}), mock.patch.object(api, "add_commands"), \
         mock.patch.object(api, "note_sources", []), mock.patch.dict(api.actions):

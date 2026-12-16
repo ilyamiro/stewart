@@ -1,13 +1,12 @@
 """
-The diary in Obsidian, see utils/diary.py. What is dictated after "write in the diary" is written as it was said; what
+The diary in Obsidian, see diary.py. What is dictated after "write in the diary" is written as it was said; what
 takes understanding goes to the agent, which is told how along with the requests that speak of the diary.
 """
 import logging
-import re
 from datetime import date, datetime
 
 from api import app
-from utils import diary
+from . import diary
 
 log = logging.getLogger("plugin: diary")
 
@@ -45,9 +44,7 @@ def open_diary(**_):
     app.say(app.locales.translate("diary", "opened.new" if created else "opened.today"))
 
 
-@app.agent_notes
+@app.agent_notes(about=ABOUT)
 def notes(request: str) -> str:
-    if not any(word.startswith(ABOUT) for word in re.findall(r"\w+", request.lower())):
-        return ""
     made = "made" if diary.path(date.today()).exists() else "not made yet"
     return f"Now: {datetime.now():%A %Y-%m-%d %H:%M}\n{HOW}\nToday's entry: {made}"

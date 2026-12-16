@@ -1,0 +1,4 @@
+# How the desktop app shows the commands of this plugin that the agent runs, see plugins/antigravity/shown.yaml.
+stewart --food add: {show: [food, Logging food, Logged food], result: summary}
+stewart --food show: {show: [food, Reading the food log, Read the food log]}
+stewart --food remove: {show: [food, Removing food from the log, Removed food from the log]}

@@ -1,7 +1,7 @@
 #!/usr/bin/env nix-shell
 #!nix-shell -i python3 -p "python3.withPackages (p: [ p.openpyxl p.python-dotenv ])"
 """
-Builds data/food/foods.db, the foods that utils/food.py knows, from open databases (see data/food/README.md):
+Builds data/food/foods.db, the foods that plugins/food/food.py knows, from open databases (see data/food/README.md):
 
     scripts/build_foods.py FOLDER
 
@@ -21,7 +21,10 @@ from pathlib import Path
 import openpyxl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from utils.food import FOODS, NUTRIENTS  # noqa: E402
+from utils import tools  # noqa: E402
+
+food = tools.load("food")
+FOODS, NUTRIENTS = food.FOODS, food.NUTRIENTS
 
 # Newer versions: https://data.dtu.dk (search for "Danish Food Composition Database"), https://fdc.nal.usda.gov/download-datasets
 FRIDA = ("frida.xlsx", "https://ndownloader.figshare.com/files/65016537")

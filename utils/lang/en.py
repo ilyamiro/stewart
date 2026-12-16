@@ -246,7 +246,7 @@ _ORDINAL_EXTRA = {"number"}
 _DATE_EXTRA = {"year", "was", "will", "be"}
 
 
-# How much the agent is to think, see utils/models.py
+# How much the agent is to think, see plugins/antigravity/models.py
 _EFFORTS = {
     "minimal": "minimal", "minimum": "minimal", "low": "low", "medium": "medium", "middle": "medium", "average": "medium",
     "high": "high", "xhigh": "xhigh", "max": "max", "maximum": "max", "maximal": "max",
@@ -257,7 +257,7 @@ _VERY = {"extra", "very", "x"}
 
 
 def find_effort(text: str) -> str | None:
-    """The thinking level named in `text`, one that utils/models.py knows, or None."""
+    """The thinking level named in `text`, one that plugins/antigravity/models.py knows, or None."""
     words = re.findall(r"[a-z]+", (text or "").lower())
     found = next((_EFFORTS[word] for word in words if word in _EFFORTS), None)
     return "xhigh" if found == "high" and _VERY & set(words) else found

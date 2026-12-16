@@ -1,5 +1,7 @@
+import functools
 import logging
 import random
+import re
 import threading
 from typing import Callable
 
@@ -128,13 +130,24 @@ class AppAPI:
         self.request_handlers.append(func)
         return func
 
-    def agent_notes(self, func: Callable) -> Callable:
+    def agent_notes(self, func: Callable = None, *, about: tuple = (), whole: tuple = ()) -> Callable:
         """
         Registers `func` to be called with each request an agent is about to get (see plugins/antigravity). It returns
         what helps with that request, such as the commands to use, or "". It may take its time: the agent waits.
+        With `about` (beginnings of words) or `whole` (words), it is called only for the requests with such a word, and
+        "" is the notes of the others.
         """
-        self.note_sources.append(func)
-        return func
+        def register(fn: Callable) -> Callable:
+            if about or whole:
+                topic = fn
+
+                @functools.wraps(topic)
+                def fn(request):
+                    words = re.findall(r"\w+", request.lower())
+                    return topic(request) if any(w.startswith(tuple(about)) or w in whole for w in words) else ""
+            self.note_sources.append(fn)
+            return fn
+        return register(func) if func is not None else register
 
     def handling(self, message):
         """Makes `message` (a user message of app.conversations) the request that trace() records in."""

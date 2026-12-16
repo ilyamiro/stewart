@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from api import app
-from utils import models
+from . import models
 from utils.constants import USER_STATE_DIR
 from utils.log import submit_logged
 

@@ -73,7 +73,7 @@ def overview(models: list) -> str:
                      for title, levels in grouped.items())
 
 
-def switch(words: list) -> str:
+def run(words: list) -> str:
     """Has the running Stewart switch to the model described by `words`, see USAGE; says what came of it."""
     words = [word.lower() for word in words]
     level = next((word for word in words if word in LEVELS or word in ("higher", "lower")), None)

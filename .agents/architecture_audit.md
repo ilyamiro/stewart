@@ -52,31 +52,6 @@ global queue.
 Done: a request's actions run in order, the confirmation is said once they ended ("failed" if one failed, nothing
 if an action spoke), and the early ones are no longer keyed by command. Left: returning results.
 
-### 4. A plugin cannot own its whole feature (effort M, risk low to medium)
-
-Food, diary, SoundCloud and phone each added a module to `utils/`, a branch and a help line to `main.py`, and usually
-entries in the agent plugin's `shown.yaml`; the git history shows it for each. A user's plugin cannot add a tool for the
-agent at all. Five plugins repeat the same "split into words, `startswith(ABOUT)`, return notes" code. An unknown option
-starts a second assistant (`main.py` tests `in sys.argv`).
-
-Replace with:
-
-```
-plugins/food/  actions.py  cli.py  data.py  shown.yaml  manifest.yaml
-  manifest: agent: {words: [съел, калори, ate], whole: [had]}
-```
-
-```python
-# before: six `if "--food" in sys.argv:` blocks
-# after
-if sys.argv[1:2] and sys.argv[1].startswith("--"):
-    run_tool(sys.argv[1][2:], sys.argv[2:])   # imports only that plugin's cli.py; unknown = error
-```
-
-A new tool then touches only its own folder. Keep the import lazy, so that tools still start fast.
-
-Gets worse: a small discovery step replaces six explicit lines.
-
 ### 5. Commands and actions: what is left (effort S, risk low)
 
 Commands have ids, flags (`repeatable`, `follow_up`) and their plugin's actions; duplicates are logged; `Manager.parse()`
@@ -120,6 +95,5 @@ Gets worse: the sidebar appears a little later while Stewart is not running, and
 
 Each step leaves the project working.
 
-7. Move tools, agent topics and views into plugins (4).
 8. Return results from actions, one plugin at a time behind an adapter (rest of 2).
 9. Split the recognizers and measure Whisper's helpers (6). Remove `history.cpp` (9) if wanted.

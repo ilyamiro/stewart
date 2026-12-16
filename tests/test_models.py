@@ -9,8 +9,10 @@ from unittest import mock
 
 from tests.helpers import api, manager
 from tests.test_antigravity import load_antigravity
-from utils import models
+from utils import tools
 from utils.lang import en, ru
+
+models = tools.load("model")
 
 LADDER = ["hydrogen", "neon", "carbon"]
 
@@ -176,16 +178,16 @@ class CommandLine(unittest.TestCase):
                                 ("gemini-4-neon-low", "gemini-4-neon-low"), ("HIGHER", "gemini-4-neon-medium")):
             with self.subTest(words):
                 self.serve()
-                self.assertIn("Switched from", models.switch(words.split()))
+                self.assertIn("Switched from", models.run(words.split()))
                 self.assertEqual(self.values[models.KEY], expected)
 
     def test_shows_and_refuses(self):
         self.serve()
-        self.assertIn("Now: Gemini 4 Hydrogen (Low)", models.switch([]))
+        self.assertIn("Now: Gemini 4 Hydrogen (Low)", models.run([]))
         self.serve()
         with self.assertRaisesRegex(ValueError, "no such model"):
-            models.switch(["unheard"])
+            models.run(["unheard"])
 
     def test_not_running(self):
         with self.assertRaisesRegex(ValueError, "not running"):
-            models.switch(["neon"])
+            models.run(["neon"])
