@@ -19,7 +19,7 @@ from .plugins import load_plugins
 from .runtime import Runtime
 from .services.audio import AudioService
 from .services.desktop import DesktopService
-from .shown import answered_by_current, change_current, current
+from .shown import Failure, Result
 from .speech import Speech
 
 log = logging.getLogger("API: app")
@@ -47,8 +47,9 @@ class AppAPI:
       app.on_start         decorator registering a function to call once every plugin and command is loaded
       app.request_handler  decorator registering a function offered each request before its commands run
       app.agent_notes      decorator registering a function that tells the agent what helps with a request
-      app.say / say_sync   speak text
-      app.show             called by an action: what the desktop app shows of the command, see api/shown.py
+      app.Result           what an action returns: what Stewart answers and what the desktop app shows of it
+      app.Failure          raised by an action that failed, with what Stewart says of it
+      app.say / say_sync   speak text, other than an action's answer: when a timer rings, what the agent answers
       app.play_sound       play a short sound file, without listening to it
       app.lang, app.config, app.lang_utils (number/time helpers for the active language)
       app.locales          per-plugin strings (app.locales.translate(plugin, key, **kwargs))
@@ -68,6 +69,8 @@ class AppAPI:
         self.manager = Manager(self.lang_utils.stem, lang=self.lang)
         self.Command = Command
         self.Event = Event
+        self.Result = Result
+        self.Failure = Failure
         self.events = EventLogger()
         self.conversations = Conversations(self.events, self.runtime)
         self.locales = Locales()
@@ -192,25 +195,10 @@ class AppAPI:
         self.speech.is_speaking = value
 
     def say(self, text: str, no_audio=False, prosody=94, speaker=None):
-        answered_by_current(text)
         self.speech.say(text, no_audio=no_audio, prosody=prosody, speaker=speaker)
 
     def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True, **fields):
-        answered_by_current(text)
         self.speech.say_sync(text, no_audio=no_audio, prosody=prosody, speaker=speaker, cache=cache, **fields)
-
-    @staticmethod
-    def show(**view):
-        """Changes the view of the command whose action this is called from, e.g. detail="Telegram" (see api/shown.py)."""
-        change_current(**view)
-
-    @staticmethod
-    def shown():
-        """
-        The view of the command whose action this is called from, or None, to change() later, from any thread: when
-        the timer it set rings or is cancelled.
-        """
-        return current()
 
     def play_sound(self, path: str):
         self.speech.play_sound(path)

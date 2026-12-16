@@ -211,15 +211,25 @@ plugins/weather/
 Actions are plain functions registered with `@app.action`, as `<plugin>.<function name>`: a plugin's commands run
 its own actions, so two plugins can each have a `status`. They receive keyword arguments
 `command` (the matched `Command`, with `.parameters`, `.plugin` and `.id`, `<plugin>.<command id>`), `context` (the rest
-of the utterance) and `history`:
+of the utterance), `history` and, if they take it, `shown`, the command's view in the desktop app. What an action
+returns is what it came to, and only the dispatcher (`App._confirm()`) speaks, once a request's actions have ended:
 
 ```python
 from api import app
 
 @app.action
 def say_weather(command, context="", **_):
-    app.say(app.locales.translate("weather", "report", temp=app.lang_utils.count(21, "degree")))
+    return app.Result(app.locales.translate("weather", "report", temp=app.lang_utils.count(21, "degree")), detail="21°")
 ```
+
+- `app.Result(say, **view)`: `say` is answered in place of the command's fixed response (`""`: nothing, as for music
+  that starts), and the view is added to the command's (see `show` below). Returning nothing says a fixed response.
+- `raise app.Failure(text)`: it failed and Stewart says `text`; any other exception says `answers.failed`. The desktop
+  app shows the command as failed either way.
+- `shown.change(**view)` changes the view while the action runs (what it searches for) or later, from any thread (the
+  timer it set rings or is cancelled).
+- `app.say()` is for what is not an action's answer: a timer ringing, the agent's answer. An action of a plugin written
+  before results that speaks itself marks its command `tts: true`, and gets no fixed response.
 
 Everything the assistant says lives in the locale files, never in Python, and every language
 has the same string keys. Numbers with units go through `app.lang_utils.count(n, unit)`, which
@@ -235,7 +245,7 @@ weather:
   action: say_weather
   show: {icon: weather, doing: Checking the weather, done: Checked the weather}  # in the desktop app
   parameters: {}       # optional, passed as command.parameters
-  tts: true            # the action speaks itself; otherwise a `responses` entry is said
+  answers: true        # optional: it answers what is asked, so a leading "скажи", "tell me" belongs to it
   exact: true          # optional: no fuzzy word matches (shutdown, reboot)
   quantity: percent    # optional: typed quantity kind (percent, duration, ordinal, date, effort)
   yields: true         # optional: gives way to another command of its action ("make the *volume* louder")
@@ -249,7 +259,7 @@ open_site:             # one command per link: parameters[parameter] = the link'
 
 `show` is the command's view in the desktop app, in English like the rest of it: an icon of `config/icons.yaml`, with its
 colour (or any character of the Nerd Font), what it says meanwhile and afterwards, and a `detail` after a colon. The action adds what it
-finds out with `app.show(detail="21°")`, also a preview of what it opened; everything a view can have is in `api/shown.py`.
+finds out with `app.Result(detail="21°")`, also a preview of what it opened; everything a view can have is in `api/shown.py`.
 It knows the installed programs by their desktop entries, and what addresses lead to.
 
 A locale file holds the plugin's strings (`app.locales.translate("<plugin>", "<dotted.key>")`;
@@ -263,7 +273,7 @@ four letters, and verb forms that mean something else than the order ("выкл�
 "выключи"). English `stem()` changes nothing. All commands are ignored when negated ("не закрывай окно", "don't lock
 screen") or asked about as a question ("как закрыть окно", "how to close window"), unless the negation or question word
 is part of the command's own keywords. Polite telling lead-ins ("скажи", "подскажи", "tell me") are accepted before
-commands that answer a question. Mid-utterance self-corrections ("открой ютуб, нет, телеграм") keep only the
+commands that answer a question (`answers`). Mid-utterance self-corrections ("открой ютуб, нет, телеграм") keep only the
 replacement, and shared-verb pairs ("открой ютуб и телеграм") expand to both commands.
 
 A request that is a command only when read in the other keyboard layout runs it: "cnjg" is "стоп", "ыещз" is "stop"
@@ -345,7 +355,7 @@ plugins:
   tomorrow?" work for those too: `(Done meanwhile by voice commands: 3 min ago сделай громче (+25%); just now какая
   погода (0°) → Идёт снег, …)`, the latest 10, each with the words, the detail of its view and what its action said
   (`request`, `parts` and `answer` of its message, see `api/shown.py`). An action shows its result with
-  `app.show(detail=...)`, or the agent does not know it.
+  `app.Result(detail=...)`, or the agent does not know it.
   Measured with 12 follow-ups, three runs each, on gemini-4-hydrogen-low: right with the words alone 7 of 36, with the
   answers and ages too 24, with the details and ages 32, with all three 36. None was slower, and 20 entries took as long
   as 5; one line or several, before or below the request, made no difference. Measure again before changing it.

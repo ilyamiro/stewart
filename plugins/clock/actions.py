@@ -58,18 +58,17 @@ def _format_clock_spoken(dt: datetime) -> str:
 @app.action
 def tell_time(**_):
     now = _now()
-    app.show(detail=f"{now:%H:%M}")
-    app.say(_format_clock_spoken(now))
+    return app.Result(_format_clock_spoken(now), detail=f"{now:%H:%M}")
 
 
 @app.action
 def tell_date(**_):
     now = _now()
-    app.show(detail=f"{now:%A, %-d %B %Y}")
     day_of_week = _t(f"tell_day.mapping.{now.strftime('%A')}")
     month = _t(f"tell_date.month.{now.strftime('%B')}")
     day_word = _t(f"tell_date.day.{now.day}")
-    app.say(_t("tell_date.variants", day_of_week=day_of_week, day=day_word, month=month))
+    return app.Result(_t("tell_date.variants", day_of_week=day_of_week, day=day_word, month=month),
+                      detail=f"{now:%A, %-d %B %Y}")
 
 
 @app.action
@@ -81,15 +80,12 @@ def tell_day(context="", **_):
         if nums and re.search(r"(дн|ден|day)", lowered):
             delta = -nums[0] if ("назад" in lowered or "ago" in lowered) else nums[0]
             target = _now().date() + timedelta(days=delta)
-            app.show(detail=f"{target:%A, %-d %B %Y}")
             day_name = _t(f"tell_day.mapping.{target.strftime('%A')}")
-            app.say(_t("day_for_date.result", day_of_week=day_name))
-            return
+            return app.Result(_t("day_for_date.result", day_of_week=day_name), detail=f"{target:%A, %-d %B %Y}")
 
     now = _now()
-    app.show(detail=f"{now:%A, %-d %B}")
     day = _t(f"tell_day.mapping.{now.strftime('%A')}")
-    app.say(_t("tell_day.variants", day_of_week=day))
+    return app.Result(_t("tell_day.variants", day_of_week=day), detail=f"{now:%A, %-d %B}")
 
 
 _PAST_TENSE = re.compile(r"\b(?:был|было|была|были|was|were)\b")
@@ -172,19 +168,16 @@ def day_for_date(command, context="", **_):
         context=context,
     )
     if target is None:
-        app.say(_t("day_for_date.invalid"))
-        return
-    app.show(detail=f"{target:%A, %-d %B %Y}")
+        return app.Result(_t("day_for_date.invalid"))
     day_name = _t(f"tell_day.mapping.{target.strftime('%A')}")
-    app.say(_t("day_for_date.result", day_of_week=day_name))
+    return app.Result(_t("day_for_date.result", day_of_week=day_name), detail=f"{target:%A, %-d %B %Y}")
 
 
 @app.action
 def tell_month(**_):
     now = _now()
-    app.show(detail=f"{now:%B}")
     month = _t(f"tell_month.mapping.{now.strftime('%B')}")
-    app.say(_t("tell_month.variants", month=month))
+    return app.Result(_t("tell_month.variants", month=month), detail=f"{now:%B}")
 
 
 def _parse_duration(context: str) -> int:
@@ -370,22 +363,21 @@ def _one_duration(context="", text="", **_) -> bool:
 
 
 @app.action(accepts=_one_duration)
-def timer(context="", **_):
+def timer(context="", *, shown, **_):
     total = _parse_duration(context)
     if not total:
-        app.say(_t("timer.no_duration"))
-        return
+        return app.Result(_t("timer.no_duration"))
 
     now = _now()
-    app.show(detail=str(timedelta(seconds=total)), until=time.time() + total)
     readable = app.lang_utils.seconds_readable(total, accusative=True)
-    app.say(_t("timer.started", duration=readable))
     _schedule_entry(
         now + timedelta(seconds=total),
         _t("timer.finished", duration=readable),
         _t("timer.missed", duration=readable),
-        app.shown(),
+        shown,
     )
+    return app.Result(_t("timer.started", duration=readable), detail=str(timedelta(seconds=total)),
+                      until=time.time() + total)
 
 
 @app.action
@@ -395,14 +387,12 @@ def timer_status(**_):
         timers = sorted((t for t in _active_timers if t["ends_at"] > now),
                         key=lambda t: t["ends_at"])
     if not timers:
-        app.say(_t("timer.none_active"))
-        return
+        return app.Result(_t("timer.none_active"))
     parts = [app.lang_utils.seconds_readable(max(1, round((t["ends_at"] - now).total_seconds()))) for t in timers]
-    app.show(detail=", ".join(str(timedelta(seconds=max(1, round((t["ends_at"] - now).total_seconds())))) for t in timers))
+    detail = ", ".join(str(timedelta(seconds=max(1, round((t["ends_at"] - now).total_seconds())))) for t in timers)
     if len(parts) == 1:
-        app.say(_t("timer.status_one", remaining=parts[0]))
-    else:
-        app.say(_t("timer.status_many", count=len(parts), list=", ".join(parts)))
+        return app.Result(_t("timer.status_one", remaining=parts[0]), detail=detail)
+    return app.Result(_t("timer.status_many", count=len(parts), list=", ".join(parts)), detail=detail)
 
 
 @app.action
@@ -415,24 +405,22 @@ def timer_cancel(**_):
             _scheduler_wake.set()
             _in_shell(("timer", "reset"))
     if not timers:
-        app.say(_t("timer.none_active"))
-        return
+        return app.Result(_t("timer.none_active"))
     for entry in timers:
         if entry.get("shown"):
             entry["shown"].change(until=None)
-    app.say(_t("timer.cancelled" if len(timers) == 1 else "timer.cancelled_many", count=len(timers)))
+    return app.Result(_t("timer.cancelled" if len(timers) == 1 else "timer.cancelled_many", count=len(timers)))
 
 
 @app.action
-def stopwatch(command, **_):
+def stopwatch(command, *, shown, **_):
     global _stopwatch_started_at
     if command.parameters["way"] == "on":
         _stopwatch_started_at = time.time()
         _counted("stopwatch")
-        _counting["stopwatch"] = app.shown()
-        app.show(since=_stopwatch_started_at)
+        _counting["stopwatch"] = shown
         _in_shell(("stopwatch", "reset"), ("stopwatch", "start"))
-        return
+        return app.Result(since=_stopwatch_started_at)
 
     # Serpantinum's stopwatch is the one shown, which may have been started or paused there.
     shell = _shell_state("stopwatch")
@@ -442,19 +430,18 @@ def stopwatch(command, **_):
     elif _stopwatch_started_at is not None:
         seconds = int(time.time() - _stopwatch_started_at)
     else:
-        app.say(_t("stopwatch.not_started"))
-        return
+        return app.Result(_t("stopwatch.not_started"))
     _stopwatch_started_at = None
     _counted("stopwatch", detail=str(timedelta(seconds=seconds)))
-    app.show(detail=str(timedelta(seconds=seconds)))
-    app.say(_t("stopwatch.elapsed", duration=app.lang_utils.seconds_readable(seconds)))
+    return app.Result(_t("stopwatch.elapsed", duration=app.lang_utils.seconds_readable(seconds)),
+                      detail=str(timedelta(seconds=seconds)))
 
 
 _POMODORO = {"on": "start", "off": "pause", "skip": "skip"}
 
 
 @app.action
-def pomodoro(command, **_):
+def pomodoro(command, *, shown, **_):
     """Starts, pauses, skips a phase of or tells the state of Serpantinum's pomodoro."""
     way = command.parameters["way"]
     done = ""
@@ -463,18 +450,17 @@ def pomodoro(command, **_):
             done = serpantinum("pomodoro", _POMODORO[way])
     state = _shell_state("pomodoro") if done is not None else None
     if state is None:
-        app.say(_t("pomodoro.no_shell"))
-        return
+        return app.Result(_t("pomodoro.no_shell"))
     phase = _t(f"pomodoro.phase.{state.get('phase', 'focus')}")
     seconds = max(1, round(state.get("remainingMs", 0) / 1000))
     _counted("pomodoro")
     if state.get("running"):
-        _counting["pomodoro"] = app.shown()
-        app.show(detail=phase, until=time.time() + seconds)
+        _counting["pomodoro"] = shown
+        view = {"detail": phase, "until": time.time() + seconds}
     else:
-        app.show(detail=f"{phase}, {timedelta(seconds=seconds)}")
+        view = {"detail": f"{phase}, {timedelta(seconds=seconds)}"}
     key = {"on": "started", "off": "paused", "skip": "skipped"}.get(way, "running" if state.get("running") else "paused")
-    app.say(_t(f"pomodoro.{key}", phase=phase, remaining=app.lang_utils.seconds_readable(seconds)))
+    return app.Result(_t(f"pomodoro.{key}", phase=phase, remaining=app.lang_utils.seconds_readable(seconds)), **view)
 
 
 PHONE_ABOUT = ("будильн", "разбуд", "подъём", "подъем", "телефон", "alarm", "wake", "phone")

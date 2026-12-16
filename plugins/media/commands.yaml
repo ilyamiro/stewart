@@ -3,7 +3,7 @@ chill_stream:
   show: {icon: radio, doing: Starting the radio, done: Started the radio, detail: Chillhop}
   parameters:
     link: https://fluxfm.streamabc.net/flx-chillhop-mp3-128-8581707?sABC=6825027p%230%233n1o17opo5312o497o69212842qq72s8%23fgernzf.syhksz.qr&aw_0_1st.playerid=streams.fluxfm.de&amsparams=playerid:streams.fluxfm.de;skey:1747255932
-  tts: true
+  answers: true
 play_pause:
   action: media_control
   repeatable: true
@@ -37,7 +37,6 @@ volume_up:
   show: {icon: volume-up, doing: Turning the volume up, done: Turned the volume up}
   parameters:
     command: up
-  tts: true
   quantity: percent
 volume_down:
   action: volume
@@ -45,7 +44,6 @@ volume_down:
   show: {icon: volume-down, doing: Turning the volume down, done: Turned the volume down}
   parameters:
     command: down
-  tts: true
   quantity: percent
 volume_set:
   action: volume
@@ -53,13 +51,12 @@ volume_set:
   show: {icon: volume, doing: Setting the volume, done: Set the volume}
   parameters:
     command: set
-  tts: true
   quantity: percent
   yields: true
 volume_get:
   action: volume_get
   show: {icon: volume, doing: Checking the volume, done: Checked the volume}
-  tts: true
+  answers: true
 mute:
   action: mute_volume
   show: {icon: volume-off, doing: Muting the sound, done: Muted the sound}

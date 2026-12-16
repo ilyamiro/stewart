@@ -1,16 +1,17 @@
 """Web browsing and search."""
 import math
 
-from api import app, shown
+from api import app
+from api import shown as views
 
 
 @app.action
-def browser(command, context="", **_):
+def browser(command, context="", *, shown, **_):
     url = command.parameters.get("url") or command.parameters.get("link") or context
     if url:
-        app.show(**shown.page(url))
+        shown.change(**views.page(url))
         app.desktop.open_url(url)
-        app.show(**shown.look_up(url))
+        return app.Result(**views.look_up(url))
 
 
 @app.action
@@ -18,18 +19,16 @@ def find(context="", **_):
     import urllib.parse
     import webbrowser
 
-    app.show(detail=context)
-    app.say(app.locales.translate("web", "find", query=context))
-
     query = urllib.parse.quote(context)
     if any(word in context for word in ("youtube", "ютуб")):
         webbrowser.open("https://www.youtube.com/results?search_query=" + query, autoraise=True)
     else:
         webbrowser.open("https://www.google.com/search?q=" + query, autoraise=True)
+    return app.Result(app.locales.translate("web", "find", query=context), detail=context)
 
 
 @app.action
-def find_open(context="", **_):
+def find_open(context="", *, shown, **_):
     """Opens the first DuckDuckGo result for the request."""
     import requests
     import webbrowser
@@ -45,8 +44,8 @@ def find_open(context="", **_):
     link = BeautifulSoup(response.text, "lxml").select_one(".result__a")
     url = link["href"] if link else "https://duckduckgo.com/"
     webbrowser.open(url, autoraise=True)
-    app.show(**shown.page(url))
-    app.show(**shown.look_up(url))
+    shown.change(**views.page(url))
+    return app.Result(**views.look_up(url))
 
 
 def _video_score(position, video):
@@ -56,18 +55,17 @@ def _video_score(position, video):
 
 
 @app.action
-def find_video(context="", **_):
+def find_video(context="", *, shown, **_):
     """Opens the best of the first YouTube results for the request. This search does not return Shorts."""
     import webbrowser
     import yt_dlp
 
-    app.show(detail=context)
+    shown.change(detail=context)
     with yt_dlp.YoutubeDL({"extract_flat": True, "quiet": True}) as ydl:
         videos = ydl.extract_info(f"ytsearch20:{context}", download=False)["entries"]
     if videos:
         _, best = max(enumerate(videos), key=lambda result: _video_score(*result))
         webbrowser.open("https://www.youtube.com/watch?v=" + best["id"], autoraise=True)
-        app.show(**shown.video(best["id"], best.get("title") or context, best.get("channel") or best.get("uploader") or ""))
-    else:
-        app.show(done="Found no video")
-        app.say(app.locales.translate("web", "video_not_found"))
+        return app.Result(**views.video(best["id"], best.get("title") or context,
+                                        best.get("channel") or best.get("uploader") or ""))
+    return app.Result(app.locales.translate("web", "video_not_found"), done="Found no video")

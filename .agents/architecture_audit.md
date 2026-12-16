@@ -18,40 +18,6 @@ biggest structural risk, and it already causes bugs.
 
 ## Findings, by impact
 
-### 2. Actions are fire-and-forget, and success is announced before it happens (effort S first step, L in full; risk medium)
-
-`App.do()` submits to an 8-thread pool (`app/app.py:541`) and `handle()` speaks the confirmation at once
-(`app.py:284-299`).
-
-Reproduced:
-- "Открой телеграм и закрой окно": closing started before opening had finished. `app/early.py` promises that commands
-  run in the order they were said.
-- A failing `close_window`: Stewart said «Окно закрыто, сэр» while the app showed an error.
-
-Also:
-- `play_song` and `find_video` can say "not found" and then "Done, sir": whether an action speaks is split between a
-  `tts:` flag in YAML and the action's code.
-- `_shown_early` is keyed by command, so the same command twice in one utterance overwrites itself.
-
-Replace with: an action returns its outcome, only the dispatcher speaks, and one request's commands run in order.
-
-```python
-# before: the action speaks and shows through thread-locals; YAML says tts: true
-app.show(detail="21°"); app.say(text)
-# after
-return Result(say=text, detail="21°")      # nothing returned = the command's fixed response
-                                           # an exception = a spoken failure
-```
-
-This removes `tts`, `answered_by_current`, the thread-local `Shown` and the reply branches in `handle()`.
-
-Cost: every action changes, and user plugins need an adapter. Confirmations wait for the action, so slow ones (song and
-video search) must say "searching" and finish in the background. Keep the order within one request, never through one
-global queue.
-
-Done: a request's actions run in order, the confirmation is said once they ended ("failed" if one failed, nothing
-if an action spoke), and the early ones are no longer keyed by command. Left: returning results.
-
 ### 5. Commands and actions: what is left (effort S, risk low)
 
 Commands have ids, flags (`repeatable`, `follow_up`) and their plugin's actions; duplicates are logged; `Manager.parse()`
@@ -87,5 +53,4 @@ transcript repeats itself. What is left:
 
 Each step leaves the project working.
 
-8. Return results from actions, one plugin at a time behind an adapter (rest of 2).
 9. Measure Whisper's helpers on recordings of a real voice (6).

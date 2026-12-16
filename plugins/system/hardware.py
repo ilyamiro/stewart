@@ -1,6 +1,5 @@
 """Screen brightness and keyboard backlight."""
 import logging
-import random
 import shutil
 import subprocess as sp
 from pathlib import Path
@@ -25,30 +24,23 @@ def brightness(command, context="", **_):
     if mode == "set" and num is None:
         current = app.desktop.serp_output("brightness", "get")
         if current.isdigit():
-            app.show(detail=f"{current}%")
-            app.say(app.locales.translate("system", "brightness.level",
-                                          percent=app.lang_utils.count(int(current), "percent")))
-        else:
-            app.say(app.locales.translate("system", "brightness.unavailable"))
-        return
+            return app.Result(app.locales.translate("system", "brightness.level",
+                                                    percent=app.lang_utils.count(int(current), "percent")),
+                              detail=f"{current}%")
+        return app.Result(app.locales.translate("system", "brightness.unavailable"))
 
     if mode == "set":
-        app.show(detail=f"{num}%")
+        detail = f"{num}%"
         ok = _set_brightness(num)
     else:
         current = app.desktop.serp_output("brightness", "get")
         if not current.isdigit():  # -1 when there is nothing to read
             log.error(f"Could not read the brightness from Serpantinum: {current!r}")
-            app.say(app.locales.translate("system", "brightness.unavailable"))
-            return
+            return app.Result(app.locales.translate("system", "brightness.unavailable"))
         target = int(current) + num if mode == "up" else int(current) - num
-        app.show(detail=f"+{num}%" if mode == "up" else f"−{num}%")
+        detail = f"+{num}%" if mode == "up" else f"−{num}%"
         ok = _set_brightness(target)
-
-    if not ok:
-        app.say(app.locales.translate("system", "brightness.unavailable"))
-    elif command.responses:
-        app.say(random.choice(command.responses))
+    return app.Result(None if ok else app.locales.translate("system", "brightness.unavailable"), detail=detail)
 
 
 @app.action

@@ -13,9 +13,9 @@ A view is a dict:
   until    the time (as time.time()) it counts down to, in place of `detail` until then: a timer
   since    the time it counts up from, in place of `detail` while it is there: a stopwatch
 
-A command has its view in commands.yaml (`show:`); its action adds to it with app.show(detail=...).
+A command has its view in commands.yaml (`show:`); its action adds to it by returning app.Result(detail=...), or
+changes it while it runs or later with the `shown` it is given: shown.change(detail=...).
 """
-import functools
 import logging
 import os
 import re
@@ -52,9 +52,6 @@ WRAPPERS = {"setsid", "nohup", "env", "sudo", "exec", "gtk-launch", "steam-run",
 OPENERS = {"xdg-open", "gio", "handlr"}
 TERMINALS = {"kitty", "foot", "alacritty", "ghostty", "wezterm", "xterm"}
 
-_current = threading.local()  # .shown: the Shown of the command whose action runs on this thread
-
-
 def view(icon: str, doing: str, done: str, **more) -> dict:
     return _resolved({"icon": icon, "doing": doing, "done": done, **more})
 
@@ -89,6 +86,13 @@ class Shown:
             if self.message:
                 self.conversations.update(self.message, parts=[self.view])
 
+    def came_to(self, result):
+        """Adds what its action returned to it: the view and the answer of an app.Result."""
+        if isinstance(result, Result):
+            self.change(**result.view)
+            if result.say:
+                self.answered(result.say)
+
     def answered(self, text: str):
         if text in self.command.responses:
             return
@@ -97,29 +101,20 @@ class Shown:
             if self.message:
                 self.conversations.update(self.message, answer=self.answer)
 
-    def shown_by(self, action):
-        """The command's action, made to change() this through app.show() and to note what it says."""
-        @functools.wraps(action)
-        def run(**arguments):
-            _current.shown = self
-            return action(**arguments)
-        return run
+
+class Result:
+    """
+    What an action came to, if it returns one: `say`, what Stewart answers in place of the command's fixed response
+    ("" for nothing), and what is added to the command's view: app.Result("Twenty one degrees", detail="21°").
+    """
+
+    def __init__(self, say: str = None, **view):
+        self.say = say
+        self.view = view
 
 
-def current() -> "Shown | None":
-    return getattr(_current, "shown", None)
-
-
-def change_current(**more):
-    shown = getattr(_current, "shown", None)
-    if shown and more:
-        shown.change(**more)
-
-
-def answered_by_current(text: str):
-    shown = getattr(_current, "shown", None)
-    if shown and text:
-        shown.answered(text)
+class Failure(Exception):
+    """Raised by an action that failed, with what Stewart says of it in place of its general "failed"."""
 
 
 def _resolved(view: dict) -> dict:

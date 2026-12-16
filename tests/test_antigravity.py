@@ -169,18 +169,20 @@ class RequestHandlers(unittest.TestCase):
                 mock.patch.dict(api.config["audio"]["stt"], {"speech-mode-restricted": True}), \
                 mock.patch.object(assistant, "recognition"):
             assistant.run(stt)
-            assistant.grammar_restrict(command=api.Command(["x"], "x", parameters={"way": "off"}, responses=["restricted"]))
+            result = assistant.grammar_restrict(command=api.Command(["x"], "x", parameters={"way": "off"},
+                                                                    responses=["restricted"]))
         stt.switch_to_unrestricted.assert_called_once()
         stt.switch_to_restricted.assert_not_called()
-        self.assertIn(api.say.call_args.args[0], api.config["answers"]["stt_free_only"])
+        self.assertIn(result.say, api.config["answers"]["stt_free_only"])
 
     def test_restricted_speech_without_handlers(self):
         stt = mock.Mock(backend="vosk")
         with mock.patch.dict(api.config["settings"], {"text-mode": False}), mock.patch.object(api, "request_handlers", []), \
                 mock.patch.dict(api.config["audio"]["stt"]), mock.patch.object(assistant, "stt", stt):
-            assistant.grammar_restrict(command=api.Command(["x"], "x", parameters={"way": "off"}, responses=["restricted"]))
+            result = assistant.grammar_restrict(command=api.Command(["x"], "x", parameters={"way": "off"},
+                                                                    responses=["restricted"]))
         stt.switch_to_restricted.assert_called_once()
-        api.say.assert_called_once_with("restricted")
+        self.assertIsNone(result)  # its fixed response is said
 
 
 class PluginLoading(unittest.TestCase):
@@ -383,7 +385,7 @@ class DoneMeanwhile(AgentTest):
         running = shown.Shown(self.chats, command, request)
         message = None if early else running.add("running")
         try:
-            running.shown_by(action)()
+            running.came_to(action())
         except RuntimeError:
             self.chats.update(message, state="error")
         return message or running.add("done")
@@ -391,12 +393,10 @@ class DoneMeanwhile(AgentTest):
 
     def test_words_result_and_answer(self):
         def louder(**_):
-            api.show(detail="+25%")
-            api.say("Да, сэр")
+            return api.Result(detail="+25%")
 
         def weather(**_):
-            api.show(detail="0°")
-            api.say("Идёт снег.")
+            return api.Result("Идёт снег.", detail="0°")
 
         self.run_command("сделай громче", louder, responses=["Да, сэр"])["time"] -= 190
         self.run_command("какая погода", weather, early=True)["time"] -= 7300
@@ -423,14 +423,14 @@ class DoneMeanwhile(AgentTest):
 
     def test_short(self):
         for number in range(12):
-            self.run_command(f"команда {number}", lambda **_: api.say("слово " * 100))
+            self.run_command(f"команда {number}", lambda **_: api.Result("слово " * 100))
         sent = self.sent()
         self.assertNotIn("команда 1 ", sent)
         self.assertIn("команда 2 ", sent)
         self.assertLess(len(sent), 10 * 200)
 
     def test_run_by_the_assistant(self):
-        with mock.patch.dict(api.actions, {"media.volume": lambda **_: api.show(detail="+25%")}), \
+        with mock.patch.dict(api.actions, {"media.volume": lambda **_: api.Result(detail="+25%")}), \
                 mock.patch.object(api, "request_handlers", []):
             assistant.handle("сделай громче")
         assistant._action_executor.submit(lambda: None).result()

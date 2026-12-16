@@ -1,9 +1,8 @@
 write_diary:
   action: write_diary
   show: {icon: book, doing: Writing in the diary, done: Wrote in the diary}
-  tts: true
   continues: true
 open_diary:
   action: open_diary
   show: {icon: book, doing: Opening the diary, done: Opened the diary}
-  tts: true
+  answers: true

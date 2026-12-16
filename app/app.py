@@ -1,5 +1,6 @@
 import concurrent.futures
 import functools
+import inspect
 import logging
 import os
 import random
@@ -8,7 +9,7 @@ import threading
 import time
 from pathlib import Path
 
-from api.shown import Shown
+from api.shown import Failure, Result, Shown
 from app import follow_up, wake
 from app.early import EarlyCommands, Ran
 from app.patience import Held
@@ -21,6 +22,15 @@ log = logging.getLogger("app")
 
 CHUNK = 1024  # samples read from the microphone at once
 SAMPLE_RATE = 16000
+
+
+def _takes(function, name) -> bool:
+    """Whether `function` can be called with the keyword argument `name`."""
+    try:
+        parameters = inspect.signature(function).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(parameter.kind is parameter.VAR_KEYWORD or parameter.name == name for parameter in parameters)
 
 
 class App:
@@ -332,19 +342,30 @@ class App:
 
     def _confirm(self, runs):
         """
-        Says what the commands of a request came to, once their actions have ended: that one failed, or the command's
-        fixed response, unless an action said something itself or speaks for its command (`tts`).
+        Says what the commands of a request came to, once their actions have ended, in the order said: what an action
+        answered (app.Result), why it failed (app.Failure) or that it failed; if none did either, the command's fixed
+        response.
         """
-        if any(future is None or future.exception() and not shown.answer for _, shown, future in runs):
-            answer = random.choice(self.config["answers"]["failed"])
-        elif any(command.tts or shown.answer for command, shown, _ in runs):
-            return
-        elif len(runs) == 1 and runs[0][0].responses:
-            answer = random.choice(runs[0][0].responses)
-        else:
-            answer = random.choice(self.config["answers"]["multi"])
-        print(f'Stewart: "{answer}"')
-        self.api.say(answer)
+        failed = random.choice(self.config["answers"]["failed"])
+        answers = []
+        for command, _, future in runs:
+            error = future.exception() if future is not None else LookupError("There is no such action")
+            if error:
+                answer = str(error) if isinstance(error, Failure) and str(error) else failed
+            elif isinstance(result := future.result(), Result) and result.say is not None:
+                answer = result.say
+            elif command.tts:  # a plugin's action written before results: it spoke itself
+                answer = ""
+            else:
+                continue
+            if answer not in answers:
+                answers.append(answer)
+        if not answers:
+            answers = [random.choice(runs[0][0].responses) if len(runs) == 1 and runs[0][0].responses
+                       else random.choice(self.config["answers"]["multi"])]
+        for answer in filter(None, answers):
+            print(f'Stewart: "{answer}"')
+            self.api.say(answer)
 
     def _show_result(self, message, future):
         """Shows how the action started by do() ended."""
@@ -429,8 +450,9 @@ class App:
         """
         Runs the action of a matched (command, context) pair in the action thread pool, once the future `after`, that of
         the action said before it, is done. An action without a context gets `request`, the words the command was said
-        in ("ten percent louder"). Returns its future, or None if there is no such action. `shown` is how the desktop
-        app shows it.
+        in ("ten percent louder"). Returns its future, whose result is what the action returned, or None if there is no
+        such action. `shown` is how the desktop app shows it: the action is given it too if it takes `shown`, and what
+        it returns is added to it.
         """
         cmd_obj = command[0]
         ctx = command[1] if (len(command) > 1 and command[1]) else request
@@ -438,18 +460,23 @@ class App:
         if not action:
             log.warning(f"Action '{cmd_obj.action}' not found")
             return None
-        run = (shown or Shown(self.api.conversations, cmd_obj, request)).shown_by(action)
-        if after is not None:
-            run = self._after(after, run)
-        return submit_logged(self._action_executor, run, command=cmd_obj, context=ctx, history=self.api.events.history)
+        shown = shown or Shown(self.api.conversations, cmd_obj, request)
+        arguments = {"command": cmd_obj, "context": ctx, "history": self.api.events.history}
+        if _takes(action, "shown"):
+            arguments["shown"] = shown
 
-    @staticmethod
-    def _after(future, action):
         @functools.wraps(action)
         def run(**arguments):
-            concurrent.futures.wait([future])
-            return action(**arguments)
-        return run
+            if after is not None:
+                concurrent.futures.wait([after])
+            try:
+                result = action(**arguments)
+            except Failure as failure:
+                shown.answered(str(failure))
+                raise
+            shown.came_to(result)
+            return result
+        return submit_logged(self._action_executor, run, **arguments)
 
     def get_or_create_grammar_file(self) -> Path:
         # Rebuilt on every start: a file kept from an older command set lacks the newer commands' words.
@@ -490,19 +517,17 @@ class App:
                         self.config.setdefault("audio", {}).setdefault("stt", {})["speech-mode-restricted"] = False
                         log.info("Switched Vosk STT to unrestricted free speech mode")
                     case "off" if self.api.request_handlers:
-                        self.api.say(random.choice(self.config["answers"]["stt_free_only"]))
+                        return Result(random.choice(self.config["answers"]["stt_free_only"]))
                     case "off":
                         # Disable free speech / enable restricted mode
                         grammar_path = self.get_or_create_grammar_file()
                         self.stt.switch_to_restricted(str(grammar_path))
                         self.config.setdefault("audio", {}).setdefault("stt", {})["speech-mode-restricted"] = True
                         log.info(f"Switched Vosk STT to restricted mode with grammar: {grammar_path}")
-                        if cmd.responses:
-                            self.api.say(random.choice(cmd.responses))
             else:
                 log.info(f"STT backend '{getattr(self.stt, 'backend', 'unknown')}' is already unrestricted")
         else:
-            self.api.say(random.choice(self.config["answers"]["stt_inactive"]))
+            return Result(random.choice(self.config["answers"]["stt_inactive"]))
 
     def repeat(self, **kwargs):
         for event in reversed(self.api.events.history):
@@ -513,15 +538,14 @@ class App:
             if any(not cmd.follow_up or cmd.exact for cmd, _ in matches):
                 continue
             self.handle(prev)
-            return
+            return Result("")  # the request repeated answers
 
     def repeat_answer(self, **kwargs):
         last = self.api.speech.last_spoken
         if last:
-            self.api.say(last)
-        else:
-            fallback = self.config.get("answers", {}).get("nothing_spoken", ["I have not said anything yet, sir."])
-            self.api.say(random.choice(fallback))
+            return Result(last)
+        fallback = self.config.get("answers", {}).get("nothing_spoken", ["I have not said anything yet, sir."])
+        return Result(random.choice(fallback))
 
     @staticmethod
     def stop(**kwargs):
@@ -530,11 +554,19 @@ class App:
     def sleep(self, **kwargs):
         self.running = False
 
-    def protocol(self, command, **kwargs):
-        """Runs the actions listed in the command's `protocol` parameter in order."""
+    def protocol(self, command, shown=None, **kwargs):
+        """Runs the actions listed in the command's `protocol` parameter in order; what they answer is its answer."""
+        said = []
         for step in command.parameters["protocol"]:
-            self.api.find_action(step["action"])(command=self.api.Command(
-                keywords=command.keywords,
-                action=step["action"],
-                parameters=step.get("parameters") or {}
-            ))
+            action = self.api.find_action(step["action"])
+            arguments = {"command": self.api.Command(keywords=command.keywords, action=step["action"],
+                                                     parameters=step.get("parameters") or {})}
+            if shown is not None and _takes(action, "shown"):
+                arguments["shown"] = shown
+            result = action(**arguments)
+            if isinstance(result, Result):
+                if shown is not None:
+                    shown.change(**result.view)
+                said.append(result.say)
+        said = [text for text in said if text is not None]
+        return Result(" ".join(filter(None, said))) if said else None

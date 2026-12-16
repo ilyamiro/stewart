@@ -156,7 +156,7 @@ class Command:
                  parameters: Dict = None, continues: bool = False, equivalents: List = None, tts: bool = False,
                  exact: bool = False, quantity: bool = False, yields: bool = False, show: Dict = None,
                  plugin: Optional[str] = None, id: Optional[str] = None, repeatable: bool = False,
-                 follow_up: bool = True):
+                 follow_up: bool = True, answers: bool = False):
         if synonyms is None:
             synonyms = {}
         if parameters is None:
@@ -173,7 +173,8 @@ class Command:
         self.parameters = parameters
         self.continues = continues
         self.equivalents = equivalents
-        self.tts = tts
+        self.answers = answers  # it answers what is asked: a leading "скажи", "tell me" belongs to it
+        self.tts = tts  # of a plugin written before actions returned app.Result: its action speaks for itself
         self.exact = exact  # no fuzzy word matches and no negation before it (shutdown and the like)
         self.quantity = quantity  # command accepts numbers, units, ordinals or durations in its context
         self.yields = yields  # only names what another command of its action is about, see Manager._without_yielding()
@@ -201,7 +202,7 @@ class Command:
         return Command(keywords, self.action, self.synonyms, self.responses, self.parameters, self.continues,
                        tts=self.tts, exact=self.exact, quantity=self.quantity, yields=self.yields,
                        show=self.show, plugin=self.plugin, id=self.id, repeatable=self.repeatable,
-                       follow_up=self.follow_up)
+                       follow_up=self.follow_up, answers=self.answers)
 
     @property
     def action_key(self) -> str:
@@ -374,7 +375,7 @@ class Manager:
 
     def add_from_config(self, shared: Optional[Dict[str, Any]], local: Optional[Dict[str, Any]], source: str = ""):
         """
-        Adds the commands of a commands.yaml (`shared`: id -> action, show, parameters, tts, continues, exact and, for
+        Adds the commands of a commands.yaml (`shared`: id -> action, show, parameters, answers, continues, exact and, for
         a command per link, `parameter` + `links` id -> value) said with the phrases of a language file
         (`local`: id -> phrases, synonyms, responses, links id -> phrase(s)).
         `phrases` lists the command and its equivalents; with `links` each phrase is followed by each link
@@ -394,7 +395,8 @@ class Manager:
             phrases = [p.split() for p in entry.get("phrases") or []]
             params = dict(entry.get("parameters") or {})
             options = dict(responses=entry.get("responses") or [], synonyms=entry.get("synonyms") or {},
-                           tts=entry.get("tts", False), continues=entry.get("continues", False),
+                           answers=entry.get("answers", entry.get("tts", False)), tts=entry.get("tts", False),
+                           continues=entry.get("continues", False),
                            exact=entry.get("exact", False), quantity=entry.get("quantity", False),
                            yields=entry.get("yields", False),
                            show=entry.get("show"), plugin=source or None, id=f"{source}.{cid}",
@@ -854,7 +856,7 @@ class Manager:
     @staticmethod
     def _accepts_telling_lead_in(cmd: Command) -> bool:
         """Whether `cmd` answers a question/query so leading 'скажи'/'подскажи'/'tell me' is harmless."""
-        if not cmd.tts or cmd.exact or cmd.continues:
+        if not cmd.answers or cmd.exact or cmd.continues:
             return False
         return not cmd.quantity or (bool(cmd.keywords) and cmd.keywords[0] in _QUERY_STARTERS)
 

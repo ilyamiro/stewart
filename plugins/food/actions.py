@@ -26,12 +26,10 @@ def calories(command, **_):
     day = command.parameters["day"]
     foods = food.eaten(date.today() - timedelta(days=day == "yesterday"))
     if not foods:
-        app.show(detail="none logged")
-        app.say(app.locales.translate("food", f"none.{day}"))
-        return
+        return app.Result(app.locales.translate("food", f"none.{day}"), detail="none logged")
     kcal, protein, fat, carbs = (round(value) for value in food.total(foods, food.MAIN).values())
-    app.show(detail=f"{kcal} kcal")
-    app.say(app.locales.translate("food", f"some.{day}", kcal=kcal, protein=protein, fat=fat, carbs=carbs))
+    return app.Result(app.locales.translate("food", f"some.{day}", kcal=kcal, protein=protein, fat=fat, carbs=carbs),
+                      detail=f"{kcal} kcal")
 
 
 @app.agent_notes(about=ABOUT, whole=WHOLE)

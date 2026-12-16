@@ -152,7 +152,7 @@ class Handle(unittest.TestCase):
 
     def test_reboot_answers_once(self):
         self.run_request("перезагрузи компьютер")
-        self.say.assert_not_called()  # the action speaks itself
+        self.say.assert_not_called()  # its answer is said once its action has ended
 
     def test_wrong_keyboard_layout(self):
         for request, action in (("cnjg", "stop"), ("Cn.fhn? pfrhjq jryj", "close_window"), ("plhfdcndeq", None),
@@ -202,13 +202,9 @@ class Handle(unittest.TestCase):
 
     def test_repeat_and_repeat_answer(self):
         api.speech.last_spoken = "Сейчас пятнадцать тридцать."
-        with mock.patch.object(api, "say") as say:
-            assistant.repeat_answer()
-            say.assert_called_once_with("Сейчас пятнадцать тридцать.")
+        self.assertEqual(assistant.repeat_answer().say, "Сейчас пятнадцать тридцать.")
         api.speech.last_spoken = ""
-        with mock.patch.object(api, "say") as say:
-            assistant.repeat_answer()
-            self.assertIn(say.call_args.args[0], api.config["answers"]["nothing_spoken"])
+        self.assertIn(assistant.repeat_answer().say, api.config["answers"]["nothing_spoken"])
         # repeat skips itself and exact commands like power_off.
         api.events.history.clear()
         api.events.record(api.Event("user_request", {"request": "открой телеграм"}))
@@ -472,6 +468,7 @@ class InOrder(unittest.TestCase):
                 if say.called:
                     break
                 time.sleep(0.01)
+            time.sleep(0.05)  # what is said after the first
         return [call.args[0] for call in say.call_args_list]
 
     def test_one_after_another(self):
@@ -511,10 +508,44 @@ class InOrder(unittest.TestCase):
         self.assertEqual(len(said), 1)
         self.assertIn(said[0], api.config["answers"]["failed"])
 
-    def test_action_that_speaks_is_not_confirmed(self):
-        said = self.run_request("закрой окно", close_window=lambda **_: api.say("Окна нет, сэр."))
-        time.sleep(0.1)
+    def test_answer_in_place_of_the_confirmation(self):
+        said = self.run_request("закрой окно", close_window=lambda **_: api.Result("Окна нет, сэр."))
         self.assertEqual(said, ["Окна нет, сэр."])
+
+    def test_answers_in_the_order_said(self):
+        def launch_app(**_):
+            time.sleep(0.1)
+            return api.Result("Телеграм открыт.")
+
+        said = self.run_request("открой телеграм и закрой окно", launch_app=launch_app,
+                                close_window=lambda **_: api.Result("Окно закрыто."))
+        self.assertEqual(said, ["Телеграм открыт.", "Окно закрыто."])
+
+    def test_nothing_said(self):
+        self.assertEqual(self.run_request("закрой окно", close_window=lambda **_: api.Result("")), [])
+
+    def test_failure_says_why(self):
+        def close_window(**_):
+            raise api.Failure("Окна нет, сэр.")
+
+        with self.assertLogs("tasks", "ERROR"):
+            said = self.run_request("закрой окно", close_window=close_window)
+        self.assertEqual(said, ["Окна нет, сэр."])
+
+    def test_action_of_an_older_plugin_that_speaks(self):
+        command = next(command for command in api.manager.commands if command.id == "desktop.close_window")
+        with mock.patch.object(command, "tts", True):
+            said = self.run_request("закрой окно", close_window=lambda **_: api.say("Окна нет, сэр."))
+        self.assertEqual(said, ["Окна нет, сэр."])
+
+    def test_view_and_the_answer_kept(self):
+        def close_window(shown, **_):
+            shown.change(detail="meanwhile")
+            return api.Result("Закрыто.", detail="Firefox")
+
+        self.run_request("закрой окно", close_window=close_window)
+        message = [m for m in api.conversations.messages if m["type"] == "tool"][-1]
+        self.assertEqual((message["parts"][0]["detail"], message["answer"]), ("Firefox", "Закрыто."))
 
 
 class Names(unittest.TestCase):

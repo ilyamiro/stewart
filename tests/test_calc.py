@@ -73,9 +73,7 @@ class Calc(unittest.TestCase):
         ):
             with self.subTest(expr):
                 self.assertIsNone(self.calc.evaluate_expression(expr, lang))
-        with mock.patch.object(api, "say") as say:
-            self.calc.calculate("(-1) ** 0.5")
-            say.assert_called_once()
+        self.assertTrue(self.calc.calculate("(-1) ** 0.5").say)
 
     def test_unit_conversions(self):
         for lang, expr, expected_val, expected_unit in (
@@ -104,15 +102,9 @@ class Calc(unittest.TestCase):
         self.assertEqual(self.calc.convert_value("просто текст", "ru"), "unknown_units")
 
     def test_actions_and_matching(self):
-        with mock.patch.object(api, "say") as say:
-            self.calc.calculate("25 умножить на 4")
-            self.assertIn("сто", say.call_args.args[0].lower())
-            say.reset_mock()
-            self.calc.calculate("10 / 0")
-            self.assertIn("ноль", say.call_args.args[0].lower())
-            say.reset_mock()
-            self.calc.convert_units("2 гигабайта в мегабайты")
-            self.assertIn("мегабайт", say.call_args.args[0].lower())
+        self.assertIn("сто", self.calc.calculate("25 умножить на 4").say.lower())
+        self.assertIn("ноль", self.calc.calculate("10 / 0").say.lower())
+        self.assertIn("мегабайт", self.calc.convert_units("2 гигабайта в мегабайты").say.lower())
 
         for lang, helpers, phrase, action in (
             ("ru", ru, "посчитай 25 умножить на 4", "calculate"),
@@ -179,10 +171,6 @@ class Calc(unittest.TestCase):
             do.assert_called_once()
 
         # Without an agent taking the request, the spoken error still works.
-        with mock.patch.object(api, "request_handlers", []), mock.patch.object(api, "say") as say:
-            self.calc.calculate("сколько у меня уроков")
-            self.assertIn("не получилось", say.call_args.args[0].lower())
-            say.reset_mock()
-            self.calc.convert_units("100 долларов в евро")
-            self.assertIn("единицы", say.call_args.args[0].lower())
+        self.assertIn("не получилось", self.calc.calculate("сколько у меня уроков").say.lower())
+        self.assertIn("единицы", self.calc.convert_units("100 долларов в евро").say.lower())
 

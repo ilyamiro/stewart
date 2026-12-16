@@ -22,37 +22,33 @@ def _sysinfo() -> dict | None:
 def system_status(**_):
     info = _sysinfo()
     if info is None or not all(k in info for k in ("cpu", "ramPercent", "temp", "diskPercent")):
-        app.say(app.locales.translate("system", "status.unavailable"))
-        return
-    app.show(detail=f"processor {info['cpu']:.0f}%, memory {info['ramPercent']:.0f}%, {info['temp']:.0f}°, "
-                    f"disk {info['diskPercent']:.0f}%")
+        return app.Result(app.locales.translate("system", "status.unavailable"))
     count = app.lang_utils.count
-    app.say(app.locales.translate(
+    return app.Result(app.locales.translate(
         "system", "status.report",
         cpu=count(round(info["cpu"]), "percent"),
         ram=count(round(info["ramPercent"]), "percent"),
         temperature=count(round(info["temp"]), "degree"),
         disk=count(round(info["diskPercent"]), "percent"),
-    ))
+    ), detail=f"processor {info['cpu']:.0f}%, memory {info['ramPercent']:.0f}%, {info['temp']:.0f}°, "
+              f"disk {info['diskPercent']:.0f}%")
 
 
 @app.action
 def disk_status(**_):
     info = _sysinfo()
     if info is None or not all(k in info for k in ("diskUsedGb", "diskTotalGb", "diskPercent")):
-        app.say(app.locales.translate("system", "disk.unavailable"))
-        return
+        return app.Result(app.locales.translate("system", "disk.unavailable"))
     used_gb = round(info["diskUsedGb"])
     total_gb = round(info["diskTotalGb"])
     percent = round(info["diskPercent"])
-    app.show(detail=f"{used_gb} / {total_gb} GB ({percent}%)")
     count = app.lang_utils.count
-    app.say(app.locales.translate(
+    return app.Result(app.locales.translate(
         "system", "disk.report",
         used=count(used_gb, "gigabyte"),
         total=count(total_gb, "gigabyte"),
         percent=count(percent, "percent"),
-    ))
+    ), detail=f"{used_gb} / {total_gb} GB ({percent}%)")
 
 
 def _read_network_state(timeout: float = 5.0) -> dict | None:
@@ -128,8 +124,6 @@ _NETWORK_DETAILS = {
 def network_status(**_):
     state = _read_network_state()
     if state is None:
-        app.say(app.locales.translate("system", "network.unavailable"))
-        return
+        return app.Result(app.locales.translate("system", "network.unavailable"))
     status = _classify_network(state)
-    app.show(detail=_NETWORK_DETAILS[status])
-    app.say(app.locales.translate("system", f"network.{status}"))
+    return app.Result(app.locales.translate("system", f"network.{status}"), detail=_NETWORK_DETAILS[status])

@@ -28,20 +28,18 @@ def _t(key: str, **kwargs) -> str:
 
 
 def _life(*args):
-    """life(); if it fails, says so and fails too, which the desktop app then shows."""
+    """life(); if it fails, the action fails, saying so."""
     try:
         return life(*args)
-    except LifeError:
-        app.say(_t("unavailable"))
-        raise
+    except LifeError as e:
+        raise app.Failure(_t("unavailable")) from e
 
 
 @app.action
 def unread_mail(**_):
     count = len(_life("gmail", "search-emails", "--unread-only", "--limit", str(MOST_MAILS)))
-    app.show(detail=f"{count} found" if count else "none found")
     key = "none" if not count else "many" if count == MOST_MAILS else "some"
-    app.say(_t(f"mail.{key}", count=count))
+    return app.Result(_t(f"mail.{key}", count=count), detail=f"{count} found" if count else "none found")
 
 
 @app.action
@@ -49,35 +47,33 @@ def unread_messages(**_):
     """Names who wrote; channels and bots, whose usernames always end in "bot", do not count."""
     names = [chat["title"] for chat in _life("telegram", "get-dialogs", "--unread-only", "--limit", "50")["dialogs"]
              if chat["type"] != "channel" and not (chat["username"] or "").lower().endswith("bot")]
-    app.show(detail=f"{len(names)} chats" if names else "none found")
     key = "none" if not names else "many" if len(names) > MOST_NAMES else "some"
-    app.say(_t(f"messages.{key}", names=", ".join(names[:MOST_NAMES])))
+    return app.Result(_t(f"messages.{key}", names=", ".join(names[:MOST_NAMES])),
+                      detail=f"{len(names)} chats" if names else "none found")
 
 
 @app.action
 def lessons(command, **_):
     day = command.parameters["day"]
-    app.show(detail=day)
     found = [lesson for lesson in _life("studieplus", "get-schedule", "--date", day)["lessons"]
              if not lesson["is_cancelled"]]
     if found:
-        app.say(_t(f"lessons.some.{day}", start=min(lesson["start_time"] for lesson in found),
-                   end=max(lesson["end_time"] for lesson in found),
-                   subjects=", ".join(lesson["subject"] for lesson in found)))
-    else:
-        app.say(_t(f"lessons.none.{day}"))
+        return app.Result(_t(f"lessons.some.{day}", start=min(lesson["start_time"] for lesson in found),
+                             end=max(lesson["end_time"] for lesson in found),
+                             subjects=", ".join(lesson["subject"] for lesson in found)), detail=day)
+    return app.Result(_t(f"lessons.none.{day}"), detail=day)
 
 
 @app.action
 def events(command, **_):
     day = command.parameters["day"]
-    app.show(detail=day)
     on = str(date.today() + timedelta(days=day == "tomorrow"))
     # An event of the whole day has a date only.
     found = [_t("events.at", time=event["start"][11:16], name=event["summary"]) if "T" in event["start"]
              else event["summary"]
              for event in _life("calendar", "list-events", "--time-min", on, "--time-max", on)["events"]]
-    app.say(_t(f"events.some.{day}", events=", ".join(found)) if found else _t(f"events.none.{day}"))
+    return app.Result(_t(f"events.some.{day}", events=", ".join(found)) if found else _t(f"events.none.{day}"),
+                      detail=day)
 
 
 @app.agent_notes

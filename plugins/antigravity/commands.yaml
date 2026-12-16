@@ -7,24 +7,20 @@ agent_forget:
 agent_model:
   action: agent_model
   show: {icon: refresh, doing: Switching the agent's model, done: Switched the agent's model}
-  tts: true
   quantity: effort
   parameter: model
   links: {hydrogen: hydrogen, neon: neon, carbon: carbon, opus: opus, sonnet: sonnet, smarter: smarter, faster: faster}
 agent_effort:            # with a level: "high", "more"
   action: agent_effort
   show: {icon: chart, doing: Changing the agent's effort, done: Changed the agent's effort}
-  tts: true
   quantity: effort
 agent_effort_up:
   action: agent_effort
   show: {icon: chart, doing: Raising the agent's effort, done: Raised the agent's effort}
-  tts: true
   quantity: effort
   parameters: {level: higher}
 agent_effort_down:
   action: agent_effort
   show: {icon: chart, doing: Lowering the agent's effort, done: Lowered the agent's effort}
-  tts: true
   quantity: effort
   parameters: {level: lower}

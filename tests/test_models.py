@@ -118,12 +118,12 @@ class Switching(unittest.TestCase):
         self.change = mock.Mock(side_effect=change)
         for patcher in (mock.patch.object(self.actions, "settings", self.settings),
                         mock.patch.object(api.runtime, "read", lambda key, default=None: MODELS),
-                        mock.patch.object(api, "change_setting", self.change), mock.patch.object(api, "say")):
+                        mock.patch.object(api, "change_setting", self.change)):
             patcher.start()
             self.addCleanup(patcher.stop)
 
     def run_action(self, action, context="", **parameters):
-        action(command=SimpleNamespace(parameters=parameters), context=context)
+        self.result = action(command=SimpleNamespace(parameters=parameters), context=context)
         return self.settings["model"]
 
     def test_model_then_effort(self):
@@ -135,7 +135,7 @@ class Switching(unittest.TestCase):
     def test_nothing_to_change(self):
         self.run_action(self.actions.agent_model, model="faster")
         self.change.assert_not_called()
-        self.assertIn(api.locales.translate("antigravity", "names.hydrogen"), api.say.call_args.args[0])
+        self.assertIn(api.locales.translate("antigravity", "names.hydrogen"), self.result.say)
 
     def test_the_agent_is_told_how(self):
         self.assertEqual(self.actions.about_model("открой файлы про физику"), "")

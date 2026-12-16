@@ -1,11 +1,11 @@
 calories:
   action: calories
   show: {icon: food, doing: Counting the calories, done: Counted the calories}
-  tts: true
+  answers: true
   parameters: {day: today}
 calories_of:
   action: calories
   show: {icon: food, doing: Counting the calories, done: Counted the calories}
-  tts: true
+  answers: true
   parameter: day
   links: {today: today, yesterday: yesterday}

@@ -35,20 +35,17 @@ def _band(value, bands):
 def battery(**_):
     bat = _find_battery()
     if not bat:
-        app.say(_t("battery.not_found"))
-        return
+        return app.Result(_t("battery.not_found"))
 
     percentage = int(_read_number(bat / "capacity") or 0)
-    app.show(detail=f"{percentage}%")
     status = (bat / "status").read_text().strip().lower()
     if status == "full":
-        app.say(_t("battery.full", percent=app.lang_utils.count(percentage, "percent")))
-        return
-    if status == "charging":
+        key = "full"
+    elif status == "charging":
         key = "charging." + _band(percentage, [(80, "high"), (50, "mid"), (None, "low")])
     else:
         key = "discharging." + _band(percentage, [(80, "high"), (50, "mid"), (20, "low"), (None, "critical")])
-    app.say(_t(f"battery.{key}", percent=app.lang_utils.count(percentage, "percent")))
+    return app.Result(_t(f"battery.{key}", percent=app.lang_utils.count(percentage, "percent")), detail=f"{percentage}%")
 
 
 def _upower_info() -> dict:
@@ -168,4 +165,4 @@ def generate_battery_report(info) -> str:
 
 @app.action
 def battery_health(**_):
-    app.say(generate_battery_report(get_battery_info()))
+    return app.Result(generate_battery_report(get_battery_info()))

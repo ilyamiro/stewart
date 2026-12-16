@@ -71,17 +71,15 @@ workspace_go:
   action: switch_workspace
   repeatable: true
   show: {icon: workspace, doing: Switching workspace, done: Switched workspace}
-  tts: true
   quantity: ordinal
 move_window_workspace:
   action: move_window_to_workspace
   show: {icon: workspace, doing: Moving window to workspace, done: Moved window to workspace}
-  tts: true
   quantity: ordinal
 read_clipboard:
   action: read_clipboard
   show: {icon: clipboard, doing: Reading clipboard, done: Read clipboard}
-  tts: true
+  answers: true
 widget_launcher:
   action: serp_widget
   show: {icon: apps, doing: Opening panel, done: Opened panel, detail: Launcher}
@@ -145,14 +143,13 @@ night_light_on:
   show: {icon: night, doing: Turning the night light on, done: Turned the night light on}
   parameters:
     way: 'on'
-  tts: true
   quantity: percent
 night_light_off:
   action: night_light
   show: {icon: night, doing: Turning the night light off, done: Turned the night light off}
   parameters:
     way: 'off'
-  tts: true
+  answers: true
 dnd_on:
   action: do_not_disturb
   show: {icon: bell-off, doing: Turning notifications off, done: Turned notifications off}

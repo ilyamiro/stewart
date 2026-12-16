@@ -5,7 +5,6 @@ find_video:
 find:
   action: find
   show: {icon: search, doing: Searching the web, done: Searched the web}
-  tts: true
   continues: true
 find_link:
   action: find_open

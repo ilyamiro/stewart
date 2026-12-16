@@ -135,9 +135,6 @@ class Commands(WithPrograms):
             message = self.run_command("сколько времени", [Ran(match.command, "", ran, future)])
         self.assertRegex(message["parts"][0]["detail"], r"^\d\d:\d\d$")
 
-    def test_outside_of_a_command(self):
-        api.show(detail="nothing")
-
 
 class Agent(WithPrograms):
     def test_commands(self):

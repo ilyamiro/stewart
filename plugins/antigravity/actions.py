@@ -391,20 +391,19 @@ def _switch_model(name=None, level=None):
         current = settings["model"]
         wanted = models.choose(app.runtime.read(MODELS, []), current, settings["ladder"], name, level)
         if wanted is None:
-            app.say(app.locales.translate("antigravity", "model.unknown"))
-            return
+            return app.Result(app.locales.translate("antigravity", "model.unknown"))
         if wanted["value"] != current:
             app.change_setting(models.KEY, wanted["value"])
             said = "switched"
         else:
             said = {"smarter": "smartest", "faster": "fastest"}.get(name, "same")
-    app.show(detail=wanted["title"])
-    app.say(app.locales.translate("antigravity", f"model.{said}", model=_spoken(wanted["value"])))
+    return app.Result(app.locales.translate("antigravity", f"model.{said}", model=_spoken(wanted["value"])),
+                      detail=wanted["title"])
 
 
 @app.action
 def agent_model(command, context="", **_):
-    _switch_model(command.parameters["model"], app.lang_utils.find_effort(context))
+    return _switch_model(command.parameters["model"], app.lang_utils.find_effort(context))
 
 
 def _has_effort(command=None, context="", text="", **_) -> bool:
@@ -413,7 +412,7 @@ def _has_effort(command=None, context="", text="", **_) -> bool:
 
 @app.action(accepts=_has_effort)
 def agent_effort(command, context="", **_):
-    _switch_model(level=app.lang_utils.find_effort(context) or command.parameters.get("level"))
+    return _switch_model(level=app.lang_utils.find_effort(context) or command.parameters.get("level"))
 
 
 @app.action

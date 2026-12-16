@@ -78,8 +78,11 @@ class NightLight(unittest.TestCase):
 
     def test_unreadable_settings_are_not_overwritten(self):
         for config in ("", "error: no daemon", "null"):
-            with self.subTest(config):
-                self.switch(config).assert_not_called()
+            with self.subTest(config), mock.patch.object(api.desktop, "run_serp") as run, \
+                    mock.patch.object(api.desktop, "serp_output", lambda *a: config if a[0] == "config" else "eDP-1"), \
+                    self.assertRaises(RuntimeError):
+                plugin("desktop.actions").night_light(command(way="on"))
+            run.assert_not_called()
 
     def test_other_settings_are_kept(self):
         run = self.switch('{"scale": 2, "monitors": {}}')
@@ -133,7 +136,7 @@ class FindVideo(unittest.TestCase):
         entries = [{"id": id, "duration": duration, "view_count": views} for id, duration, views in videos]
         with mock.patch("yt_dlp.YoutubeDL") as ydl, mock.patch("webbrowser.open") as browser:
             ydl.return_value.__enter__.return_value.extract_info.return_value = {"entries": entries}
-            plugin("web.actions").find_video("про шекспира")
+            plugin("web.actions").find_video("про шекспира", shown=mock.Mock())
         return browser.call_args.args[0].rpartition("=")[2]
 
     def test_prefers_popular_and_long(self):
@@ -147,12 +150,11 @@ class FindVideo(unittest.TestCase):
         self.assertEqual(self.opened(("first", 900, None), ("second", 900, None)), "first")
 
     def test_nothing_found(self):
-        with mock.patch("yt_dlp.YoutubeDL") as ydl, mock.patch("webbrowser.open") as browser, \
-                mock.patch.object(api, "say") as say:
+        with mock.patch("yt_dlp.YoutubeDL") as ydl, mock.patch("webbrowser.open") as browser:
             ydl.return_value.__enter__.return_value.extract_info.return_value = {"entries": []}
-            plugin("web.actions").find_video("про шекспира")
+            result = plugin("web.actions").find_video("про шекспира", shown=mock.Mock())
         browser.assert_not_called()
-        say.assert_called_once()
+        self.assertTrue(result.say)
 
 
 class Timer(unittest.TestCase):
@@ -180,12 +182,9 @@ class Timer(unittest.TestCase):
         current = [datetime(2026, 12, 15, 10, 0, 0)]
         shown = mock.Mock()
         with mock.patch.object(clock, "_now", side_effect=lambda: current[0]), \
-                mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "say"), \
-                mock.patch.object(api, "speech"), mock.patch.object(api, "shown", return_value=shown), \
-                mock.patch.object(api, "show") as show:
-            clock.timer("на пять минут")
-            self.assertGreater(show.call_args.kwargs["until"], 0)  # the app counts down
-            clock.timer("на две минуты")
+                mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "speech"):
+            self.assertGreater(clock.timer("на пять минут", shown=shown).view["until"], 0)  # the app counts down
+            clock.timer("на две минуты", shown=shown)
             # The shell has one timer: the one that rings first
             self.assertEqual(self.in_shell.call_args_list, [mock.call(("timer", "start", "300s")),
                                                             mock.call(("timer", "start", "120s"))])
@@ -209,8 +208,8 @@ class Timer(unittest.TestCase):
 
     def test_zero_is_not_started(self):
         clock = plugin("clock.actions")
-        with mock.patch.object(clock, "_ensure_scheduler") as sched, mock.patch.object(api, "say"):
-            clock.timer("на ноль минут")
+        with mock.patch.object(clock, "_ensure_scheduler") as sched:
+            clock.timer("на ноль минут", shown=mock.Mock())
         sched.assert_not_called()
 
     def test_beeps_after_the_announcement_with_injected_clock(self):
@@ -219,8 +218,8 @@ class Timer(unittest.TestCase):
         current = [datetime(2026, 12, 15, 10, 0, 0)]
         with mock.patch.object(clock, "_now", side_effect=lambda: current[0]), \
                 mock.patch.object(clock, "_ensure_scheduler"), \
-                mock.patch.object(api, "say"), mock.patch.object(api, "speech") as speech:
-            clock.timer("на пять минут")
+                mock.patch.object(api, "speech") as speech:
+            clock.timer("на пять минут", shown=mock.Mock())
             # Not due yet at 10:04
             current[0] = datetime(2026, 12, 15, 10, 4, 0)
             clock._tick()
@@ -247,31 +246,24 @@ class Timer(unittest.TestCase):
         clock = plugin("clock.actions")
         current = [datetime(2026, 12, 15, 10, 0, 0)]
         with mock.patch.object(clock, "_now", side_effect=lambda: current[0]), \
-                mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "say") as say:
-            clock.timer("на пять минут")
-            say.reset_mock()
-            clock.timer_status()
-            self.assertIn("осталось", say.call_args.args[0].lower())
-            say.reset_mock()
-            clock.timer_cancel()
-            self.assertIn("отменён", say.call_args.args[0].lower())
+                mock.patch.object(clock, "_ensure_scheduler"):
+            clock.timer("на пять минут", shown=mock.Mock())
+            self.assertIn("осталось", clock.timer_status().say.lower())
+            self.assertIn("отменён", clock.timer_cancel().say.lower())
             # Cancelled timer must not ring even after its due time
             current[0] = datetime(2026, 12, 15, 10, 10, 0)
             with mock.patch.object(api, "speech") as speech:
                 clock._tick()
             self.assertEqual(speech.method_calls, [])
-            say.reset_mock()
-            clock.timer_status()
-            self.assertIn("нет", say.call_args.args[0].lower())
+            self.assertIn("нет", clock.timer_status().say.lower())
 
     def test_date_and_day_of_week(self):
         from datetime import date, datetime
         clock = plugin("clock.actions")
         fixed = datetime(2026, 12, 15, 10, 0)  # Tuesday
-        with mock.patch.object(clock, "datetime") as dt_mock, mock.patch.object(api, "say") as say:
+        with mock.patch.object(clock, "datetime") as dt_mock:
             dt_mock.now.return_value = fixed
-            clock.tell_date()
-            self.assertIn("пятнадцатое декабря", say.call_args.args[0])
+            self.assertIn("пятнадцатое декабря", clock.tell_date().say)
         today = date(2026, 12, 15)
         self.assertEqual(clock._resolve_date(month=12, context="двадцать пятого", today=today),
                          date(2026, 12, 25))
@@ -307,22 +299,17 @@ class Timer(unittest.TestCase):
                     self.assertEqual(clock._resolve_date(month=1, context=context, today=today), expected)
         self.assertEqual(clock._resolve_date(offset=1, today=today), date(2026, 12, 16))
         self.assertIsNone(clock._resolve_date(month=2, context="30", today=today))
-        with mock.patch.object(api, "say") as say:
-            clock.day_for_date(command(month=12), "25 2026")  # 2026-12-25 is Friday
-            self.assertIn("пятница", say.call_args.args[0].lower())
-        with mock.patch.object(api, "say") as say:
-            clock.day_for_date(command(month=1), "первое 2027")  # 2027-01-01 is Friday
-            self.assertIn("пятница", say.call_args.args[0].lower())
+        self.assertIn("пятница", clock.day_for_date(command(month=12), "25 2026").say.lower())  # a Friday
+        self.assertIn("пятница", clock.day_for_date(command(month=1), "первое 2027").say.lower())  # a Friday
 
     def test_persistence_restore_and_missed_announcement(self):
         from datetime import datetime
         clock = plugin("clock.actions")
         t0 = datetime(2026, 12, 15, 10, 0, 0)
         with mock.patch.object(clock, "_now", return_value=t0), \
-                mock.patch.object(clock, "_ensure_scheduler"), mock.patch.object(api, "say"):
-            clock.timer("на один час")
-            clock.timer("на четыре часа")
-            clock.timer("на пять минут")
+                mock.patch.object(clock, "_ensure_scheduler"):
+            for duration in ("на один час", "на четыре часа", "на пять минут"):
+                clock.timer(duration, shown=mock.Mock())
         self.assertEqual(len(self.store[clock.SCHEDULE_KEY]), 3)
 
         # Restarted at 12:00: the timers for 10:05 and 11:00 were missed, the one for 14:00 goes on
@@ -352,11 +339,11 @@ class StopwatchAndPomodoro(unittest.TestCase):
         self.clock = plugin("clock.actions")
         self.clock._stopwatch_started_at = None
         self.clock._counting.clear()
-        for target, name in ((self.clock, "_in_shell"), (self.clock, "serpantinum"), (api, "say"), (api, "show"),
-                             (api, "shown")):
-            patcher = mock.patch.object(target, name)
+        for name in ("_in_shell", "serpantinum"):
+            patcher = mock.patch.object(self.clock, name)
             setattr(self, name.strip("_"), patcher.start())
             self.addCleanup(patcher.stop)
+        self.shown = mock.Mock()
 
     def test_commands(self):
         from tests.helpers import manager
@@ -375,28 +362,25 @@ class StopwatchAndPomodoro(unittest.TestCase):
 
     def test_stopwatch_of_the_shell(self):
         self.serpantinum.return_value = None  # without Serpantinum it counts itself
-        self.clock.stopwatch(command(way="on"))
+        self.assertIn("since", self.clock.stopwatch(command(way="on"), shown=self.shown).view)
         self.in_shell.assert_called_once_with(("stopwatch", "reset"), ("stopwatch", "start"))
-        self.assertIn("since", self.show.call_args.kwargs)
-        self.clock.stopwatch(command(way="off"))
-        self.assertIn("0:00:00", self.show.call_args.kwargs["detail"])
-        self.shown.return_value.change.assert_called_with(since=None, until=None, detail="0:00:00")
+        self.assertIn("0:00:00", self.clock.stopwatch(command(way="off"), shown=mock.Mock()).view["detail"])
+        self.shown.change.assert_called_with(since=None, until=None, detail="0:00:00")
         # Started in the shell, Stewart stops it and says its time
         self.serpantinum.return_value = json.dumps({"running": True, "elapsedMs": 754000})
-        self.clock.stopwatch(command(way="off"))
+        result = self.clock.stopwatch(command(way="off"), shown=mock.Mock())
         self.in_shell.assert_called_with(("stopwatch", "pause"))
-        self.assertEqual(self.show.call_args.kwargs["detail"], "0:12:34")
+        self.assertEqual(result.view["detail"], "0:12:34")
 
     def test_pomodoro(self):
         self.serpantinum.return_value = None
-        self.clock.pomodoro(command(way="on"))
-        self.assertIn("Серпантинум", self.say.call_args.args[0])
+        self.assertIn("Серпантинум", self.clock.pomodoro(command(way="on"), shown=self.shown).say)
         self.serpantinum.side_effect = ["", json.dumps({"running": True, "phase": "focus", "remainingMs": 1500000})]
-        self.clock.pomodoro(command(way="on"))
+        result = self.clock.pomodoro(command(way="on"), shown=self.shown)
         self.assertEqual(self.serpantinum.call_args_list[-2:], [mock.call("pomodoro", "start"),
                                                                 mock.call("pomodoro", "status")])
-        self.assertEqual(self.show.call_args.kwargs["detail"], "фокус")
-        self.assertIn("двадцать пять минут", self.say.call_args.args[0])
+        self.assertEqual(result.view["detail"], "фокус")
+        self.assertIn("двадцать пять минут", result.say)
 
 
 class DesktopAndMediaTools(unittest.TestCase):
@@ -426,47 +410,41 @@ class DesktopAndMediaTools(unittest.TestCase):
             with mock.patch("api.services.desktop.sp.run", side_effect=[
                 subprocess.CompletedProcess([], 0, "text/plain;charset=utf-8\n", ""),
                 subprocess.CompletedProcess([], 0, "hello world", ""),
-            ]), mock.patch.object(api, "say") as say:
-                desk.read_clipboard()
-                self.assertIn("hello world", say.call_args.args[0])
+            ]):
+                self.assertIn("hello world", desk.read_clipboard().say)
 
             # Password manager hint: never calls wl-paste --no-newline, never shows or speaks content
             with mock.patch("api.services.desktop.sp.run", side_effect=[
                 subprocess.CompletedProcess([], 0, "text/plain\nx-kde-passwordManagerHint\n", ""),
-            ]) as run, mock.patch.object(api, "say") as say, mock.patch.object(api, "show") as show:
-                desk.read_clipboard()
+            ]) as run:
+                result = desk.read_clipboard()
                 self.assertEqual(run.call_count, 1)
-                self.assertIn("пароль", say.call_args.args[0].lower())
-                show.assert_not_called()
+                self.assertIn("пароль", result.say.lower())
+                self.assertEqual(result.view, {})
 
             # Non-text (e.g. image/png) gets its own answer without reading bytes
             with mock.patch("api.services.desktop.sp.run", side_effect=[
                 subprocess.CompletedProcess([], 0, "image/png\n", ""),
-            ]) as run, mock.patch.object(api, "say") as say:
-                desk.read_clipboard()
+            ]) as run:
+                self.assertIn("не текст", desk.read_clipboard().say.lower())
                 self.assertEqual(run.call_count, 1)
-                self.assertIn("не текст", say.call_args.args[0].lower())
 
             # Empty clipboard
             with mock.patch("api.services.desktop.sp.run", side_effect=[
                 subprocess.CompletedProcess([], 1, "", "Nothing is copied\n"),
-            ]), mock.patch.object(api, "say") as say:
-                desk.read_clipboard()
-                self.assertIn("пуст", say.call_args.args[0].lower())
+            ]):
+                self.assertIn("пуст", desk.read_clipboard().say.lower())
 
             # Long text is truncated
             with mock.patch("api.services.desktop.sp.run", side_effect=[
                 subprocess.CompletedProcess([], 0, "UTF8_STRING\n", ""),
                 subprocess.CompletedProcess([], 0, "word " * 80, ""),
-            ]), mock.patch.object(api, "say") as say:
-                desk.read_clipboard()
-                self.assertLess(len(say.call_args.args[0]), 320)
+            ]):
+                self.assertLess(len(desk.read_clipboard().say), 320)
 
         # Missing wl-paste reports unavailable (never falls back to xclip/xsel)
-        with mock.patch("api.services.desktop.shutil.which", return_value=None), \
-                mock.patch.object(api, "say") as say:
-            desk.read_clipboard()
-            self.assertIn("не удалось", say.call_args.args[0].lower())
+        with mock.patch("api.services.desktop.shutil.which", return_value=None):
+            self.assertIn("не удалось", desk.read_clipboard().say.lower())
 
     def test_volume_extremes_clamping_and_readout(self):
         media = plugin("media.actions")
@@ -482,16 +460,12 @@ class DesktopAndMediaTools(unittest.TestCase):
             run.assert_called_with("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "100%")
 
         with mock.patch.object(media.shutil, "which", lambda name: "/bin/wpctl" if name == "wpctl" else None), \
-                mock.patch.object(media.subprocess, "check_output", return_value="Volume: 0.45\n"), \
-                mock.patch.object(api, "say") as say:
-            media.volume_get()
-            self.assertIn("сорок пять", say.call_args.args[0].lower())
+                mock.patch.object(media.subprocess, "check_output", return_value="Volume: 0.45\n"):
+            self.assertIn("сорок пять", media.volume_get().say.lower())
 
         with mock.patch.object(media.shutil, "which", lambda name: "/bin/wpctl" if name == "wpctl" else None), \
-                mock.patch.object(media.subprocess, "check_output", return_value="Volume: 0.45 [MUTED]\n"), \
-                mock.patch.object(api, "say") as say:
-            media.volume_get()
-            self.assertIn("выключен", say.call_args.args[0].lower())
+                mock.patch.object(media.subprocess, "check_output", return_value="Volume: 0.45 [MUTED]\n"):
+            self.assertIn("выключен", media.volume_get().say.lower())
 
     def test_volume_and_brightness_to_vs_by_and_half(self):
         media = plugin("media.actions")
@@ -552,38 +526,34 @@ class DesktopAndMediaTools(unittest.TestCase):
         # Bare "громкость" says current volume instead of "Да, сэр"
         with mock.patch.object(media.shutil, "which", lambda name: "/bin/wpctl" if name == "wpctl" else None), \
                 mock.patch.object(media.subprocess, "check_output", return_value="Volume: 0.70\n"), \
-                mock.patch.object(media, "_run") as run, \
-                mock.patch.object(api, "say") as say:
-            vol_cmd = api.Command(["громкость"], "volume", parameters={"command": "set"}, responses=["Да, сэр"], tts=True)
-            media.volume(vol_cmd, "громкость")
+                mock.patch.object(media, "_run") as run:
+            vol_cmd = api.Command(["громкость"], "volume", parameters={"command": "set"}, responses=["Да, сэр"])
+            result = media.volume(vol_cmd, "громкость")
             run.assert_not_called()
-            self.assertIn("семьдесят", say.call_args.args[0].lower())
+            self.assertIn("семьдесят", result.say.lower())
 
         # Bare "яркость" says current brightness instead of "Да, сэр"
         with mock.patch.object(api.desktop, "serp_output", return_value="80"), \
-                mock.patch.object(api.desktop, "run_serp") as serp, \
-                mock.patch.object(api, "say") as say:
-            br_cmd = api.Command(["яркость"], "brightness", parameters={"command": "set"}, responses=["Да, сэр"], tts=True)
-            hw.brightness(br_cmd, "яркость")
+                mock.patch.object(api.desktop, "run_serp") as serp:
+            br_cmd = api.Command(["яркость"], "brightness", parameters={"command": "set"}, responses=["Да, сэр"])
+            result = hw.brightness(br_cmd, "яркость")
             serp.assert_not_called()
-            self.assertIn("восемьдесят", say.call_args.args[0].lower())
+            self.assertIn("восемьдесят", result.say.lower())
 
         # Failed brightness read must not confirm
         with mock.patch.object(api.desktop, "serp_output", return_value="-1"), \
-                mock.patch.object(api.desktop, "run_serp") as serp, \
-                mock.patch.object(api, "say") as say:
-            br_up = api.Command(["ярче"], "brightness", parameters={"command": "up"}, responses=["Яркость увеличена, сэр"], tts=True)
-            hw.brightness(br_up, "")
+                mock.patch.object(api.desktop, "run_serp") as serp:
+            br_up = api.Command(["ярче"], "brightness", parameters={"command": "up"}, responses=["Яркость увеличена, сэр"])
+            result = hw.brightness(br_up, "")
             serp.assert_not_called()
-            self.assertNotIn("увеличена", say.call_args.args[0].lower())
+            self.assertNotIn("увеличена", result.say.lower())
 
         # Bare workspace does not default to "+1" and does not switch
         self.assertIsNone(api.desktop.extract_workspace("рабочий стол"))
-        with mock.patch.object(api.desktop, "switch_workspace") as sw, mock.patch.object(api, "say") as say:
-            ws_cmd = api.Command(["рабочий", "стол"], "switch_workspace", responses=["Переключил, сэр."], tts=True)
-            desk.switch_workspace(ws_cmd, "рабочий стол")
+        with mock.patch.object(api.desktop, "switch_workspace") as sw:
+            ws_cmd = api.Command(["рабочий", "стол"], "switch_workspace", responses=["Переключил, сэр."])
+            self.assertEqual(desk.switch_workspace(ws_cmd, "рабочий стол").say, "")
             sw.assert_not_called()
-            say.assert_not_called()
 
     def test_pause_resume_and_toggle_playback(self):
         from tests.helpers import manager
@@ -665,21 +635,17 @@ class SystemTools(unittest.TestCase):
             "temp": 53, "cpu": 8, "diskTotalGb": 468.4, "diskUsedGb": 353.5, "diskPercent": 75,
             "ramPercent": 23, "ramGb": 3.5, "netTx": 0.0, "netRx": 0.0,
         })
-        with mock.patch.object(status.sp, "run", return_value=subprocess.CompletedProcess([], 0, sample, "")) as run, \
-                mock.patch.object(api, "say") as say:
-            status.disk_status()
+        with mock.patch.object(status.sp, "run", return_value=subprocess.CompletedProcess([], 0, sample, "")) as run:
+            spoken = status.disk_status().say.lower()
             run.assert_called_once()
             self.assertEqual(run.call_args.args[0], ["serpantinum-core", "sysinfo"])
-            spoken = say.call_args.args[0].lower()
             self.assertIn("триста пятьдесят четыре", spoken)
             self.assertIn("четыреста шестьдесят восемь", spoken)
             self.assertNotIn("свободно", spoken)
 
         # Missing or failing serpantinum-core reports unavailable (no shutil fallback)
-        with mock.patch.object(status.sp, "run", side_effect=FileNotFoundError), \
-                mock.patch.object(api, "say") as say:
-            status.disk_status()
-            self.assertIn("не смог", say.call_args.args[0].lower())
+        with mock.patch.object(status.sp, "run", side_effect=FileNotFoundError):
+            self.assertIn("не смог", status.disk_status().say.lower())
 
     def test_network_status_uses_serpantinum_watch_network(self):
         status = plugin("system.status")
@@ -687,12 +653,11 @@ class SystemTools(unittest.TestCase):
         def run_with_line(line):
             proc = mock.Mock()
             proc.stdout.readline.return_value = line
-            with mock.patch.object(status.sp, "Popen", return_value=proc) as popen, \
-                    mock.patch.object(api, "say") as say:
-                status.network_status()
+            with mock.patch.object(status.sp, "Popen", return_value=proc) as popen:
+                spoken = status.network_status().say.lower()
                 self.assertEqual(popen.call_args.args[0], ["serpantinum-core", "watch", "network"])
                 proc.terminate.assert_called_once()
-                return say.call_args.args[0].lower()
+                return spoken
 
         # Full Wi-Fi (frequency present)
         spoken = run_with_line('{"connectivity":"full","interfaces":{"lo":{"ipv4":"127.0.0.1"},"wlan0":{"ipv4":"192.0.2.5","frequency":2412}}}\n')
@@ -721,10 +686,8 @@ class SystemTools(unittest.TestCase):
         self.assertIn("нет", spoken)
 
         # Missing serpantinum-core -> unavailable (no nmcli/iwgetid/sysfs fallback)
-        with mock.patch.object(status.sp, "Popen", side_effect=FileNotFoundError), \
-                mock.patch.object(api, "say") as say:
-            status.network_status()
-            self.assertIn("не удалось", say.call_args.args[0].lower())
+        with mock.patch.object(status.sp, "Popen", side_effect=FileNotFoundError):
+            self.assertIn("не удалось", status.network_status().say.lower())
 
     def test_battery_full_state(self):
         import tempfile
@@ -735,6 +698,5 @@ class SystemTools(unittest.TestCase):
             bat.mkdir()
             (bat / "capacity").write_text("100\n")
             (bat / "status").write_text("Full\n")
-            with mock.patch.object(bat_mod, "POWER_SUPPLY", Path(tmp)), mock.patch.object(api, "say") as say:
-                bat_mod.battery()
-                self.assertIn("полностью заряжена", say.call_args.args[0].lower())
+            with mock.patch.object(bat_mod, "POWER_SUPPLY", Path(tmp)):
+                self.assertIn("полностью заряжена", bat_mod.battery().say.lower())

@@ -28,12 +28,11 @@ def _power(kind: str, command, context: str):
         seconds = app.lang_utils.parse_duration(context)
         minutes = max(1, round(seconds / 60)) if seconds else None
         _pending = (kind, way, minutes, time.monotonic())
-        app.say(_t(f"{kind}.confirm"))
-    else:
-        _pending = None
-        app.say(_t(f"{kind}.cancel"))
-        if shutil.which("shutdown"):
-            _run("shutdown", "-c")
+        return app.Result(_t(f"{kind}.confirm"))
+    _pending = None
+    if shutil.which("shutdown"):
+        _run("shutdown", "-c")
+    return app.Result(_t(f"{kind}.cancel"))
 
 
 @app.action
@@ -41,44 +40,42 @@ def power_confirm(**_):
     global _pending
     pending, _pending = _pending, None
     if pending is None or time.monotonic() - pending[3] > CONFIRMATION_TIME:
-        app.say(_t("nothing_to_confirm"))
-        return
+        return app.Result(_t("nothing_to_confirm"))
     kind, way, minutes, _asked = pending
     if kind == "suspend":
-        app.say(_t("suspend.now"))
         # Serpantinum locks the screen, then suspends.
         threading.Timer(2.5, _run, ("serpantinum", "suspend")).start()
-        return
+        return app.Result(_t("suspend.now"))
     flag, systemd_verb = ("-h", "poweroff") if kind == "power_off" else ("-r", "reboot")
 
     if way == "off":
         if minutes is not None:
-            app.say(_t(f"{kind}.x_minutes", minutes=app.lang_utils.count(minutes, "minute", accusative=True)))
+            answer = _t(f"{kind}.x_minutes", minutes=app.lang_utils.count(minutes, "minute", accusative=True))
         else:
             minutes = 1
-            app.say(_t(f"{kind}.one_minute"))
+            answer = _t(f"{kind}.one_minute")
         if shutil.which("shutdown"):
             _run("shutdown", flag, f"+{minutes}")
         elif shutil.which("systemctl"):
             _run("systemctl", systemd_verb)
-    else:
-        app.say(_t(f"{kind}.now"))
-        # Serpantinum's scripts also clean up its daemon before going down; the delay lets the answer finish.
-        threading.Timer(2.5, _run, ("serpantinum", systemd_verb)).start()
+        return app.Result(answer)
+    # Serpantinum's scripts also clean up its daemon before going down; the delay lets the answer finish.
+    threading.Timer(2.5, _run, ("serpantinum", systemd_verb)).start()
+    return app.Result(_t(f"{kind}.now"))
 
 
 @app.action
 def power_off(command, context="", **_):
-    _power("power_off", command, context)
+    return _power("power_off", command, context)
 
 
 @app.action
 def power_reload(command, context="", **_):
-    _power("power_reload", command, context)
+    return _power("power_reload", command, context)
 
 
 @app.action
 def suspend(**_):
     global _pending
     _pending = ("suspend", "now", None, time.monotonic())
-    app.say(_t("suspend.confirm"))
+    return app.Result(_t("suspend.confirm"))

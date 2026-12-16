@@ -233,35 +233,38 @@ TRACKS = [{"title": "One", "url": "https://soundcloud.com/a/one"}]
 class Actions(unittest.TestCase):
     def act(self, action, tracks=TRACKS, error=None, **kwargs):
         lister = "search" if action == "play_soundcloud" else "likes"
-        with mock.patch.object(api, "say") as say, mock.patch.object(api, "show") as show, \
-                mock.patch.object(soundcloud, lister, return_value=tracks, side_effect=error), \
+        with mock.patch.object(soundcloud, lister, return_value=tracks, side_effect=error), \
                 mock.patch.object(soundcloud, "play") as play, mock.patch.object(api.audio, "stop"):
-            getattr(actions, action)(**kwargs)
-        return say.call_args.args[0], show, play
+            try:
+                result = getattr(actions, action)(**kwargs)
+            except api.Failure as failure:
+                return str(failure), {}, play
+        return result.say, result.view, play
 
     def test_likes_played(self):
-        said, show, play = self.act("play_likes", command=SimpleNamespace(parameters={}))
+        said, view, play = self.act("play_likes", command=SimpleNamespace(parameters={}))
         play.assert_called_once_with(["https://soundcloud.com/a/one"], False)
-        show.assert_called_once_with(detail="One")
+        self.assertEqual(view, {"detail": "One"})
         self.assertEqual(said, api.locales.translate("soundcloud", "playing"))
 
     def test_shuffled(self):
-        _, show, play = self.act("play_likes", command=SimpleNamespace(parameters={"shuffle": True}))
+        _, view, play = self.act("play_likes", command=SimpleNamespace(parameters={"shuffle": True}))
         play.assert_called_once_with(["https://soundcloud.com/a/one"], True)
-        show.assert_not_called()
+        self.assertEqual(view, {})
 
     def test_searched(self):
-        said, _, play = self.act("play_soundcloud", context="daft punk")
+        said, _, play = self.act("play_soundcloud", context="daft punk", shown=mock.Mock())
         play.assert_called_once_with(["https://soundcloud.com/a/one"], False)
         self.assertEqual(said, api.locales.translate("soundcloud", "playing"))
 
     def test_nothing_found(self):
-        said, _, play = self.act("play_soundcloud", tracks=[], context="zzz")
+        said, _, play = self.act("play_soundcloud", tracks=[], context="zzz", shown=mock.Mock())
         play.assert_not_called()
         self.assertEqual(said, api.locales.translate("soundcloud", "not_found"))
 
     def test_unreachable(self):
-        said, _, _ = self.act("play_likes", error=OSError("offline"), command=SimpleNamespace(parameters={}))
+        with self.assertLogs("plugin: soundcloud", "ERROR"):
+            said, _, _ = self.act("play_likes", error=OSError("offline"), command=SimpleNamespace(parameters={}))
         self.assertEqual(said, api.locales.translate("soundcloud", "failed"))
 
     def test_the_query_must_be_something(self):

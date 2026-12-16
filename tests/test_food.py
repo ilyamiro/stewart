@@ -4,9 +4,8 @@ import sys
 import unittest
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
-from unittest import mock
 
-from tests.helpers import api, manager, plugin
+from tests.helpers import manager, plugin
 from utils import tools
 from utils.lang import en, ru
 
@@ -112,9 +111,7 @@ class Plugin(unittest.TestCase):
     setUp = Logged.setUp
 
     def said(self, day):
-        with mock.patch.object(api, "say") as say, mock.patch.object(api, "show"):
-            plugin("food.actions").calories(command=SimpleNamespace(parameters={"day": day}))
-        return say.call_args.args[0]
+        return plugin("food.actions").calories(command=SimpleNamespace(parameters={"day": day})).say
 
     def test_calories(self):
         self.assertEqual(self.said("today"), "За сегодня пока ничего не записано, сэр.")

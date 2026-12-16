@@ -1,12 +1,12 @@
 temperature:
   action: temperature
   show: {icon: thermometer, doing: Checking the temperature, done: Checked the temperature}
-  tts: true
+  answers: true
 weather:
   action: say_weather
   show: {icon: weather, doing: Checking the weather, done: Checked the weather}
-  tts: true
+  answers: true
 forecast:
   action: forecast
   show: {icon: weather, doing: Checking tomorrow's weather, done: Checked tomorrow's weather}
-  tts: true
+  answers: true

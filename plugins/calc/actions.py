@@ -422,47 +422,37 @@ def can_calculate(context: str = "", lang: str | None = None, **_) -> bool:
         return False
 
 
+def _converted(value: float, code: str):
+    display, spoken = _format_number(value, app.lang)
+    return app.Result(_t("converted", value=spoken, unit=_unit_label(value, code, app.lang)), detail=f"{display} {code}")
+
+
 @app.action(accepts=can_calculate)
 def calculate(context="", **_):
     # If the user asked "посчитай 100 километров в мили", handle unit conversion directly too.
     converted = convert_value(context)
     if isinstance(converted, tuple):
-        value, code = converted
-        display, spoken = _format_number(value, app.lang)
-        unit = _unit_label(value, code, app.lang)
-        app.show(detail=f"{display} {code}")
-        app.say(_t("converted", value=spoken, unit=unit))
-        return
+        return _converted(*converted)
 
     try:
         result = evaluate_expression(context)
     except ZeroDivisionError:
-        app.say(_t("div_zero"))
-        return
+        return app.Result(_t("div_zero"))
     except (ValueError, SyntaxError, OverflowError, TypeError):
-        app.say(_t("invalid"))
-        return
+        return app.Result(_t("invalid"))
 
     if result is None:
-        app.say(_t("invalid"))
-        return
+        return app.Result(_t("invalid"))
     try:
         display, spoken = _format_number(result, app.lang)
     except (ValueError, OverflowError):
-        app.say(_t("invalid"))
-        return
-    app.show(detail=display)
-    app.say(_t("result", value=spoken))
+        return app.Result(_t("invalid"))
+    return app.Result(_t("result", value=spoken), detail=display)
 
 
 @app.action(accepts=can_convert)
 def convert_units(context="", **_):
     converted = convert_value(context)
     if isinstance(converted, str):
-        app.say(_t(converted))
-        return
-    value, code = converted
-    display, spoken = _format_number(value, app.lang)
-    unit = _unit_label(value, code, app.lang)
-    app.show(detail=f"{display} {code}")
-    app.say(_t("converted", value=spoken, unit=unit))
+        return app.Result(_t(converted))
+    return _converted(*converted)

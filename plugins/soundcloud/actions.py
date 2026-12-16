@@ -34,36 +34,36 @@ def _play(tracks: list, shuffle: bool = False):
     soundcloud.play([track["url"] for track in tracks], shuffle)
 
 
+def _failure(error: Exception) -> Exception:
+    log.error(f"SoundCloud failed: {error}")
+    return app.Failure(app.locales.translate("soundcloud", "failed"))
+
+
 @app.action
 def play_likes(command, **_):
     shuffle = bool(command.parameters.get("shuffle"))
     try:
         tracks = soundcloud.likes(LIKES)
         if not tracks:
-            return app.say(app.locales.translate("soundcloud", "not_found"))
+            return app.Result(app.locales.translate("soundcloud", "not_found"))
         _play(tracks, shuffle)
     except (OSError, ValueError) as e:
-        log.error(f"SoundCloud failed: {e}")
-        return app.say(app.locales.translate("soundcloud", "failed"))
-    if not shuffle:
-        app.show(detail=tracks[0]["title"])
-    app.say(app.locales.translate("soundcloud", "playing"))
+        raise _failure(e) from e
+    return app.Result(app.locales.translate("soundcloud", "playing"), **({} if shuffle else {"detail": tracks[0]["title"]}))
 
 
 @app.action(accepts=lambda context="", **_: bool((context or "").strip()))
-def play_soundcloud(context="", **_):
+def play_soundcloud(context="", *, shown, **_):
     query = context.strip()
-    app.show(detail=query)
+    shown.change(detail=query)
     try:
         tracks = soundcloud.search(query, 1)
         if not tracks:
-            return app.say(app.locales.translate("soundcloud", "not_found"))
+            return app.Result(app.locales.translate("soundcloud", "not_found"))
         _play(tracks)
     except (OSError, ValueError) as e:
-        log.error(f"SoundCloud failed: {e}")
-        return app.say(app.locales.translate("soundcloud", "failed"))
-    app.show(detail=tracks[0]["title"])
-    app.say(app.locales.translate("soundcloud", "playing"))
+        raise _failure(e) from e
+    return app.Result(app.locales.translate("soundcloud", "playing"), detail=tracks[0]["title"])
 
 
 @app.agent_notes(about=ABOUT)

@@ -18,9 +18,9 @@ To only make today's entry and open it in Obsidian: stewart --diary open
 Then say briefly that it is written."""
 
 
-def _fails(error: Exception):
+def _failure(error: Exception) -> Exception:
     log.error(f"Diary failed: {error}")
-    app.say(app.locales.translate("diary", "failed"))
+    return app.Failure(app.locales.translate("diary", "failed"))
 
 
 @app.action(accepts=lambda context="", **_: bool((context or "").strip()))
@@ -28,9 +28,8 @@ def write_diary(context="", **_):
     try:
         file, _ = diary.add(context)
     except (OSError, ValueError) as e:
-        return _fails(e)
-    app.show(detail=file.stem)
-    app.say(app.locales.translate("diary", "written"))
+        raise _failure(e) from e
+    return app.Result(app.locales.translate("diary", "written"), detail=file.stem)
 
 
 @app.action
@@ -39,9 +38,8 @@ def open_diary(**_):
         file, created = diary.add()
         diary.open_in_obsidian(file)
     except (OSError, ValueError) as e:
-        return _fails(e)
-    app.show(detail=file.stem)
-    app.say(app.locales.translate("diary", "opened.new" if created else "opened.today"))
+        raise _failure(e) from e
+    return app.Result(app.locales.translate("diary", "opened.new" if created else "opened.today"), detail=file.stem)
 
 
 @app.agent_notes(about=ABOUT)

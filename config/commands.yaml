@@ -8,7 +8,7 @@ free_mode_off:
   show: {icon: microphone, doing: Turning free speech off, done: Turned free speech off}
   parameters:
     way: 'off'
-  tts: true
+  answers: true
 repeat:
   action: repeat
   follow_up: false
@@ -17,7 +17,7 @@ repeat_answer:
   action: repeat_answer
   follow_up: false
   show: {icon: repeat, doing: Repeating the last answer, done: Repeated the last answer}
-  tts: true
+  answers: true
 stop:
   action: stop
   follow_up: false

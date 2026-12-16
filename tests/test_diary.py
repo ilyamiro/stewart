@@ -174,17 +174,14 @@ class Phrases(unittest.TestCase):
 
 class Actions(Vault):
     def act(self, action, **kwargs):
-        with mock.patch.object(api, "say") as say, mock.patch.object(api, "show") as show, \
-                mock.patch.object(diary, "open_in_obsidian") as opened, \
+        with mock.patch.object(diary, "open_in_obsidian") as opened, \
                 mock.patch.object(actions.app.locales, "translate", lambda plugin, key: key):
-            action(**kwargs)
-        return say, show, opened
+            return action(**kwargs), opened
 
     def test_written(self):
         with mock.patch.object(diary, "date", SimpleNamespace(today=lambda: DAY)):
-            say, show, _ = self.act(actions.write_diary, context="I feel great")
-        say.assert_called_once_with("written")
-        show.assert_called_once_with(detail="07.12.2026")
+            result, _ = self.act(actions.write_diary, context="I feel great")
+        self.assertEqual((result.say, result.view), ("written", {"detail": "07.12.2026"}))
         self.assertIn("I feel great", self.entry())
 
     def test_the_text_must_be_something(self):
@@ -194,16 +191,15 @@ class Actions(Vault):
 
     def test_opened(self):
         with mock.patch.object(diary, "date", SimpleNamespace(today=lambda: DAY)):
-            say, _, opened = self.act(actions.open_diary)
-            self.assertEqual(say.call_args.args, ("opened.new",))
+            result, opened = self.act(actions.open_diary)
+            self.assertEqual(result.say, "opened.new")
             opened.assert_called_once_with(diary.path(DAY))
-            self.assertEqual(self.act(actions.open_diary)[0].call_args.args, ("opened.today",))
+            self.assertEqual(self.act(actions.open_diary)[0].say, "opened.today")
 
     def test_unreachable_diary_is_said(self):
-        with mock.patch.object(diary, "VAULT", self.vault / "elsewhere"):
-            say, show, _ = self.act(actions.write_diary, context="one")
-        say.assert_called_once_with("failed")
-        show.assert_not_called()
+        with mock.patch.object(diary, "VAULT", self.vault / "elsewhere"), \
+                self.assertRaisesRegex(api.Failure, "^failed$"), self.assertLogs("plugin: diary", "ERROR"):
+            self.act(actions.write_diary, context="one")
 
 
 class Agent(Vault):

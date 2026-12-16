@@ -50,13 +50,11 @@ class Answers(unittest.TestCase):
     def said(self, action, result, **parameters):
         """What `action` says when `life` prints `result`."""
         with mock.patch.object(client.subprocess, "run", return_value=SimpleNamespace(stdout=json.dumps(result))), \
-                mock.patch.object(api, "say") as say, mock.patch.object(actions, "_t", lambda key, **kwargs: " ".join([key, *map(str, kwargs.values())])):
+                mock.patch.object(actions, "_t", lambda key, **kwargs: " ".join([key, *map(str, kwargs.values())])):
             try:
-                action(command=SimpleNamespace(parameters=parameters))
-            except client.LifeError:
-                pass
-        say.assert_called_once()
-        return say.call_args.args[0]
+                return action(command=SimpleNamespace(parameters=parameters)).say
+            except api.Failure as failure:
+                return str(failure)
 
     def test_unread_mail(self):
         self.assertEqual(self.said(actions.unread_mail, []), "mail.none 0")

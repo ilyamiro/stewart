@@ -1,12 +1,12 @@
 """Audio playback, music, volume and media keys."""
 import logging
 import os
-import random
 import re
 import shutil
 import subprocess
 
-from api import app, shown
+from api import app
+from api import shown as views
 from utils import soundcloud
 from utils.levels import parse_level_change
 from utils.system import notify, sanitize_filename
@@ -67,6 +67,7 @@ def media_control(command, **_):
 @app.action
 def stream(command, **_):
     app.audio.stream(command.parameters["link"])
+    return app.Result("")  # the music answers
 
 
 @app.action
@@ -85,11 +86,9 @@ def mute_volume(command, **_):
 def volume(command, context="", **_):
     cmd, num = parse_level_change(command.parameters.get("command", "set"), context, app.lang_utils)
     if cmd == "set" and num is None:
-        volume_get()
-        return
+        return volume_get()
 
     step = num
-    app.show(detail={"up": f"+{step}%", "down": f"−{step}%"}.get(cmd, f"{num}%"))
 
     ran = False
     if shutil.which("wpctl"):
@@ -102,10 +101,8 @@ def volume(command, context="", **_):
         target = f"{num}%" if cmd == "set" else f"{step}%{'+' if cmd == 'up' else '-'}"
         ran = bool(_run("amixer", "set", "Master", target))
 
-    if not ran:
-        app.say(app.locales.translate("media", "volume.unavailable"))
-    elif command.responses:
-        app.say(random.choice(command.responses))
+    detail = {"up": f"+{step}%", "down": f"−{step}%"}.get(cmd, f"{num}%")
+    return app.Result(None if ran else app.locales.translate("media", "volume.unavailable"), detail=detail)
 
 
 def _read_volume():
@@ -136,14 +133,12 @@ def _read_volume():
 def volume_get(**_):
     reading = _read_volume()
     if reading is None:
-        app.say(app.locales.translate("media", "volume.unavailable"))
-        return
+        return app.Result(app.locales.translate("media", "volume.unavailable"))
     percent, muted = reading
-    app.show(detail="muted" if muted else f"{percent}%")
     if muted:
-        app.say(app.locales.translate("media", "volume.muted"))
-    else:
-        app.say(app.locales.translate("media", "volume.level", percent=app.lang_utils.count(percent, "percent")))
+        return app.Result(app.locales.translate("media", "volume.muted"), detail="muted")
+    return app.Result(app.locales.translate("media", "volume.level", percent=app.lang_utils.count(percent, "percent")),
+                      detail=f"{percent}%")
 
 
 @app.action
@@ -199,13 +194,12 @@ def _fetch_song(href: str, title: str):
 
 
 @app.action(accepts=lambda context="", **_: bool((context or "").strip()))
-def play_song(context="", **_):
+def play_song(context="", *, shown, **_):
     query = (context or "").strip()
     if not query:
-        app.say(app.locales.translate("media", "song.not_found"))
-        return
+        return app.Result(app.locales.translate("media", "song.not_found"))
     log.info(f"Searching music sources for {query}")
-    app.show(detail=query)
+    shown.change(detail=query)
     for result in _get_ytmusic().search(query, filter="videos"):
         if not result or not result.get("videoId"):
             continue
@@ -217,12 +211,11 @@ def play_song(context="", **_):
             log.error(f"Failed to fetch song {title}: {e}")
             continue
         if song:
-            app.show(**shown.video(result["videoId"], result["title"], artist))
             notify(title, app.locales.translate("media", "song.playing"), 8)
             if song.startswith("http"):
                 app.audio.stream(song)
             else:
                 app.audio.play(song)
-            return
+            return app.Result(**views.video(result["videoId"], result["title"], artist))
 
-    app.say(app.locales.translate("media", "song.not_found"))
+    return app.Result(app.locales.translate("media", "song.not_found"))

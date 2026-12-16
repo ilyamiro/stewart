@@ -3,7 +3,7 @@ stopwatch_off:
   show: {icon: timer, doing: Stopping the stopwatch, done: Stopped the stopwatch}
   parameters:
     way: 'off'
-  tts: true
+  answers: true
 stopwatch_on:
   action: stopwatch
   show: {icon: timer, doing: Starting the stopwatch, done: Started the stopwatch}
@@ -14,55 +14,54 @@ pomodoro_on:
   show: {icon: timer, doing: Starting the pomodoro, done: Started the pomodoro}
   parameters:
     way: 'on'
-  tts: true
+  answers: true
 pomodoro_off:
   action: pomodoro
   show: {icon: timer, doing: Pausing the pomodoro, done: Paused the pomodoro}
   parameters:
     way: 'off'
-  tts: true
+  answers: true
 pomodoro_skip:
   action: pomodoro
   show: {icon: timer, doing: Skipping to the next phase, done: Skipped to the next phase}
   parameters:
     way: skip
-  tts: true
+  answers: true
 pomodoro_status:
   action: pomodoro
   show: {icon: timer, doing: Checking the pomodoro, done: Checked the pomodoro}
   parameters:
     way: status
-  tts: true
+  answers: true
 timer:
   action: timer
   show: {icon: timer, doing: Setting a timer, done: Set a timer}
-  tts: true
   quantity: duration
 timer_status:
   action: timer_status
   show: {icon: timer, doing: Checking active timers, done: Checked active timers}
-  tts: true
+  answers: true
 timer_cancel:
   action: timer_cancel
   show: {icon: cancel, doing: Cancelling timers, done: Cancelled timers}
-  tts: true
+  answers: true
 tell_time:
   action: tell_time
   show: {icon: clock, doing: Checking the time, done: Checked the time}
-  tts: true
+  answers: true
 tell_date:
   action: tell_date
   show: {icon: calendar, doing: Checking the date, done: Checked the date}
-  tts: true
+  answers: true
 tell_day:
   action: tell_day
   show: {icon: calendar, doing: Checking the day, done: Checked the day}
-  tts: true
+  answers: true
   quantity: duration
 day_for_month:
   action: day_for_date
   show: {icon: calendar, doing: Checking the day of the week, done: Checked the day of the week}
-  tts: true
+  answers: true
   quantity: date
   parameter: month
   links:
@@ -81,7 +80,7 @@ day_for_month:
 day_relative:
   action: day_for_date
   show: {icon: calendar, doing: Checking the day of the week, done: Checked the day of the week}
-  tts: true
+  answers: true
   parameter: offset
   links:
     yesterday: -1
@@ -90,4 +89,4 @@ day_relative:
 tell_month:
   action: tell_month
   show: {icon: calendar, doing: Checking the month, done: Checked the month}
-  tts: true
+  answers: true

@@ -1,11 +1,11 @@
 """Applications, windows, workspaces and the desktop shell."""
 import json
 import logging
-import random
 import time
 from pathlib import Path
 
-from api import app, shown
+from api import app
+from api import shown as views
 from utils.levels import parse_level_change
 
 log = logging.getLogger("plugin: desktop")
@@ -14,21 +14,21 @@ SCREENSHOTS = "~/Pictures/Screenshots"  # where Serpantinum saves them by defaul
 
 
 @app.action
-def launch_app(command, context="", **_):
+def launch_app(command, context="", *, shown, **_):
     cmd = command.parameters.get("command") or context
     if not cmd:
         return
     words = cmd if isinstance(cmd, list) else cmd.split()
-    view = shown.opened(words)
+    view = views.opened(words)
     if view:
-        app.show(**view)
+        shown.change(**view)
     elif not command.show:
-        app.show(icon="application", doing="Starting", done="Started", detail=words[0])
+        shown.change(icon="application", doing="Starting", done="Started", detail=words[0])
     if not app.desktop.launch_app(cmd):
         raise RuntimeError(f"{words[0]} could not be started")
     address = next((word for word in words if word.startswith("http")), None)
     if address:
-        app.show(**shown.look_up(address))
+        return app.Result(**views.look_up(address))
 
 
 def _check(done):
@@ -68,28 +68,27 @@ def _has_workspace(command=None, context="", text="", **_) -> bool:
     return app.desktop.extract_workspace(text or context) is not None
 
 
+def _numbered(workspace: str) -> dict:
+    """The view of a workspace by its number; "+1" and the like are not shown."""
+    return {"detail": workspace} if workspace.isdigit() else {}
+
+
 @app.action(accepts=_has_workspace)
 def switch_workspace(command, context="", **_):
     workspace = _workspace(command, context)
     if not workspace:
-        return
-    if workspace.isdigit():
-        app.show(detail=workspace)
+        return app.Result("")  # not understood: nothing was done
     _check(app.desktop.switch_workspace(workspace))
-    if command.tts and command.responses:
-        app.say(random.choice(command.responses))
+    return app.Result(**_numbered(workspace))
 
 
 @app.action(accepts=_has_workspace)
 def move_window_to_workspace(command, context="", **_):
     workspace = _workspace(command, context)
     if not workspace:
-        return
-    if workspace.isdigit():
-        app.show(detail=workspace)
+        return app.Result("")  # not understood: nothing was done
     _check(app.desktop.move_window_to_workspace(workspace))
-    if command.tts and command.responses:
-        app.say(random.choice(command.responses))
+    return app.Result(**_numbered(workspace))
 
 
 _MAX_CLIPBOARD_SPEAK = 240
@@ -99,25 +98,18 @@ _MAX_CLIPBOARD_SPEAK = 240
 def read_clipboard(**_):
     status, text = app.desktop.get_clipboard()
     if status == "password":
-        app.say(app.locales.translate("desktop", "clipboard.password"))
-        return
+        return app.Result(app.locales.translate("desktop", "clipboard.password"))
     if status == "non_text":
-        app.say(app.locales.translate("desktop", "clipboard.non_text"))
-        return
+        return app.Result(app.locales.translate("desktop", "clipboard.non_text"))
     if status == "unavailable" or text is None:
-        app.say(app.locales.translate("desktop", "clipboard.unavailable"))
-        return
+        return app.Result(app.locales.translate("desktop", "clipboard.unavailable"))
     cleaned = " ".join(text.split())
     if status == "empty" or not cleaned:
-        app.say(app.locales.translate("desktop", "clipboard.empty"))
-        return
+        return app.Result(app.locales.translate("desktop", "clipboard.empty"))
     if len(cleaned) > _MAX_CLIPBOARD_SPEAK:
         snippet = cleaned[:_MAX_CLIPBOARD_SPEAK].rsplit(" ", 1)[0]
-        app.show(detail=snippet + "…")
-        app.say(app.locales.translate("desktop", "clipboard.truncated", text=snippet))
-    else:
-        app.show(detail=cleaned)
-        app.say(app.locales.translate("desktop", "clipboard.text", text=cleaned))
+        return app.Result(app.locales.translate("desktop", "clipboard.truncated", text=snippet), detail=snippet + "…")
+    return app.Result(app.locales.translate("desktop", "clipboard.text", text=cleaned), detail=cleaned)
 
 
 @app.action
@@ -137,8 +129,8 @@ def screenshot(command, **_):
     folder = Path(app.desktop.serp_output("config", "get", "screenshotDir") or SCREENSHOTS).expanduser()
     taken = [path for path in folder.glob("*.png") if path.stat().st_mtime >= started]
     if taken:
-        app.show(preview={"title": taken[-1].name, "subtitle": str(folder), "url": taken[-1].as_uri(),
-                          "image": taken[-1].as_uri()})
+        return app.Result(preview={"title": taken[-1].name, "subtitle": str(folder), "url": taken[-1].as_uri(),
+                                   "image": taken[-1].as_uri()})
 
 
 @app.action
@@ -158,8 +150,6 @@ def night_light(command, context="", **_):
     """
     _, strength = parse_level_change("set", context, app.lang_utils)
     enabled = strength is not None or _switch(command) == "on"
-    if strength is not None:
-        app.show(detail=f"{strength}%")
 
     # Unreadable settings must not be mistaken for empty ones: they are written back as a whole below.
     try:
@@ -167,8 +157,7 @@ def night_light(command, context="", **_):
     except ValueError:
         display = None
     if not isinstance(display, dict):
-        log.error("Could not read Serpantinum's display settings; the night light is left as it is")
-        return
+        raise RuntimeError("Could not read Serpantinum's display settings; the night light is left as it is")
     monitors = display.setdefault("monitors", {})
     for name in set(monitors) | set(app.desktop.serp_output("info", "monitors").split()):
         monitors.setdefault(name, {})["enabled"] = enabled
@@ -176,8 +165,8 @@ def night_light(command, context="", **_):
             monitors[name]["temperature"] = strength
     if "enabled" in display:
         display["enabled"] = enabled
-    if app.desktop.run_serp("config", "set", "display", json.dumps(display)) and command.tts and command.responses:
-        app.say(random.choice(command.responses))
+    _check(app.desktop.run_serp("config", "set", "display", json.dumps(display)))
+    return app.Result(**({} if strength is None else {"detail": f"{strength}%"}))
 
 
 @app.action
