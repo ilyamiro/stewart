@@ -265,7 +265,7 @@ class Actions(unittest.TestCase):
         self.assertEqual(said, api.locales.translate("soundcloud", "failed"))
 
     def test_the_query_must_be_something(self):
-        validator = api.manager._validators["play_soundcloud"]
+        validator = api.manager._validators["soundcloud.play_soundcloud"]
         self.assertFalse(validator(context="  "))
         self.assertTrue(validator(context="daft punk"))
 

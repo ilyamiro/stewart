@@ -199,9 +199,10 @@ plugins/weather/
   locales/en.yaml      strings + how each command is said (one file per language; optional)
 ```
 
-Actions are plain functions registered with `@app.action`; they receive keyword arguments
-`command` (the matched `Command`, with `.parameters`), `context` (the rest of the utterance)
-and `history`:
+Actions are plain functions registered with `@app.action`, as `<plugin>.<function name>`: a plugin's commands run
+its own actions, so two plugins can each have a `status`. They receive keyword arguments
+`command` (the matched `Command`, with `.parameters`, `.plugin` and `.id`, `<plugin>.<command id>`), `context` (the rest
+of the utterance) and `history`:
 
 ```python
 from api import app
@@ -217,7 +218,8 @@ declines the unit for the active language ("twenty-one degrees" / "двадца�
 `accusative=True` gives the form after "через"/"на": "одну минуту"). Units are listed in
 `UNITS` of `utils/lang/<lang>.py`.
 
-A voice command has an id. `commands.yaml` says what each command does, once for all languages:
+A voice command has an id. A phrase of two commands is logged as an error, and the command loaded later keeps it.
+`commands.yaml` says what each command does, once for all languages:
 
 ```yaml
 weather:

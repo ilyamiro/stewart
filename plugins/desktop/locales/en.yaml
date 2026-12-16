@@ -73,10 +73,10 @@ commands:
   read_clipboard:
     phrases: [read clipboard, what clipboard, what is clipboard]
   widget_launcher:
-    phrases: [open launcher, toggle launcher, app launcher, show apps]
+    phrases: [toggle launcher, app launcher, show apps]
     responses: ['Opening launcher, sir', 'Done, sir']
   widget_clipboard:
-    phrases: [open clipboard, show clipboard, toggle clipboard, clipboard history]
+    phrases: [show clipboard, toggle clipboard, clipboard history]
     responses: ['Opening clipboard history, sir', 'Done, sir']
   widget_music:
     phrases: [open music widget, music panel, toggle music widget]

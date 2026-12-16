@@ -129,8 +129,8 @@ class Server:
                 case "send":
                     self.app.handle(message["text"].strip(), typed=True)
                 case "stop":
-                    if "agent_stop" in self.api.actions:
-                        self.api.actions["agent_stop"]()
+                    if "antigravity.agent_stop" in self.api.actions:
+                        self.api.actions["antigravity.agent_stop"]()
                 case "settings" | "set":
                     self._settings(message)
                 case "restart":

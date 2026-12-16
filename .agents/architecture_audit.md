@@ -96,6 +96,10 @@ context and `understood`, so that `App` stops recomputing them.
 `App` can then move wake-word detection and follow-ups into two plain modules. The wake words are now listed in three
 places (`app.py:381`, `app.py:557`, `recognition.py:496`).
 
+Done: a phrase of two commands and an action registered twice are logged as errors (four phrases of the desktop
+widgets were also `open_app`'s, which won), actions are `<plugin>.<name>`, and a command keeps its plugin and id. Left:
+the flags, `Manager.parse()` and the two modules.
+
 ### 6. Speech recognition: one class for three engines (effort M, risk medium)
 
 Whisper now has one implementation (`audio/input/whisper.py`), is transcribed off the listening thread by
@@ -130,7 +134,7 @@ Gets worse: the sidebar appears a little later while Stewart is not running, and
 
 Each step leaves the project working.
 
-6. Report duplicate phrases and actions, then command ids and `Manager.parse()` (5).
+6. Flags from YAML, `Manager.parse()`, and modules for the wake words and follow-ups (5).
 7. Move tools, agent topics and views into plugins (4).
 8. Return results from actions, one plugin at a time behind an adapter (rest of 2).
 9. Split the recognizers and measure Whisper's helpers (6). Remove `history.cpp` (9) if wanted.

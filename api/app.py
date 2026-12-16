@@ -82,13 +82,29 @@ class AppAPI:
         self.user_commands = (load_yaml(str(user_commands)) if user_commands.exists() else None) or {}
 
     def action(self, func: Callable = None, *, accepts: Callable = None) -> Callable:
-        """Registers `func` as the action named after it. Optional `accepts(context, lang)` gates `understood()`."""
+        """
+        Registers `func` as the action named after it, as `<plugin>.<name>`: the commands of its plugin run it.
+        Optional `accepts(context, lang)` gates `understood()`.
+        """
         def register(fn: Callable) -> Callable:
-            self.actions[fn.__name__] = fn
+            module = fn.__module__.split(".")
+            name = f"{module[1] if module[0] == 'plugins' and len(module) > 2 else 'core'}.{fn.__name__}"
+            if name in self.actions:
+                log.error(f"The action {name} is registered twice: the latter is kept")
+            self.actions[name] = fn
             if accepts is not None:
-                register_validator(fn.__name__, accepts)
+                register_validator(name, accepts)
             return fn
         return register(func) if func is not None else register
+
+    def find_action(self, name: str):
+        """The action `<plugin>.<name>`, or for a name alone the one action of that name; None if there is none."""
+        if name in self.actions:
+            return self.actions[name]
+        found = [action for key, action in self.actions.items() if key.rpartition(".")[2] == name]
+        if len(found) > 1:
+            log.error(f"There are {len(found)} actions named {name}: say which plugin's")
+        return found[0] if len(found) == 1 else None
 
     def on_start(self, func: Callable) -> Callable:
         """Registers `func` to be called without arguments once every plugin and command is loaded."""

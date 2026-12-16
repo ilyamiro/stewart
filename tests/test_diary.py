@@ -186,7 +186,7 @@ class Actions(Vault):
         self.assertIn("I feel great", self.entry())
 
     def test_the_text_must_be_something(self):
-        validator = api.manager._validators["write_diary"]
+        validator = api.manager._validators["diary.write_diary"]
         self.assertFalse(validator(context=" "))
         self.assertTrue(validator(context="a day"))
 

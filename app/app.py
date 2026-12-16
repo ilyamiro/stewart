@@ -551,7 +551,7 @@ class App:
         """
         cmd_obj = command[0]
         ctx = command[1] if (len(command) > 1 and command[1]) else request
-        action = self.api.actions.get(cmd_obj.action)
+        action = self.api.find_action(cmd_obj.action_key)
         if not action:
             log.warning(f"Action '{cmd_obj.action}' not found")
             return None
@@ -650,7 +650,7 @@ class App:
     def protocol(self, command, **kwargs):
         """Runs the actions listed in the command's `protocol` parameter in order."""
         for step in command.parameters["protocol"]:
-            self.api.actions[step["action"]](command=self.api.Command(
+            self.api.find_action(step["action"])(command=self.api.Command(
                 keywords=command.keywords,
                 action=step["action"],
                 parameters=step.get("parameters") or {}

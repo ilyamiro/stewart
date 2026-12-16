@@ -464,6 +464,7 @@ class InOrder(unittest.TestCase):
     """The commands of a request run in the order said, and what they came to is said once they have ended."""
 
     def run_request(self, request, early=(), **actions):
+        actions = {f"desktop.{name}": action for name, action in actions.items()}
         with mock.patch.dict(api.actions, actions), mock.patch.object(api.speech, "say") as say, \
                 mock.patch.object(api, "request_handlers", []):
             assistant.handle(request, list(early))
@@ -494,7 +495,7 @@ class InOrder(unittest.TestCase):
 
         request = "открой телеграм и закрой окно"
         (match, context), _ = api.manager.match(request)[1]
-        with mock.patch.dict(api.actions, launch_app=launch_app):
+        with mock.patch.dict(api.actions, {"desktop.launch_app": launch_app}):
             shown = Shown(api.conversations, match.command, "открой телеграм")
             early = Ran(match.command, context, shown, assistant.do([match.command, context], shown=shown))
         threading.Timer(0.2, opened.set).start()
@@ -514,3 +515,35 @@ class InOrder(unittest.TestCase):
         said = self.run_request("закрой окно", close_window=lambda **_: api.say("Окна нет, сэр."))
         time.sleep(0.1)
         self.assertEqual(said, ["Окна нет, сэр."])
+
+
+class Names(unittest.TestCase):
+    """Commands and actions are told apart by their plugin: what two of them share is reported, not silently lost."""
+
+    def test_duplicate_phrase_is_reported(self):
+        commands = Manager(ru.stem)
+        with self.assertLogs("API: commands", "ERROR") as logs:
+            commands.add_from_config({"a": {"action": "go"}}, {"a": {"phrases": ["поехали"]}}, "one")
+            commands.add_from_config({"b": {"action": "go"}}, {"b": {"phrases": ["поехали"]}}, "two")
+        self.assertIn("one.a and two.b", logs.output[0])
+        self.assertEqual([command.id for command in commands.commands], ["two.b"])
+
+    def test_phrases_of_one_command_are_not_duplicates(self):
+        commands = Manager(ru.stem)
+        with self.assertNoLogs("API: commands", "ERROR"):
+            commands.add_from_config({"a": {"action": "go"}}, {"a": {"phrases": ["поехали", "поехали"]}}, "one")
+
+    def test_actions_of_two_plugins(self):
+        def status(**_):
+            pass
+
+        other = type(status)(status.__code__, {}, "status")
+        status.__module__, other.__module__ = "plugins.one.actions", "plugins.two.actions"
+        with mock.patch.dict(api.actions, clear=True):
+            api.action(status)
+            api.action(other)
+            self.assertIs(api.find_action(Command(["x"], "status", plugin="two").action_key), other)
+            with self.assertLogs("API: app", "ERROR"):
+                self.assertIsNone(api.find_action("status"))
+            del api.actions["two.status"]
+            self.assertIs(api.find_action("status"), status)  # a command made in code names the action alone

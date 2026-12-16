@@ -430,7 +430,7 @@ class DoneMeanwhile(AgentTest):
         self.assertLess(len(sent), 10 * 200)
 
     def test_run_by_the_assistant(self):
-        with mock.patch.dict(api.actions, {"volume": lambda **_: api.show(detail="+25%")}), \
+        with mock.patch.dict(api.actions, {"media.volume": lambda **_: api.show(detail="+25%")}), \
                 mock.patch.object(api, "request_handlers", []):
             assistant.handle("сделай громче")
         assistant._action_executor.submit(lambda: None).result()

@@ -154,7 +154,8 @@ def _fast_levenshtein(s1: str, s2: str, max_dist: int = 2) -> int:
 class Command:
     def __init__(self, keywords: List[str], action: str, synonyms: Dict[str, List[str]] = None, responses: List = None,
                  parameters: Dict = None, continues: bool = False, equivalents: List = None, tts: bool = False,
-                 exact: bool = False, quantity: bool = False, yields: bool = False, show: Dict = None):
+                 exact: bool = False, quantity: bool = False, yields: bool = False, show: Dict = None,
+                 plugin: Optional[str] = None, id: Optional[str] = None):
         if synonyms is None:
             synonyms = {}
         if parameters is None:
@@ -176,7 +177,8 @@ class Command:
         self.quantity = quantity  # command accepts numbers, units, ordinals or durations in its context
         self.yields = yields  # only names what another command of its action is about, see Manager._without_yielding()
         self.show = show  # how the desktop app shows it, see api/shown.py
-        self._action_callable = None
+        self.plugin = plugin  # whose action it runs: `core` or a plugin's name; None for a command made in code
+        self.id = id  # "<plugin>.<id in commands.yaml>", the same for all the phrases of one command
 
         self._all_words_set = set(self.keywords)
         self._synonym_to_key_map = {}
@@ -195,7 +197,12 @@ class Command:
     def copy(self, keywords):
         return Command(keywords, self.action, self.synonyms, self.responses, self.parameters, self.continues,
                        tts=self.tts, exact=self.exact, quantity=self.quantity, yields=self.yields,
-                       show=self.show)
+                       show=self.show, plugin=self.plugin, id=self.id)
+
+    @property
+    def action_key(self) -> str:
+        """The name its action is registered by: `<plugin>.<action>`, or the action alone for a command made in code."""
+        return f"{self.plugin}.{self.action}" if self.plugin else self.action
 
 
 class Token:
@@ -234,7 +241,8 @@ _VALIDATORS: Dict[str, Callable[[str, Optional[str]], bool]] = {}
 
 
 def register_validator(action: str, validator: Callable[[str, Optional[str]], bool]):
-    """Registers a payload predicate `validator(context, lang) -> bool` that gates `understood()` for `action`."""
+    """Registers a payload predicate `validator(context, lang) -> bool` that gates `understood()` for `action`
+    (`<plugin>.<action>`)."""
     _VALIDATORS[action] = validator
 
 
@@ -347,6 +355,9 @@ class Manager:
             if isinstance(command, Command):
                 for cmd in self.commands[:]:
                     if cmd.keywords == command.keywords:
+                        if cmd.id != command.id:
+                            log.error(f"'{' '.join(cmd.keywords)}' is a phrase of both {cmd.id or cmd.action} and "
+                                      f"{command.id or command.action}: the latter is kept")
                         self.commands.remove(cmd)
                 self.commands.append(command)
                 for equivalent in command.equivalents:
@@ -382,7 +393,7 @@ class Manager:
                            tts=entry.get("tts", False), continues=entry.get("continues", False),
                            exact=entry.get("exact", False), quantity=entry.get("quantity", False),
                            yields=entry.get("yields", False),
-                           show=entry.get("show"))
+                           show=entry.get("show"), plugin=source or None, id=f"{source}.{cid}")
             if "parameter" not in entry:
                 built.append(Command(phrases[0], entry["action"], parameters=params, equivalents=phrases[1:],
                                      **options))
@@ -799,7 +810,7 @@ class Manager:
         return match.exact_count == match.k_len and not any(t.index not in matched_set and t.clean in NEGATIONS for t in before)
 
     def _accepts(self, command: Command, context: str, text: str = "") -> bool:
-        validator = self._validators.get(command.action)
+        validator = self._validators.get(command.action_key)
         if validator is None:
             return True
         return bool(validator(command=command, context=context, text=text or context, lang=self.lang))
