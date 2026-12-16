@@ -135,6 +135,11 @@ A fix that fails here is taken back, not kept in the hope that it helps.
 
 ## 5. Good to know
 
+- A misheard word depends on the recogniser: the session's `Initialized … STT engine` line says which one heard it,
+  `audio.stt.backend` in `~/.config/stewart/config.yaml` which one listens now. Whisper and Parakeet go through
+  `audio/input/corrector.py`, GigaAM and Vosk do not; a mishearing of a backend no longer used needs no fix.
+- `try.py` stands in for parts of `App` and the agent's queue: when a refactor changes their signatures it fails with a
+  `TypeError`; fix its stand-ins to match, then go on.
 - `try.py` does not know that the agent just asked something. In Stewart, a command said within `follow-up` seconds of an
   answer that ends in "?" goes to the agent as the reply (`take_request()` in `plugins/antigravity/actions.py`); the
   trace then says "the reply to its question".

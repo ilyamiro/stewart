@@ -19,6 +19,7 @@ import shutil
 import sys
 import tempfile
 import time
+from concurrent.futures import Future
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -66,11 +67,19 @@ from app import App
 app.app.print = lambda *args, **kwargs: None  # it reports commands as run and answers as said
 
 
+def finished():
+    """A future already done, for what the dispatcher waits on."""
+    future = Future()
+    future.set_result(None)
+    return future
+
+
 class Trial(App):
-    def do(self, command, request="", shown=None):
+    def do(self, command, request="", shown=None, after=None):
         command, context = command[0], command[1] or request
         print(f"  → command {command.action}({command.parameters or ''}), known as '{' '.join(command.keywords)}', "
               f"context '{context}'")
+        return finished()
 
     def _show_result(self, *_):
         """It was not run, which is no failure: the agent is told of it, without what it would have shown or said."""
@@ -79,13 +88,14 @@ class Trial(App):
 class Requests:
     """Stands in for the queue of the agent's requests."""
 
-    def submit(self, _, request, typed=False, message=None, *_traced):
-        done = agent._done_meanwhile()
-        api.conversations.trace(message, told=time.time())
+    def submit(self, _, turn):
+        done = agent._done_meanwhile(turn.chat)
+        api.conversations.trace(turn.message, told=time.time())
         if options.agent:
-            ask(request, done)
+            ask(turn.request, done)
         else:
-            print("  → agent, which is told:\n    " + (done + request + agent._notes(request)).replace("\n", "\n    "))
+            print("  → agent, which is told:\n    " + (done + turn.request + agent._notes(turn.request)).replace("\n", "\n    "))
+        return finished()
 
 
 def ask(request, done):
