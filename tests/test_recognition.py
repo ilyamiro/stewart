@@ -76,8 +76,8 @@ class WhisperVocabulary(unittest.TestCase):
 
 class ParakeetTranscripts(unittest.TestCase):
     def load(self, downloaded, transcript=""):
-        def snapshot_download(repo, local_files_only=False):
-            if not downloaded:
+        def snapshot_download(repo, local_files_only=False, allow_patterns=None):
+            if not downloaded or allow_patterns is None:  # only the int8 model is downloaded: the rest is missing
                 raise OSError("not in the cache")
             return f"/models/{repo}"
 

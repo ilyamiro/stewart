@@ -7,6 +7,9 @@ expected, so do not design for one. Whisper is in use: keep it working.
 
 1. **No AI attribution**: Never add `Co-Authored-By` lines, "Generated with" footers, or any other agent attribution to commit messages or pull request descriptions.
 2. **Always commit and push**: When a change is finished and its checks pass, commit it and push it straight to `master`, without asking.
+3. **Then rebuild**: the desktop app runs its own build of Stewart, so after pushing a change run
+   `nix-build default.nix -o ~/.local/share/stewart-desktop/stewart`, and `nix-build desktop -o
+   ~/.local/share/stewart-desktop/app` if `desktop/` changed. It is used from the next start.
 
 ## Improve This File
 

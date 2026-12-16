@@ -33,9 +33,9 @@ class Parakeet:
         # Not with providers=["CPUExecutionProvider"] as GigaAM: then it transcribes nothing.
         options = gigaam.session_options()
         try:
-            # Without asking the network whether the model changed.
-            model = onnx_asr.load_model(MODEL, snapshot_download(REPO, local_files_only=True), quantization="int8",
-                                        sess_options=options)
+            # Without asking the network whether the model changed. Only the files of the int8 model are downloaded.
+            path = snapshot_download(REPO, local_files_only=True, allow_patterns=["*.int8.onnx", "config.json", "vocab.txt"])
+            model = onnx_asr.load_model(MODEL, path, quantization="int8", sess_options=options)
         except Exception:
             log.info(f"Downloading {MODEL}")
             downloading()
