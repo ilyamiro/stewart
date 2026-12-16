@@ -5,7 +5,6 @@ import threading
 import ast
 import logging
 import shutil
-import re
 import functools
 from typing import Optional
 from pathlib import Path
@@ -315,12 +314,6 @@ class STT:
         spk_model = SpkModel(str(spk_path))
         log.debug("Speaker model loaded")
         return spk_model
-
-    def _init_vad_background(self):
-        try:
-            self._load_vad_model()
-        except Exception as e:
-            log.warning(f"Background VAD init warning: {e}")
 
     @staticmethod
     def _vad_path() -> str:
@@ -667,26 +660,3 @@ class STT:
         thread = threading.Thread(target=_load_full_and_swap, daemon=True, name="Vosk-FullLoad")
         thread.start()
         return thread
-
-    def add_vocabulary(self, words) -> int:
-        """
-        Adds custom words to the loaded Vosk model vocabulary and recompiles its Gr.fst / words.txt.
-        Reloads the model and recognizer so the new words are recognized immediately.
-        """
-        if self.backend != "vosk":
-            log.info("add_vocabulary is only required for Vosk backend.")
-            return 0
-
-        from audio.input.vosk_compiler import add_words_to_model
-        if isinstance(words, str):
-            words = [w.strip() for w in words.replace(",", " ").split() if w.strip()]
-
-        added, total = add_words_to_model(self.model_path, words)
-        if added > 0:
-            restricted = self._restricted_model
-            self.model = self._load_model(restricted=restricted)
-            if not restricted:
-                self.recognizer = self.create_new_recognizer()
-            log.info(f"Recompiled Vosk model '{self.model_path}': added {added} words (total: {total})")
-        return added
-

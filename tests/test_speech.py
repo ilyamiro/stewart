@@ -43,6 +43,25 @@ class Speaking(unittest.TestCase):
     def test_play_sound(self):
         self.check(api.speech.play_sound)
 
+    def test_said_in_order(self):
+        speech = api.speech
+        started, finish, heard = threading.Event(), threading.Event(), []
+
+        def play(text, *_, **__):
+            if text == "1":
+                started.set()
+                finish.wait(5)
+            heard.append(text)
+
+        with mock.patch.object(speech.tts, "enabled", True), mock.patch.object(speech.tts, "say", play), \
+                mock.patch.dict(speech.config["audio"]["tts"], {"enable-caching": False}):
+            for text in "12345":
+                speech.say(text)
+            self.assertTrue(started.wait(5))
+            finish.set()
+            speech.say_sync("6")
+        self.assertEqual(heard, list("123456"))
+
     def test_speed(self):
         tts = api.config["audio"]["tts"]
         with mock.patch.object(api.speech, "tts"), mock.patch.dict(tts, {"speed": 1.0}):

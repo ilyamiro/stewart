@@ -804,15 +804,6 @@ class Manager:
             return True
         return bool(validator(command=command, context=context, text=text or context, lang=self.lang))
 
-    @staticmethod
-    def _matches_quantity(is_quantity, word: str, kind) -> bool:
-        if kind is True:
-            return bool(is_quantity(word))
-        try:
-            return bool(is_quantity(word, kind))
-        except TypeError:
-            return bool(is_quantity(word))
-
     def _command_spans(self, tokens: List[Token], matches: List[Tuple[CandidateMatch, str]]) -> List[Tuple[int, int, str]]:
         """For each matched command, returns `(start_idx, end_idx, span_text)` bounded by adjacent commands/connectors."""
         total = max((t.index for t in tokens), default=-1) + 1
@@ -878,7 +869,7 @@ class Manager:
             if t.index in explained or filler(t.clean):
                 continue
             kinds = quantity_kinds.get(t.index)
-            if kinds and any(self._matches_quantity(is_quantity, t.clean, k) for k in kinds):
+            if kinds and any(is_quantity(t.clean, None if k is True else k) for k in kinds):
                 continue
             result.append(t.clean)
         return result
@@ -973,15 +964,6 @@ class Manager:
                 return False
 
         return True
-
-    @staticmethod
-    def map_words_to_indexes(words, word_list):
-        word_map = {}
-        for index in range(len(words) - 1, -1, -1):
-            w = words[index]
-            if w in word_list:
-                word_map[index] = w
-        return word_map
 
     def get_matching_commands(self, keywords):
         if not keywords:

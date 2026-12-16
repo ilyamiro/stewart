@@ -1,116 +1,69 @@
-import os
-import platform
 import json
 import logging
+import os
+import shutil
+import tempfile
+import threading
 import time
 
 from pathlib import Path
-from datetime import datetime
 
-from utils.constants import APP_NAME, APP_ID, APP_VERSION, CACHING_MARKER_FILENAME
+from utils.constants import APP_NAME, USER_CACHE_DIR, USER_STATE_DIR
 
 log = logging.getLogger("runtime")
 
 
 class Runtime:
+    """A small key-value store kept across runs, and the cache directories."""
+
     def __init__(self):
-        self.path = self._get_cache_dir()
-        self.runtime_file = self.path / "runtime.json"
+        self.path = USER_CACHE_DIR
+        self.file = USER_STATE_DIR / "runtime.json"
+        self._lock = threading.Lock()
+        old = Path.home() / ".cache" / APP_NAME / "runtime.json"  # where it was kept until December 2026
+        if not self.file.exists() and old.exists():
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(old, self.file)
         self._cache = self._load()
         self._cached_dirs = set()
-        log.info(f"Using preferable caching directory: {self.path}")
 
     def _load(self):
-        if self.runtime_file.exists():
-            try:
-                with open(self.runtime_file, "r") as f:
-                    return json.load(f)
-            except Exception as e:
-                log.warning(f"Failed to load runtime file: {e}")
-        return {}
-
-    def _save(self, data):
         try:
-            with open(self.runtime_file, "w") as f:
-                json.dump(data, f, indent=2)
+            with open(self.file, encoding="utf-8") as f:
+                data = json.load(f)
+        except FileNotFoundError:
+            return {}
+        except Exception as e:
+            log.warning(f"Failed to load runtime file: {e}")
+            return {}
+        return {key: value for key, value in data.items() if not key.startswith("tts:")}  # once kept the speech cache
+
+    def _save(self):
+        """Writes the store to a new file that then replaces the old one: a crash leaves one or the other, whole."""
+        try:
+            text = json.dumps(self._cache, indent=2, ensure_ascii=False)
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile("w", dir=self.file.parent, prefix=".runtime-", suffix=".json",
+                                             delete=False, encoding="utf-8") as f:
+                f.write(text)
+            os.replace(f.name, self.file)
         except Exception as e:
             log.error(f"Failed to write runtime file: {e}")
 
     def write(self, key, value):
-        self._cache[key] = value
-        self._save(self._cache)
+        with self._lock:
+            self._cache[key] = value
+            self._save()
 
     def read(self, key, default=None):
-        return self._cache.get(key, default)
+        with self._lock:
+            return self._cache.get(key, default)
 
     def delete(self, key):
-        if key in self._cache:
-            del self._cache[key]
-            self._save(self._cache)
-
-    def clear(self):
-        self._cache.clear()
-        if self.runtime_file.exists():
-            self.runtime_file.unlink()
-
-    @staticmethod
-    def _get_possible_cache_paths():
-        paths = []
-
-        if platform.system() == "Windows":
-            base_win = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
-            if base_win:
-                paths.append(Path(base_win) / APP_NAME)
-        else:
-            home = os.environ.get("HOME")
-            if home:
-                paths.append(Path(home) / ".cache" / APP_NAME)
-
-        paths.append(Path(".cache"))
-        return paths
-
-    @staticmethod
-    def _is_valid_stewart_cache(path: Path) -> bool:
-        marker = path / CACHING_MARKER_FILENAME
-        if not marker.exists():
-            return False
-        try:
-            with open(marker, "r") as f:
-                data = json.load(f)
-            return data.get("app_id") == APP_ID
-        except Exception:
-            return False
-
-    @staticmethod
-    def _write_marker_file(path: Path):
-        marker = path / CACHING_MARKER_FILENAME
-        data = {
-            "app_id": APP_ID,
-            "app_name": APP_NAME,
-            "version": APP_VERSION,
-            "created": datetime.now().isoformat() + "Z",
-            "user": os.environ.get("USER") or os.environ.get("USERNAME") or "unknown"
-        }
-        with open(marker, "w") as f:
-            json.dump(data, f)
-
-    def _get_cache_dir(self):
-        for path in self._get_possible_cache_paths():
-            if self._is_valid_stewart_cache(path):
-                return path
-
-        for path in self._get_possible_cache_paths():
-            try:
-                path.mkdir(parents=True, exist_ok=True)
-                self._write_marker_file(path)
-                return path
-            except Exception:
-                continue
-
-        fallback = Path(".cache")
-        fallback.mkdir(parents=True, exist_ok=True)
-        self._write_marker_file(fallback)
-        return fallback
+        with self._lock:
+            if key in self._cache:
+                del self._cache[key]
+                self._save()
 
     def mkdir_cache(self, name: str) -> Path:
         """

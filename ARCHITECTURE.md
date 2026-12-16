@@ -104,7 +104,9 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   - `audio/tts/silero.py`: `SileroTTS` engine using Silero `v5_6_ru` through `voicesynth`'s ONNX backend (48 kHz). Auto-downloads to `~/.cache/voicesynth/onnx/`.
 - **Russian Speakers**: `aidar`, `baya`, `kseniya`, `xenia`, `eugene`. Default user voice is `eugene`.
 - **Speaker Fallback**: If an invalid or foreign voice name is supplied, `SileroTTS` automatically falls back to a valid Russian speaker, preventing `ValueError` crashes.
-- **TTS Caching**: Audio clips are hashed using `engine={engine}|{text}|prosody={prosody}|speaker={speaker}` and stored in `~/.cache/stewart/tts/` to eliminate engine collision.
+- **TTS Caching**: Audio clips are hashed using `engine={engine}|{text}|prosody={prosody}|speaker={speaker}` and stored in `~/.cache/stewart/tts/<hash>.wav` to eliminate engine collision: a phrase is cached when its file exists.
+- **One speaker**: `say`, `say_sync` and `play_sound` queue their sound for one speaker thread, so sounds play in the
+  order asked for and never overlap; `say` does not wait for it.
 - **Warm-up**: both engines synthesize a throwaway phrase right after loading, so the first answer does not pay
   the ~0.6–1 s first-synthesis cost.
 - **Playback** (`audio/tts/playback.py`): one shared PortAudio instance (also the microphone's) plays sound within
@@ -164,7 +166,7 @@ api/                 AppAPI (`from api import app`) and its services
   shown.py           what the desktop app shows of what was done: "Opened app: Telegram", its icon and a preview
   events.py          session event history, and live events for the desktop app
   conversations.py   the conversations the desktop app shows, kept on disk
-  runtime.py         persistent key/value store + cache directories
+  runtime.py         key/value store kept across runs (USER_STATE_DIR/runtime.json, replaced whole) + cache directories
   services/          desktop (compositor, windows, apps, Serpantinum CLI) and audio (mpv)
 audio/input/         speech recognition (Vosk / Whisper), VAD, voice isolation, corrector
 audio/tts/           Supertonic / Silero synthesis, Russian text normalization

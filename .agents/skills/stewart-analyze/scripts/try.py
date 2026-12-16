@@ -56,7 +56,7 @@ os.environ.update(STEWART_CONFIG_DIR=str(temporary / "config"), STEWART_CACHE_DI
 os.environ.pop("STEWART_CHAT", None)
 
 home = os.environ["HOME"]
-os.environ["HOME"] = str(temporary)  # api/runtime.py keeps its file there whatever STEWART_CACHE_DIR says
+os.environ["HOME"] = str(temporary)  # nothing of the user's home: ~/.stewart/config.yaml, the store's old ~/.cache file
 from api import app as api
 
 os.environ["HOME"] = home

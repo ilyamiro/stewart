@@ -621,21 +621,6 @@ class App:
         else:
             self.api.say(random.choice(self.config["answers"]["stt_inactive"]))
 
-    def add_custom_word(self, word) -> int:
-        """
-        Adds one or more custom words to the Vosk model vocabulary, recompiles the model,
-        and regenerates the active grammar if restricted mode is enabled.
-        """
-        if not hasattr(self, "stt") or not self.stt or getattr(self.stt, "backend", "vosk") != "vosk":
-            log.info("Custom word addition is currently configured for Vosk STT models.")
-            return 0
-
-        added = self.stt.add_vocabulary(word)
-        if added > 0 and self.config.get("audio", {}).get("stt", {}).get("speech-mode-restricted", False):
-            grammar_path = self.grammar_recognition_restricted_create()
-            self.stt.switch_to_restricted(str(grammar_path))
-        return added
-
     def repeat(self, **kwargs):
         for event in reversed(self.api.events.history):
             if event.type != "user_request":

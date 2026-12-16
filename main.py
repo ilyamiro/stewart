@@ -109,26 +109,6 @@ Environment Variables:
 
 parse_cli_early()
 
-
-def check_text_mode_early() -> bool:
-    if "--text-mode" in sys.argv:
-        return True
-    try:
-        from pathlib import Path
-        for p in [Path.home() / ".config/stewart/config.yaml", Path.home() / ".stewart/config.yaml"]:
-            if p.exists():
-                with open(p, "r", encoding="utf-8") as f:
-                    for line in f:
-                        stripped = line.strip()
-                        if stripped.startswith("text-mode:") and "true" in stripped.lower():
-                            return True
-    except Exception:
-        pass
-    return False
-
-
-IS_TEXT_MODE = check_text_mode_early()
-
 from app import App  # noqa: E402  (imported after the early CLI handling)
 from app.server import Server  # noqa: E402
 from api import app as iapp  # noqa: E402
@@ -175,7 +155,7 @@ def main():
         server = Server(app)
         config = app.api.config
 
-        if "--text-mode" in sys.argv or IS_TEXT_MODE:
+        if "--text-mode" in sys.argv:
             config["settings"]["text-mode"] = True
 
         if config["settings"]["text-mode"]:

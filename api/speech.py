@@ -1,14 +1,13 @@
 import contextlib
 import hashlib
 import logging
+import os
+import queue
 import threading
-from typing import Optional
 
 from audio.input.loudness import STEP, envelope
 from audio.tts import TTS, playback
 from audio.tts.synthesis import play_audio
-from utils.constants import TTS_CACHE_DIR
-from utils.system import sanitize_filename
 
 log = logging.getLogger("API: speech")
 
@@ -25,13 +24,14 @@ class Speech:
         self.tts = TTS(config, lang)
         self.is_speaking = False
         self.last_spoken = ""
-        self._lock = threading.Lock()
         # While the user is still talking (commands run before the utterance ended), speech is held:
         # speaking would stop the listening. say() calls are queued in `_held` until release().
         self._hold_lock = threading.Lock()
         self._held = None
         self._released = threading.Event()
         self._released.set()
+        self._queue = queue.Queue()
+        threading.Thread(target=self._speak_queued, daemon=True, name="TTS").start()
         events.subscribe(self._on_setting)
         playback.on_sound = self._show_loudness
 
@@ -73,15 +73,14 @@ class Speech:
 
     @contextlib.contextmanager
     def _speaking(self):
-        """One sound at a time, with `is_speaking` set (the assistant does not listen to itself)."""
-        with self._lock:
-            self.is_speaking = True
-            self.events.publish("status", speaking=True)
-            try:
-                yield
-            finally:
-                self.is_speaking = False
-                self.events.publish("status", speaking=False)
+        """`is_speaking` set while a sound plays (the assistant does not listen to itself)."""
+        self.is_speaking = True
+        self.events.publish("status", speaking=True)
+        try:
+            yield
+        finally:
+            self.is_speaking = False
+            self.events.publish("status", speaking=False)
 
     @property
     def _caching(self) -> bool:
@@ -94,23 +93,14 @@ class Speech:
         return (f"engine={engine}|{text.strip().lower()}|prosody={prosody}|speaker={speaker}"
                 + (f"|speed={speed}" if speed != 1.0 else ""))
 
-    def _cached_file(self, key: str) -> Optional[str]:
-        cached_hash = self.runtime.read(f"tts:{key}")
-        if cached_hash:
-            cached_file = self.runtime.mkdir_cache("tts") / f"{cached_hash}.wav"
-            if cached_file.exists():
-                return str(cached_file)
-        return None
-
-    def _new_cache_file(self, key: str) -> str:
-        phrase_hash = hashlib.sha256(key.encode()).hexdigest()
-        self.runtime.write(f"tts:{key}", phrase_hash)
-        return str(self.runtime.mkdir_cache("tts") / sanitize_filename(f"{phrase_hash}.wav"))
+    def _cache_file(self, key: str) -> str:
+        """Where the phrase of `key` is kept, whether it is there yet or not."""
+        return str(self.runtime.mkdir_cache("tts") / f"{hashlib.sha256(key.encode()).hexdigest()}.wav")
 
     def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True, **fields):
         """
-        Synthesizes and plays `text`, returning when playback has finished. `cache=False`: a one-off text.
-        `fields`: more of its message in the conversation.
+        Synthesizes and plays `text` after what is being said, returning when playback has finished. `cache=False`: a
+        one-off text. `fields`: more of its message in the conversation.
         """
         if not text:
             return
@@ -120,27 +110,16 @@ class Speech:
         if not self.tts.active:
             log.debug(f"No sound: {text}")
             return
-
-        with self._speaking():
-            if not (cache and self._caching):
-                self.tts.say(text=text, no_audio=no_audio, prosody=prosody, speaker=speaker)
-                return
-            key = self._cache_key(text, prosody, speaker)
-            cached_file = self._cached_file(key)
-            if cached_file:
-                play_audio(cached_file)
-            else:
-                path = self._new_cache_file(key)
-                self.tts.say(text=text, path=path, no_audio=no_audio, prosody=prosody, speaker=speaker)
+        path = self._cache_file(self._cache_key(text, prosody, speaker)) if cache and self._caching else None
+        self._queued(self._speak, text, path, no_audio=no_audio, prosody=prosody, speaker=speaker).wait()
 
     def play_sound(self, path: str):
-        """Plays a sound file after any speech in progress, returning when it has finished."""
+        """Plays a sound file after what is being said, returning when it has finished."""
         self._released.wait()
-        with self._speaking():
-            play_audio(path)
+        self._queued(play_audio, path).wait()
 
     def say(self, text: str, no_audio=False, prosody=94, speaker=None):
-        """Speaks `text` in a background thread."""
+        """Speaks `text` after what is being said, without waiting for it."""
         if not text:
             return
         with self._hold_lock:
@@ -152,23 +131,31 @@ class Speech:
         if not self.tts.active:
             log.debug(f"No sound: {text}")
             return
+        path = self._cache_file(self._cache_key(text, prosody, speaker)) if self._caching else None
+        self._queued(self._speak, text, path, no_audio=no_audio, prosody=prosody, speaker=speaker)
 
-        if self._caching:
-            key = self._cache_key(text, prosody, speaker)
-            cached_file = self._cached_file(key)
-            if cached_file:
-                log.debug(f"Using cached tts file {cached_file} for text: {text}")
-                self._speak_in_thread(play_audio, cached_file)
-                return
-            path = self._new_cache_file(key)
+    def _speak(self, text, path, **options):
+        """Plays the phrase kept at `path`, or synthesizes it there (None: not kept) and plays it."""
+        if path and os.path.exists(path):
+            log.debug(f"Using cached tts file {path} for text: {text}")
+            play_audio(path)
         else:
-            TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-            path = str(TTS_CACHE_DIR / "audio.wav")
+            self.tts.say(text=text, path=path, **options)
 
-        self._speak_in_thread(self.tts.say, text=text, path=path, no_audio=no_audio, prosody=prosody, speaker=speaker)
+    def _queued(self, func, *args, **kwargs) -> threading.Event:
+        """Has the speaker thread call `func` after what is queued before it. Returns an event set once it ended."""
+        done = threading.Event()
+        self._queue.put((func, args, kwargs, done))
+        return done
 
-    def _speak_in_thread(self, func, *args, **kwargs):
-        def run():
-            with self._speaking():
-                func(*args, **kwargs)
-        threading.Thread(target=run, daemon=True, name="TTS").start()
+    def _speak_queued(self):
+        """Plays the sounds queued, one after another, in the order they came."""
+        while True:
+            func, args, kwargs, done = self._queue.get()
+            try:
+                with self._speaking():
+                    func(*args, **kwargs)
+            except Exception:
+                log.exception("Could not speak")
+            finally:
+                done.set()

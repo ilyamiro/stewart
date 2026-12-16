@@ -1,6 +1,6 @@
 # Architecture audit
 
-Of the code at `fb6f9c5` (2026-12-16); line numbers refer to it. Nothing here has been implemented yet. Delete a
+Of the code at `fb6f9c5` (2026-12-16); line numbers refer to it. What is here is still open. Delete a
 finding once it is fixed.
 
 "Reproduced" means run in the test suite's temporary environment; anything else comes from reading the code. The core
@@ -111,28 +111,6 @@ transcript repeats itself. What is left:
 `STT` still branches on `backend` throughout. Replace with `VoskRecognizer` and `UtteranceRecognizer(transcribe)` with
 the same `listen`, `partial`, `hearing` and `flush`; GigaAM and Whisper are already two transcribe functions.
 
-Dead code to delete: `add_custom_word` / `add_vocabulary` (no caller), `_init_vad_background`, `map_words_to_indexes`,
-`Runtime.clear`.
-
-### 7. The key-value store and the speech queue (effort S, risk low)
-
-- `api/runtime.py` keeps state (timers, the agent's conversation ids) in `~/.cache`, and ignores `STEWART_CACHE_DIR`.
-- It overwrites the file in place (`:34`). `stop` is a `SIGKILL` (`app.py:640`), so one at the wrong moment can lose it
-  all (not reproduced; neither was a race between threads).
-- The `tts:<text>` → hash entries are redundant: the file's name is the hash of that key.
-- `say()` starts a thread for each phrase (`speech.py:170`), so two can play in either order.
-
-Replace with: an atomic JSON file in `USER_STATE_DIR` behind a lock (about 20 lines), a check for the sound file itself,
-and one speaker thread with a queue.
-
-### 8. Language handling (effort S)
-
-Word lists are spread through `commands.py`, `app.py`, `patience.py`, `levels.py` and the plugins. With no third
-language expected, moving them is not worth it. Two things are:
-
-- `plugins/clock/actions.py:156-170` replaces the global `app.lang_utils` for a moment while other threads read it.
-- `commands.py:811-814` guesses a function's signature by catching `TypeError`.
-
 ### 9. The desktop app reimplements the storage format (effort S to M, risk low)
 
 `desktop/src/history.cpp` copies `api/conversations.py` (title truncation, the pin file, "running means stopped", the
@@ -150,11 +128,8 @@ Gets worse: the sidebar appears a little later while Stewart is not running, and
 
 ## Migration order
 
-Each step leaves the project working. ★ is a quick win.
+Each step leaves the project working.
 
-5. ★ Small cleanups: delete the dead code (6); delete `check_text_mode_early` (`main.py:113-130`), which reads
-   `text-mode: false  # not true` as true; remove the `lang_utils` swap and the `TypeError` probe (8); fix the store and
-   the TTS cache (7).
 6. Report duplicate phrases and actions, then command ids and `Manager.parse()` (5).
 7. Move tools, agent topics and views into plugins (4).
 8. Return results from actions, one plugin at a time behind an adapter (rest of 2).

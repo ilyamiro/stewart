@@ -95,10 +95,10 @@ def tell_day(context="", **_):
 _PAST_TENSE = re.compile(r"\b(?:был|было|была|были|was|were)\b")
 
 
-def _split_year(context: str) -> tuple[int | None, list[int]]:
+def _split_year(context: str, lang_utils) -> tuple[int | None, list[int]]:
     """The year said in `context`, or None, and the other numbers: "первого две тысячи двадцать седьмого" -> 2027, [1]."""
     def find(text):
-        return app.lang_utils.find_num(text, ordinals=True)
+        return lang_utils.find_num(text, ordinals=True)
 
     numbers = find(context)
     said_year = re.search(r"\bгод[ау]?\b", context.lower())
@@ -115,7 +115,7 @@ def _split_year(context: str) -> tuple[int | None, list[int]]:
     return None, numbers
 
 
-def _resolve_date(month=None, offset=None, context="", today=None) -> date | None:
+def _resolve_date(month=None, offset=None, context="", today=None, lang_utils=None) -> date | None:
     """Computes a target date from a month+day/year in context, or a day offset from `today`."""
     today = today or _now().date()
     if offset is not None:
@@ -124,7 +124,7 @@ def _resolve_date(month=None, offset=None, context="", today=None) -> date | Non
         return None
 
     m = int(month)
-    explicit_year, numbers = _split_year(context or "")
+    explicit_year, numbers = _split_year(context or "", lang_utils or app.lang_utils)
     if len(numbers) != 1 or not 1 <= numbers[0] <= 31:
         return None
     day = numbers[0]
@@ -156,18 +156,12 @@ def _resolve_date(month=None, offset=None, context="", today=None) -> date | Non
 def _can_resolve_date(command=None, context="", text="", lang=None, **_) -> bool:
     if command is None:
         return True
-    helpers = ru if (lang or app.lang) == "ru" else en
-    prev = app.lang_utils
-    try:
-        # Use the manager's language helpers when validating cross-language in tests.
-        app.lang_utils = helpers
-        return _resolve_date(
-            month=command.parameters.get("month"),
-            offset=command.parameters.get("offset"),
-            context=context or text,
-        ) is not None
-    finally:
-        app.lang_utils = prev
+    return _resolve_date(
+        month=command.parameters.get("month"),
+        offset=command.parameters.get("offset"),
+        context=context or text,
+        lang_utils=ru if (lang or app.lang) == "ru" else en,
+    ) is not None
 
 
 @app.action(accepts=_can_resolve_date)
