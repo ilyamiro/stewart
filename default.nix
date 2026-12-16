@@ -1,10 +1,15 @@
 { pkgs ? import <nixpkgs> { }
 , lib ? pkgs.lib
 , python3Packages ? pkgs.python3Packages
+, cuda ? false  # Whisper on an NVIDIA graphics card: CTranslate2 built with CUDA, which is unfree
 }:
 
 let
-  pypkgs = python3Packages;
+  pypkgs = if !cuda then python3Packages else python3Packages.overrideScope (final: prev: {
+    ctranslate2 = prev.ctranslate2.override {
+      ctranslate2-cpp = pkgs.ctranslate2.override { withCUDA = true; withCuDNN = true; };
+    };
+  });
 
   vosk = pypkgs.buildPythonPackage rec {
     pname = "vosk";

@@ -439,11 +439,8 @@ class Manager:
                 words.update(synonyms)
         return " ".join(sorted(words))
 
-    def get_all_vocabulary(self) -> Dict[str, Any]:
-        return {
-            "words": set(self._all_known_words),
-            "phrases": [" ".join(cmd.keywords) for cmd in self.commands],
-        }
+    def get_all_vocabulary(self) -> Set[str]:
+        return set(self._all_known_words)
 
     @staticmethod
     def _tokenize(request: str) -> List[Token]:

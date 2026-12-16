@@ -52,6 +52,20 @@ class Loading(unittest.TestCase):
             self.assertEqual(stt("whisper-cli")[0].backend, "vosk")
 
 
+class WhisperVocabulary(unittest.TestCase):
+    def test_told_the_wake_word_only(self):
+        """The words of the commands crowd out the request, see ARCHITECTURE.md: they are for the corrector."""
+        config = {"audio": {"stt": {"model": "small", "device": "cpu"}}}
+        with mock.patch.object(faster_whisper.utils, "download_model"), \
+                mock.patch.object(faster_whisper, "WhisperModel") as model:
+            model.return_value.transcribe.return_value = ([mock.Mock(text=" Открой телеграмм.", words=[])], None)
+            transcribe = whisper.Whisper("ru", config)
+            transcribe.set_vocabulary(mock.Mock(get_all_vocabulary=lambda: {"открой", "телеграм"}), ["стюарт", "стюард"])
+            self.assertEqual(transcribe(bytes(32000)), "открой телеграм")
+        hints = model.return_value.transcribe.call_args.kwargs
+        self.assertEqual((hints["initial_prompt"], hints.get("hotwords")), ("Стюарт.", None))
+
+
 class Download(unittest.TestCase):
     def load(self, downloaded):
         def download_model(name, local_files_only=False):
@@ -63,7 +77,7 @@ class Download(unittest.TestCase):
         config = {"audio": {"stt": {"model": "small", "device": "cpu"}}}
         with mock.patch.object(faster_whisper.utils, "download_model", download_model), \
                 mock.patch.object(faster_whisper, "WhisperModel") as model, mock.patch.object(whisper.Whisper, "__call__"):
-            whisper.Whisper("en", config, vad=None, downloading=said.append)
+            whisper.Whisper("en", config, downloading=said.append)
         return model.call_args.args[0], said
 
     def test_said_to_be_downloading(self):

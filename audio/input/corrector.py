@@ -194,12 +194,10 @@ class WhisperVoiceCorrector:
         lang: str = "en",
         known_words: Optional[Set[str]] = None,
         trigger_words: Optional[List[str]] = None,
-        phrases: Optional[List[str]] = None,
     ):
         self.lang = lang.lower() if lang else "en"
         self.known_words: Set[str] = set(w.lower() for w in (known_words or []))
         self.trigger_words: List[str] = [t.lower() for t in (trigger_words or ["stewart", "стюарт"])]
-        self.phrases: List[str] = [p.lower() for p in (phrases or [])]
 
         # Fast lookup map for known words by length
         self._words_by_len: Dict[int, List[str]] = {}
@@ -208,13 +206,11 @@ class WhisperVoiceCorrector:
         # Acoustic maps
         self.acoustic_map = dict(ENGLISH_ACOUSTIC_MAP if self.lang == "en" else RUSSIAN_ACOUSTIC_MAP)
 
-    def set_vocabulary(self, words: Set[str], triggers: Optional[List[str]] = None, phrases: Optional[List[str]] = None):
-        """Updates known vocabulary words, triggers, and command phrases."""
+    def set_vocabulary(self, words: Set[str], triggers: Optional[List[str]] = None):
+        """Updates known vocabulary words and triggers."""
         self.known_words = set(w.lower().strip() for w in words if w.strip())
         if triggers:
             self.trigger_words = [t.lower().strip() for t in triggers if t.strip()]
-        if phrases:
-            self.phrases = [p.lower().strip() for p in phrases if p.strip()]
         self._rebuild_length_index()
 
     def _rebuild_length_index(self):

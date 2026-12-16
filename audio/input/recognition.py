@@ -574,9 +574,8 @@ class STT:
             return None
 
     def _load_whisper(self):
-        from audio.input.vad import SileroVAD
         from audio.input.whisper import Whisper
-        return Whisper(self.lang, self.config, SileroVAD(self._vad_path()),
+        return Whisper(self.lang, self.config,
                        downloading=lambda model: self._say("stt_downloading", engine="Whisper"))
 
     def _initialize_audio_stream(self):

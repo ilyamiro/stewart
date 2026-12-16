@@ -1,8 +1,8 @@
 # Development shell: the same Python dependencies and runtime tools as the package in default.nix.
-{ pkgs ? import <nixpkgs> { } }:
+{ pkgs ? import <nixpkgs> { }, cuda ? false }:  # cuda: see default.nix (NIXPKGS_ALLOW_UNFREE=1)
 
 let
-  stewart = import ./default.nix { inherit pkgs; };
+  stewart = import ./default.nix { inherit pkgs cuda; };
 in
 pkgs.mkShell {
   name = "stewart-shell";

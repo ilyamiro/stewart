@@ -57,6 +57,8 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   nix-shell --run "python main.py --text-mode"   # text input
   nix-shell --run "python main.py"               # voice
   ```
+- Whisper on an NVIDIA card needs CTranslate2 built with CUDA, which is unfree and is compiled on the first build:
+  `callPackage ./default.nix { cuda = true; }`, or `NIXPKGS_ALLOW_UNFREE=1 nix-shell --arg cuda true`.
 - New Python dependency: add it to `pyproject.toml` `dependencies` and to `propagatedBuildInputs` in `default.nix`.
   New system tool: add it to `runtimeDeps` in `default.nix`.
 
@@ -85,6 +87,21 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   - `high` (default): `small` model, precision beam search (`beam_size: 5`)
   - `ultra`: `large-v3` model, precision beam search (`beam_size: 5`)
   *(Explicit `model` and `beam_size` keys in `config.yaml` take priority over presets).*
+- **What Whisper is told** (measured 2026-12-16 on 20 Russian requests in five synthetic voices, clean and with echo and
+  noise; not on a real voice): only the wake word, as its prompt, and `corrector.py` then aligns near-misses with the
+  words of the commands. Requests understood, of 100, and the median time of one:
+
+  | | clean | noisy | RTX 3050 Laptop | processor |
+  |---|---|---|---|---|
+  | GigaAM | 96 | 96 | - | 0.1 s |
+  | `tiny` | 72 | 34 | 0.04 s | 0.4 s |
+  | `base` | 91 | 65 | 0.06 s | 0.8 s |
+  | `small` | 92 | 84 | 0.2 s | 2.7 s |
+  | `medium` | 98 | 96 | 0.5 s | 8.5 s |
+  | `large-v3-turbo` | 100 | 98 | 0.6 s | 12 s |
+
+  Do not give it the words of the commands as `hotwords`: `tiny` then understood 0 and `base` 11, `large-v3-turbo` fell
+  to 83 with noise, and some transcripts took 8-27 s. A voice isolator in front of it made no difference.
 - **Pause & Cutoff Protection**:
   - `pause_threshold`: Number of seconds of silence required to end an utterance (default: `0.8s`). This allows natural pauses between words (300ms–600ms) without fragmenting sentences.
   - `vad_threshold`: Silero VAD threshold (default: `0.5`).
@@ -173,7 +190,7 @@ api/                 AppAPI (`from api import app`) and its services
   events.py          session event history, and live events for the desktop app
   runtime.py         key/value store kept across runs (USER_STATE_DIR/runtime.json, replaced whole) + cache directories
   services/          desktop (compositor, windows, apps, Serpantinum CLI) and audio (mpv)
-audio/input/         speech recognition (Vosk / Whisper), VAD, voice isolation, corrector
+audio/input/         speech recognition (Vosk / GigaAM / Whisper), VAD, corrector
 audio/tts/           Supertonic / Silero synthesis, Russian text normalization
 plugins/<name>/      one directory per plugin (see below)
 utils/               constants (paths, version), logging, system helpers, weather (Serpantinum),
