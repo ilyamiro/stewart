@@ -78,17 +78,6 @@ global queue.
 
 First step: chain a request's commands and speak from the completion callback.
 
-### 3. Failures disappear (effort S, risk low)
-
-Reproduced: if any `agent_notes` source raises (a locked `food.db`, say), the request gets no answer, no message and no
-log line. `_answer` catches only `Stopped` and `SessionError` (`actions.py:310-317`), and nobody reads the future.
-
-The same unread future is in `_lookups` and in `Server.submit` for the phone's requests. `EventLogger.publish`
-(`api/events.py:25`) lets one subscriber's error break the publisher.
-
-Replace with: one `submit_logged(executor, func, ...)`, a logging `try` around each notes source and each subscriber,
-and "failed" said for any unexpected error of the agent.
-
 ### 4. A plugin cannot own its whole feature (effort M, risk low to medium)
 
 Food, diary, SoundCloud and phone each added a module to `utils/`, a branch and a help line to `main.py`, and usually
@@ -210,7 +199,6 @@ Gets worse: the sidebar appears a little later while Stewart is not running, and
 
 Each step leaves the project working. ★ is a quick win.
 
-1. ★ Log and answer swallowed errors (3).
 2. ★ Whisper fails loudly and has one implementation (6, now).
 3. ★ Capture the chat per request and stop killing the agent on a chat switch (1).
 4. ★ Run a request's commands in order and confirm after they finish (first step of 2).

@@ -14,6 +14,7 @@ from app.patience import Held
 from audio.input.corrector import fast_damerau_levenshtein
 from audio.input.loudness import bands
 from utils.constants import BUILD, DEFAULT_CONFIG_DIR, PROJECT_DIR, USER_DATA_DIR
+from utils.log import submit_logged
 from utils.system import load_yaml
 
 log = logging.getLogger("app")
@@ -538,15 +539,8 @@ class App:
             return None
         if shown is None:
             shown = self._shown_early[cmd_obj] = Shown(self.api.conversations, cmd_obj, request)
-        future = self._action_executor.submit(shown.shown_by(action), command=cmd_obj, context=ctx,
-                                              history=self.api.events.history)
-        future.add_done_callback(self._log_action_error)
-        return future
-
-    @staticmethod
-    def _log_action_error(future):
-        if future.exception():
-            log.error("Action failed", exc_info=future.exception())
+        return submit_logged(self._action_executor, shown.shown_by(action), command=cmd_obj, context=ctx,
+                             history=self.api.events.history)
 
     def get_or_create_grammar_file(self) -> Path:
         # Rebuilt on every start: a file kept from an older command set lacks the newer commands' words.

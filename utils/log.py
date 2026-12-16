@@ -80,3 +80,14 @@ def set_logging(enable: bool):
     logging.disable(logging.NOTSET if enable else logging.CRITICAL)
     if enable:
         logging_imports_disable()
+
+
+def submit_logged(executor, func, *args, **kwargs):
+    """executor.submit(func, ...), logging what func raises: the future returned may never be read."""
+    def logged(future):
+        if not future.cancelled() and future.exception() is not None:
+            logging.getLogger("tasks").error(f"{getattr(func, '__qualname__', func)} failed", exc_info=future.exception())
+
+    future = executor.submit(func, *args, **kwargs)
+    future.add_done_callback(logged)
+    return future

@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from utils import settings
 from utils.constants import APP_VERSION
+from utils.log import submit_logged
 from utils.system import socket_path
 
 log = logging.getLogger("app: server")
@@ -119,7 +120,7 @@ class Server:
 
     def submit(self, func, message):
         """Runs func(message) on the thread of the apps' requests, one at a time and in order."""
-        self._requests.submit(func, message)
+        submit_logged(self._requests, func, message)
 
     def handle(self, message):
         try:

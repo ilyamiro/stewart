@@ -15,7 +15,7 @@ import numpy as np
 from api.conversations import NEW_AFTER, Conversations
 from api.events import EventLogger
 from app.server import Server
-from tests.helpers import api, assistant
+from tests.helpers import Inline, api, assistant
 from tests.test_antigravity import load_antigravity
 from utils import config, settings
 from utils.constants import USER_CONFIG_DIR
@@ -276,7 +276,7 @@ class Typed(unittest.TestCase):
         session = mock.Mock(conversation="c1", ask=mock.Mock(return_value="-"))
         handler = lambda request, **kwargs: actions.take_request(request, **kwargs)
         with mock.patch.object(actions, "_session", session), mock.patch.object(api, "request_handlers", [handler]), \
-                mock.patch.object(actions, "_requests", mock.Mock(submit=lambda func, *args: func(*args))), \
+                mock.patch.object(actions, "_requests", Inline()), \
                 mock.patch.dict(actions.settings, {"without-wake-word": True}):
             assistant.handle("щука открой телеграм")
         trace = api.conversations.messages[-1]["trace"]
@@ -296,7 +296,7 @@ class Typed(unittest.TestCase):
         session = mock.Mock(conversation="c1")
         with mock.patch.object(actions, "_session", session), mock.patch.object(actions, "_configure"), \
                 mock.patch.dict(actions.settings, {"model": "new"}), \
-                mock.patch.object(actions, "_requests", mock.Mock(submit=lambda func, *args: func(*args))):
+                mock.patch.object(actions, "_requests", Inline()):
             actions._on_setting(api.Event("setting", {"key": "audio.tts.speed", "value": 1}))
             session.start.assert_not_called()
             actions._on_setting(api.Event("setting", {"key": "plugins.antigravity.model", "value": "new"}))

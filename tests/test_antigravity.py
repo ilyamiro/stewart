@@ -352,8 +352,8 @@ class Guard(unittest.TestCase):
                 self.assertEqual(self.decision(command), "allow")
 
 
-class DoneMeanwhile(unittest.TestCase):
-    """What the agent is told of the voice commands."""
+class AgentTest(unittest.TestCase):
+    """The agent with a fake session, and conversations of its own."""
 
     def setUp(self):
         self.actions, _ = load_antigravity()
@@ -368,6 +368,14 @@ class DoneMeanwhile(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def sent(self, request="верни как было"):
+        self.actions._answer(request, message=self.chats.add("user", text=request))
+        return self.session.ask.call_args.args[0]
+
+
+class DoneMeanwhile(AgentTest):
+    """What the agent is told of the voice commands."""
+
     def run_command(self, request, action=lambda **_: None, early=False, **options):
         """A voice command as app/app.py runs it."""
         command = api.Command(["x"], "x", **options)
@@ -379,9 +387,6 @@ class DoneMeanwhile(unittest.TestCase):
             self.chats.update(message, state="error")
         return message or running.add("done")
 
-    def sent(self, request="верни как было"):
-        self.actions._answer(request, message=self.chats.add("user", text=request))
-        return self.session.ask.call_args.args[0]
 
     def test_words_result_and_answer(self):
         def louder(**_):
@@ -429,3 +434,22 @@ class DoneMeanwhile(unittest.TestCase):
             assistant.handle("сделай громче")
         assistant._action_executor.submit(lambda: None).result()
         self.assertIn("just now сделай громче (+25%)", self.sent())
+
+
+class Failures(AgentTest):
+    """What fails on the way to the agent is logged, and the user still gets an answer."""
+
+    def test_failing_notes_are_left_out(self):
+        def broken(request):
+            raise OSError("food.db is locked")
+
+        with mock.patch.object(api, "note_sources", [broken, lambda request: "useful"]), \
+                self.assertLogs("plugin: antigravity", "ERROR"):
+            self.assertEqual(self.sent("сколько я съел"), "сколько я съел\n[useful]")
+        api.say_sync.assert_called_once()
+
+    def test_unexpected_error_is_answered(self):
+        self.session.ask.side_effect = KeyError("result")
+        with self.assertLogs("plugin: antigravity", "ERROR"):
+            self.sent()
+        self.assertIn("Антигравити", api.say_sync.call_args.args[0])

@@ -1,4 +1,7 @@
+import logging
 import time
+
+log = logging.getLogger("API: events")
 
 
 class Event:
@@ -23,7 +26,10 @@ class EventLogger:
         """Tells the subscribers what is going on right now; published events are not kept in the history."""
         event = Event(event_type, details)
         for func in self._subscribers:
-            func(event)
+            try:
+                func(event)
+            except Exception:
+                log.exception(f"{getattr(func, '__qualname__', func)} failed on the event '{event_type}'")
 
     def record(self, event: Event):
         self.history.append(event)

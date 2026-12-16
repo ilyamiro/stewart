@@ -21,6 +21,7 @@ from pathlib import Path
 from api import app
 from utils import models
 from utils.constants import USER_STATE_DIR
+from utils.log import submit_logged
 
 from . import shown
 from .session import Session, SessionError, Stopped
@@ -168,7 +169,7 @@ def _switch(event):
 def _on_setting(event):
     """A changed model or list of forbidden commands applies after the requests in progress; the conversation goes on."""
     if event.type == "setting" and event.details["key"] in ("plugins.antigravity.model", "plugins.antigravity.deny"):
-        _requests.submit(_reconfigure)
+        submit_logged(_requests, _reconfigure)
 
 
 def _reconfigure():
@@ -196,7 +197,7 @@ def take_request(request, commands, understood, addressed, typed=False) -> bool:
     else:
         why = f"the reply to its question {time.time() - _answered:.0f} s before"
     print(f"→ Antigravity: {request}")
-    _requests.submit(_answer, request, typed, app.trace(route="agent", why=why), time.time())
+    submit_logged(_requests, _answer, request, typed, app.trace(route="agent", why=why), time.time())
     return True
 
 
@@ -225,9 +226,17 @@ def _described(message) -> str:
 
 
 def _notes(request) -> str:
-    """What plugins know that helps with the request."""
-    notes = "\n".join(filter(None, (source(request) for source in app.note_sources)))
+    """What plugins know that helps with the request; a source that fails is left out."""
+    notes = "\n".join(filter(None, map(_note, app.note_sources, [request] * len(app.note_sources))))
     return f"\n[{notes}]" if notes else ""
+
+
+def _note(source, request) -> str:
+    try:
+        return source(request)
+    except Exception:
+        log.exception(f"{source.__qualname__} failed on '{request}'")
+        return ""
 
 
 def _feeling(answer) -> tuple:
@@ -276,7 +285,7 @@ class _Progress:
                 message = self.commands.pop(index)
                 app.conversations.update(message, state="error" if failed else "done", output=output)
                 if not failed:
-                    _lookups.submit(shown.complete, message)
+                    submit_logged(_lookups, shown.complete, message)
 
     def end(self):
         for message in self.commands.values():
@@ -310,9 +319,12 @@ def _answer(request, typed=False, message=None, taken=None):
     except Stopped:
         _trace(message, error="stopped")
         return
-    except SessionError as e:
-        log.error(f"No answer to '{request}': {e}")
-        _trace(message, error=str(e))
+    except Exception as e:
+        if isinstance(e, SessionError):
+            log.error(f"No answer to '{request}': {e}")
+        else:
+            log.exception(f"No answer to '{request}'")
+        _trace(message, error=str(e) or repr(e))
         answer = app.locales.translate("antigravity", "failed")
         feeling = "deflated"
     finally:

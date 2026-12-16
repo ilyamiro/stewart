@@ -1,3 +1,4 @@
+from concurrent.futures import Executor, Future
 import sys
 
 from api import app as api
@@ -25,3 +26,15 @@ def manager(lang):
             local = load_yaml(str(directory / f"locales/{lang}.yaml"))["commands"]
             result.add_from_config(load_yaml(str(shared)), local, directory.name)
     return result
+
+
+class Inline(Executor):
+    """An executor that runs what is submitted at once, on the thread that submits it."""
+
+    def submit(self, fn, /, *args, **kwargs):
+        future = Future()
+        try:
+            future.set_result(fn(*args, **kwargs))
+        except Exception as e:
+            future.set_exception(e)
+        return future
