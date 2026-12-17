@@ -1,7 +1,7 @@
 import functools
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, fields, replace
 from typing import List, Dict, Optional, Any, Set, Tuple, Callable
 
 import pymorphy3
@@ -152,39 +152,42 @@ def _fast_levenshtein(s1: str, s2: str, max_dist: int = 2) -> int:
     return prev[l1]
 
 
-class Command:
-    def __init__(self, keywords: List[str], action: str, synonyms: Dict[str, List[str]] = None, responses: List = None,
-                 parameters: Dict = None, continues: bool = False, equivalents: List = None, tts: bool = False,
-                 exact: bool = False, quantity: bool = False, yields: bool = False, show: Dict = None,
-                 plugin: Optional[str] = None, id: Optional[str] = None, repeatable: bool = False,
-                 follow_up: bool = True, answers: bool = False, taken_over: bool = True):
-        if synonyms is None:
-            synonyms = {}
-        if parameters is None:
-            parameters = {}
-        if responses is None:
-            responses = []
-        if equivalents is None:
-            equivalents = []
+def _said(default):
+    """A field of Command that commands.yaml (or a locale's entry) sets by its name, see Manager.add_from_config()."""
+    return field(default=default, metadata={"said": True})
 
-        self.keywords = [k.lower().strip() for k in keywords]
-        self.synonyms = {k.lower().strip(): [s.lower().strip() for s in v] for k, v in synonyms.items()}
-        self.responses = responses
-        self.action = action
-        self.parameters = parameters
-        self.continues = continues
-        self.equivalents = equivalents
-        self.answers = answers  # it answers what is asked: a leading "скажи", "tell me" belongs to it
-        self.tts = tts  # of a plugin written before actions returned app.Result: its action speaks for itself
-        self.exact = exact  # no fuzzy word matches and no negation before it (shutdown and the like)
-        self.quantity = quantity  # command accepts numbers, units, ordinals or durations in its context
-        self.yields = yields  # only names what another command of its action is about, see Manager._without_yielding()
-        self.show = show  # how the desktop app shows it, see api/shown.py
-        self.plugin = plugin  # whose action it runs: `core` or a plugin's name; None for a command made in code
-        self.id = id  # "<plugin>.<id in commands.yaml>", the same for all the phrases of one command
-        self.repeatable = repeatable  # "ещё" right after it says it again (a relative change: louder, next track)
-        self.follow_up = follow_up  # False: about the conversation itself (repeat, stop): no follow-up, not repeated
-        self.taken_over = taken_over  # False: a request handler (the agent) is not offered a request it understands
+
+@dataclass(eq=False)
+class Command:
+    """A phrase of a voice command (`keywords`, one of its `equivalents` each) and what it does."""
+    keywords: List[str]
+    action: str
+    synonyms: Dict[str, List[str]] = None  # single-word alternatives for a keyword
+    responses: List = None  # fixed answers, one picked at random
+    parameters: Dict = None  # passed to the action as command.parameters
+    continues: bool = _said(False)  # the free text said after it is its own (write in the diary ...)
+    equivalents: List = None  # the other phrases of the command, as lists of words
+    tts: bool = _said(False)  # of a plugin written before actions returned app.Result: its action speaks for itself
+    exact: bool = _said(False)  # no fuzzy word matches and no negation before it (shutdown and the like)
+    quantity: Any = _said(False)  # it accepts numbers, units, ordinals or durations in its context (a kind, or True)
+    yields: bool = _said(False)  # only names what another command of its action is about, see Manager._without_yielding()
+    show: Optional[Dict] = _said(None)  # how the desktop app shows it, see api/shown.py
+    plugin: Optional[str] = None  # whose action it runs: `core` or a plugin's name; None for a command made in code
+    id: Optional[str] = None  # "<plugin>.<id in commands.yaml>", the same for all the phrases of one command
+    repeatable: bool = _said(False)  # "ещё" right after it says it again (a relative change: louder, next track)
+    follow_up: bool = _said(True)  # False: about the conversation itself (repeat, stop): no follow-up, not repeated
+    answers: bool = False  # it answers what is asked: a leading "скажи", "tell me" belongs to it
+    taken_over: bool = _said(True)  # False: a request handler (the agent) is not offered a request it understands
+
+    def __post_init__(self):
+        self.keywords = [k.lower().strip() for k in self.keywords]
+        self.synonyms = {k.lower().strip(): [s.lower().strip() for s in v] for k, v in (self.synonyms or {}).items()}
+        if self.responses is None:
+            self.responses = []
+        if self.parameters is None:
+            self.parameters = {}
+        if self.equivalents is None:
+            self.equivalents = []
 
         self._all_words_set = set(self.keywords)
         self._synonym_to_key_map = {}
@@ -201,10 +204,8 @@ class Command:
         self._all_req_words = frozenset().union(*self._req_groups) if self._req_groups else frozenset()
 
     def copy(self, keywords):
-        return Command(keywords, self.action, self.synonyms, self.responses, self.parameters, self.continues,
-                       tts=self.tts, exact=self.exact, quantity=self.quantity, yields=self.yields,
-                       show=self.show, plugin=self.plugin, id=self.id, repeatable=self.repeatable,
-                       follow_up=self.follow_up, answers=self.answers, taken_over=self.taken_over)
+        """The same command said as `keywords`."""
+        return replace(self, keywords=keywords, equivalents=[])
 
     @property
     def action_key(self) -> str:
@@ -256,26 +257,17 @@ class CandidateMatch:
         self.score = (k_len * 1000) - (self.span * 10) + (50 if in_order else 0) - fuzzy_penalty - COMMAND_COST
 
 
-_VALIDATORS: Dict[str, Callable[[str, Optional[str]], bool]] = {}
-
-
-def register_validator(action: str, validator: Callable[[str, Optional[str]], bool]):
-    """Registers a payload predicate `validator(context, lang) -> bool` that gates `understood()` for `action`
-    (`<plugin>.<action>`)."""
-    _VALIDATORS[action] = validator
-
-
 class Manager:
     """
     `stem` gives a word without its ending (utils/lang/<lang>.py). Words of one stem stand for each other in
-    commands of several words, unless the command is `exact`.
+    commands of several words, unless the command is `exact`. `validators` holds, by action (`<plugin>.<action>`), the
+    predicate `validator(command=, context=, text=, lang=) -> bool` that gates `understood()` for its free text.
     """
     def __init__(self, stem: Callable[[str], str] = lambda word: word, lang: Optional[str] = None,
                  validators: Optional[Dict[str, Callable[[str, Optional[str]], bool]]] = None):
-        self.Command = Command
         self._stem = stem
         self.lang = lang
-        self._validators = _VALIDATORS if validators is None else validators
+        self.validators = {} if validators is None else validators
         self.commands: List[Command] = []
         self._commands_by_first_kw = {}
         self._all_first_words = set()
@@ -285,10 +277,10 @@ class Manager:
         self._words_by_len: Dict[int, List[str]] = {}
         self._words_by_stem: Dict[str, Set[str]] = {}
         self._words_of_command: Dict[tuple, Set[str]] = {}
-        self._query_cache: Dict[str, List] = {}
 
-    def find(self, request: str):
-        return self.find_algorithmic(request)
+    def find(self, request: str) -> list:
+        """The commands found in `request`, in order, each as [command, context]: see match()."""
+        return [[match.command, context] for match, context in self.match(request)[1]]
 
     def _rebuild_index(self):
         self._commands_by_first_kw = {}
@@ -299,7 +291,6 @@ class Manager:
         self._words_by_len = {}
         self._words_by_stem = {}
         self._words_of_command = {}
-        self._query_cache.clear()
 
         for idx, command in enumerate(self.commands):
             first_kw = command.keywords[0]
@@ -418,14 +409,10 @@ class Manager:
                 continue
             phrases = [p.split() for p in entry.get("phrases") or []]
             params = dict(entry.get("parameters") or {})
-            options = dict(responses=entry.get("responses") or [], synonyms=entry.get("synonyms") or {},
-                           answers=entry.get("answers", entry.get("tts", False)), tts=entry.get("tts", False),
-                           continues=entry.get("continues", False),
-                           exact=entry.get("exact", False), quantity=entry.get("quantity", False),
-                           yields=entry.get("yields", False),
-                           show=entry.get("show"), plugin=source or None, id=f"{source}.{cid}",
-                           repeatable=entry.get("repeatable", False), follow_up=entry.get("follow_up", True),
-                           taken_over=entry.get("taken_over", True))
+            options = {f.name: entry[f.name] for f in fields(Command) if f.metadata.get("said") and f.name in entry}
+            options.update(responses=entry.get("responses") or [], synonyms=entry.get("synonyms") or {},
+                           answers=entry.get("answers", entry.get("tts", False)), plugin=source or None,
+                           id=f"{source}.{cid}")
             if "parameter" not in entry:
                 built.append(Command(phrases[0], entry["action"], parameters=params, equivalents=phrases[1:],
                                      **options))
@@ -471,27 +458,10 @@ class Manager:
             tokens.append(Token(raw, clean, start, end, len(tokens)))
         return tokens
 
-    def find_algorithmic(self, request: str):
-        cached = self._query_cache.get(request)
-        if cached is not None:
-            return [[c[0], c[1]] for c in cached]
-
-        if not request or not request.strip():
-            return []
-
-        tokens, matches = self.match(request)
-        if not tokens:
-            return []
-
-        final_results = [[match.command, context] for match, context in matches]
-        if len(self._query_cache) < 1000:
-            self._query_cache[request] = [[c[0], c[1]] for c in final_results]
-        return final_results
-
     def match(self, request: str) -> Tuple[List[Token], List[Tuple[CandidateMatch, str]]]:
         """
         The tokens of `request` and the commands found in it, in order, each with its position (start/end
-        token index) and context; find() returns the same commands and contexts. Not cached.
+        token index) and context.
         """
         tokens, selected = self._match_raw(request)
         if not tokens:
@@ -839,7 +809,7 @@ class Manager:
         return match.exact_count == match.k_len and not any(t.index not in matched_set and t.clean in NEGATIONS for t in before)
 
     def _accepts(self, command: Command, context: str, text: str = "") -> bool:
-        validator = self._validators.get(command.action_key)
+        validator = self.validators.get(command.action_key)
         if validator is None:
             return True
         return bool(validator(command=command, context=context, text=text or context, lang=self.lang))

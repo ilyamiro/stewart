@@ -264,7 +264,8 @@ declines the unit for the active language ("twenty-one degrees" / "двадца�
 `UNITS` of `utils/lang/<lang>.py`.
 
 A voice command has an id. A phrase of two commands is logged as an error, and the command loaded later keeps it.
-`commands.yaml` says what each command does, once for all languages:
+`commands.yaml` says what each command does, once for all languages (a new key is a field of `Command` in
+`api/commands.py`, made with `_said()`):
 
 ```yaml
 weather:

@@ -1,6 +1,7 @@
 import threading
 import time
 import unittest
+from dataclasses import fields
 from unittest import mock
 
 from api.commands import Command, Manager
@@ -582,6 +583,19 @@ class InOrder(unittest.TestCase):
         self.run_request("закрой окно", close_window=close_window)
         message = [m for m in api.conversations.messages if m["type"] == "tool"][-1]
         self.assertEqual((message["parts"][0]["detail"], message["answer"]), ("Firefox", "Закрыто."))
+
+
+class Fields(unittest.TestCase):
+    def test_every_field_commands_yaml_sets_is_taken_from_it(self):
+        values = {"continues": True, "tts": True, "exact": True, "quantity": "percent", "yields": True,
+                  "show": {"icon": "gear"}, "repeatable": True, "follow_up": False, "taken_over": False}
+        self.assertEqual({f.name for f in fields(Command) if f.metadata.get("said")}, set(values))
+        commands = Manager(ru.stem)
+        commands.add_from_config({"x": {"action": "go", **values}}, {"x": {"phrases": ["поехали", "вперёд"]}}, "one")
+        for command in commands.commands:
+            self.assertEqual({key: getattr(command, key) for key in values}, values)
+            self.assertTrue(command.answers)  # as `tts`
+        self.assertEqual([c.keywords for c in commands.commands], [["поехали"], ["вперёд"]])
 
 
 class Names(unittest.TestCase):

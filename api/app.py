@@ -11,7 +11,7 @@ from utils.constants import DEFAULT_PLUGINS_DIR, USER_CONFIG_DIR, USER_PLUGINS_D
 from utils.lang import lang_helpers
 from utils.system import load_lang, load_yaml
 
-from .commands import Command, Manager, register_validator
+from .commands import Command, Manager
 from utils.conversations import Conversations
 from .events import Event, EventLogger
 from .locales import Locales
@@ -100,7 +100,7 @@ class AppAPI:
                 log.error(f"The action {name} is registered twice: the latter is kept")
             self.actions[name] = fn
             if accepts is not None:
-                register_validator(name, accepts)
+                self.manager.validators[name] = accepts
             return fn
         return register(func) if func is not None else register
 
