@@ -1,3 +1,4 @@
+"""Stewart's entry point: the command line options, then the assistant: voice or text, with the desktop app's server."""
 
 import json
 import logging
@@ -18,12 +19,12 @@ if admin():
     sys.exit()
 
 
-def parse_cli_early():
-    if "-h" in sys.argv or "--help" in sys.argv:
-        from utils import tools
-        listed = "".join(f"  --{tool} ...{' ' * max(1, 18 - len(tool))}A tool of the {plugin} plugin: stewart --{tool} for how\n"
-                         for tool, plugin in tools.names().items())
-        print(f"""Stewart Voice Assistant
+def print_help():
+    """Prints the usage, with the tools of the plugins."""
+    from utils import tools
+    listed = "".join(f"  --{tool} ...{' ' * max(1, 18 - len(tool))}A tool of the {plugin} plugin: stewart --{tool} for how\n"
+                     for tool, plugin in tools.names().items())
+    print(f"""Stewart Voice Assistant
 
 Usage: stewart [OPTIONS]
 
@@ -41,6 +42,12 @@ Environment Variables:
   STEWART_LANG            Language override (e.g. STEWART_LANG=en)
   STEWART_CONFIG_DIR      Custom configuration directory
 """)
+
+
+def handle_cli_options():
+    """Does what the options that do not start the assistant ask for, and exits; returns if there is none."""
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print_help()
         sys.exit(0)
 
     if "-v" in sys.argv or "--version" in sys.argv:
@@ -88,28 +95,29 @@ def set_lang_and_exit(lang):
     sys.exit(0)
 
 
-parse_cli_early()
+handle_cli_options()
 
 from app import App, greeting  # noqa: E402  (imported after the early CLI handling)
 from app.server import Server  # noqa: E402
 from gui.terminal import Terminal  # noqa: E402
-from api import app as iapp  # noqa: E402
+from api import app as app_api  # noqa: E402
 
 STARTUP_AUDIO_DONE = threading.Event()
 
 
 def trigger_startup_feedback(api, config):
+    """Plays the start-up sound and says the greeting, as `start-up` of the config says."""
     try:
-        startup_cfg = config.get("start-up", {})
-        voice_enable = startup_cfg.get("voice-enable", True)
-        sound_enable = startup_cfg.get("sound-enable", True)
+        startup_config = config.get("start-up", {})
+        voice_enable = startup_config.get("voice-enable", True)
+        sound_enable = startup_config.get("sound-enable", True)
 
-        sound_path = startup_cfg.get("sound-path", "data/sounds/startup.wav")
+        sound_path = startup_config.get("sound-path", "data/sounds/startup.wav")
         if not os.path.exists(sound_path):
             from utils.constants import DEFAULT_DATA_DIR
-            candidate = DEFAULT_DATA_DIR / "sounds/startup.wav"
-            if candidate.exists():
-                sound_path = str(candidate)
+            bundled_sound = DEFAULT_DATA_DIR / "sounds/startup.wav"
+            if bundled_sound.exists():
+                sound_path = str(bundled_sound)
 
         from audio.tts.playback import play_audio
 
@@ -120,7 +128,7 @@ def trigger_startup_feedback(api, config):
                 log.warning(f"Startup sound error: {e}")
 
         if voice_enable:
-            answers = startup_cfg.get("answers", [])
+            answers = startup_config.get("answers", [])
             if answers:
                 api.say_sync(greeting.expand(random.choice(answers), config["answers"]))
     except Exception as e:
@@ -130,10 +138,11 @@ def trigger_startup_feedback(api, config):
 
 
 def main():
+    """Starts the assistant, in voice mode if the microphone can be used, else in text mode."""
     try:
         enable_logging(True)
 
-        app = App(iapp)
+        app = App(app_api)
         server = Server(app)
         terminal = Terminal(app.api.events)
         config = app.api.config
