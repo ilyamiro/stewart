@@ -16,16 +16,16 @@ NOT_PROGRAMS = {"killall", "pkill", "gio", "bluetoothctl", "sudo", "serpantinum"
 
 @app.action
 def launch_app(command, context="", *, shown, **_):
-    cmd = command.parameters.get("command") or context
-    if not cmd:
+    program = command.parameters.get("command") or context
+    if not program:
         return
-    words = cmd if isinstance(cmd, list) else cmd.split()
+    words = program if isinstance(program, list) else program.split()
     view = views.opened(words)
     if view:
         shown.change(**view)
     elif not command.show:
         shown.change(icon="application", doing="Starting", done="Started", detail=words[0])
-    if not app.desktop.launch_app(cmd):
+    if not app.desktop.launch_app(program):
         raise RuntimeError(f"{words[0]} could not be started")
     address = next((word for word in words if word.startswith("http")), None)
     if address:
@@ -37,10 +37,10 @@ def programs() -> str:
     """The programs the voice commands start, the user's own included: "открой телеграм: Telegram"."""
     started = {}
     for command in app.manager.commands:
-        cmd = command.parameters.get("command")
-        if not cmd or app.find_action(command.action_key) is not launch_app:
+        program = command.parameters.get("command")
+        if not program or app.find_action(command.action_key) is not launch_app:
             continue
-        words = cmd if isinstance(cmd, list) else str(cmd).split()
+        words = program if isinstance(program, list) else str(program).split()
         if words and words[0] not in NOT_PROGRAMS:
             started.setdefault(" ".join(words), " ".join(command.keywords))
     if not started:

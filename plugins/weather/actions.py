@@ -31,10 +31,10 @@ def _wind(day: dict) -> str:
 
 @app.action
 def say_weather(**_):
-    data = fetch_weather()
-    if not data:
+    weather = fetch_weather()
+    if not weather:
         return app.Result(_t("unavailable"))
-    temperature, kind, today = data["temperature"], data["condition"], data["days"][0]
+    temperature, kind, today = weather["temperature"], weather["condition"], weather["days"][0]
     band = next(name for bound, name in BANDS[kind] if bound is None or temperature > bound)
     return app.Result(_t(f"report.{kind}.{band}", temperature=_degrees(temperature),
                          feels_like=_degrees(today["feels_like"]), wind=_wind(today)),
@@ -43,20 +43,20 @@ def say_weather(**_):
 
 @app.action
 def temperature(**_):
-    data = fetch_weather()
-    if not data:
+    weather = fetch_weather()
+    if not weather:
         return app.Result(_t("unavailable"))
-    value = data["temperature"]
+    value = weather["temperature"]
     category = next(name for bound, name in TEMPERATURE_CATEGORIES if bound is None or value <= bound)
     return app.Result(_t(f"temperature.{category}", temperature=_degrees(value)), detail=f"{value:.0f}°")
 
 
 @app.action
 def forecast(**_):
-    data = fetch_weather()
-    if not data or len(data["days"]) < 2:
+    weather = fetch_weather()
+    if not weather or len(weather["days"]) < 2:
         return app.Result(_t("unavailable"))
-    day = data["days"][1]
+    day = weather["days"][1]
     text = _t("forecast.tomorrow", condition=_t(f"forecast.condition.{day['condition']}"),
               max=_degrees(day["max"]), min=_degrees(day["min"]), wind=_wind(day))
     if day["pop"] >= PRECIPITATION_THRESHOLD:

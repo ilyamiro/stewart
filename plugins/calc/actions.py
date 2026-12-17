@@ -32,14 +32,14 @@ def _safe_eval(node):
     if isinstance(node, ast.Expression):
         return _safe_eval(node.body)
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-        val = float(node.value)
-        return val if math.isfinite(val) else None
+        number = float(node.value)
+        return number if math.isfinite(number) else None
     if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
         operand = _safe_eval(node.operand)
         if operand is None:
             return None
-        res = _UNARY_OPS[type(node.op)](operand)
-        return res if _is_real_finite(res) else None
+        result = _UNARY_OPS[type(node.op)](operand)
+        return result if _is_real_finite(result) else None
     if isinstance(node, ast.BinOp):
         left = _safe_eval(node.left)
         right = _safe_eval(node.right)
@@ -49,16 +49,16 @@ def _safe_eval(node):
             if abs(right) > _MAX_EXPONENT:
                 raise ValueError("exponent too large")
             try:
-                res = left ** right
+                result = left ** right
             except OverflowError:
                 return None
-            return res if _is_real_finite(res) else None
+            return result if _is_real_finite(result) else None
         if type(node.op) in _BIN_OPS:
             try:
-                res = _BIN_OPS[type(node.op)](left, right)
+                result = _BIN_OPS[type(node.op)](left, right)
             except OverflowError:
                 return None
-            return res if _is_real_finite(res) else None
+            return result if _is_real_finite(result) else None
     raise ValueError("unsupported expression")
 
 
@@ -181,18 +181,18 @@ def evaluate_expression(text: str, lang: str | None = None, *, require_op: bool 
         r"\s*(?:квадратный\s+корень|корень|square\s+root|sqrt)\s+(?:из|of)?\s*(?:(минус|minus|-)\s*)?(\d+(?:\.\d+)?)\s*", s
     )
     if sqrt_match:
-        val = float(sqrt_match.group(2))
+        value = float(sqrt_match.group(2))
         if sqrt_match.group(1):
             return None
-        return math.sqrt(val)
+        return math.sqrt(value)
 
     # Percentage: "15 процентов от 240" / "15% от 240" / "15 percent of 240" / "15% of 240"
     pct_match = re.fullmatch(
         r"\s*(-?\d+(?:\.\d+)?)\s*(?:%|процент[а-я]*|percent)\s+(?:от|of)\s+(-?\d+(?:\.\d+)?)\s*", s
     )
     if pct_match:
-        res = float(pct_match.group(1)) / 100.0 * float(pct_match.group(2))
-        return res if _is_real_finite(res) else None
+        result = float(pct_match.group(1)) / 100.0 * float(pct_match.group(2))
+        return result if _is_real_finite(result) else None
 
     # Multi-word operators before single-word ones.
     replacements = (

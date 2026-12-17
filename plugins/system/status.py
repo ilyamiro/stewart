@@ -9,11 +9,11 @@ from api import app
 def _sysinfo() -> dict | None:
     """Reads one sysinfo JSON sample from serpantinum-core, or None if unavailable."""
     try:
-        res = sp.run(["serpantinum-core", "sysinfo"], check=False, capture_output=True, text=True, timeout=10)
-        if res.returncode != 0:
+        completed = sp.run(["serpantinum-core", "sysinfo"], check=False, capture_output=True, text=True, timeout=10)
+        if completed.returncode != 0:
             return None
-        data = json.loads(res.stdout)
-        return data if isinstance(data, dict) else None
+        info = json.loads(completed.stdout)
+        return info if isinstance(info, dict) else None
     except (OSError, sp.SubprocessError, ValueError):
         return None
 
@@ -83,8 +83,8 @@ def _read_network_state(timeout: float = 5.0) -> dict | None:
     if not line or not line.strip():
         return None
     try:
-        data = json.loads(line)
-        return data if isinstance(data, dict) else None
+        sample = json.loads(line)
+        return sample if isinstance(sample, dict) else None
     except ValueError:
         return None
 

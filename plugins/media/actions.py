@@ -72,36 +72,36 @@ def stream(command, **_):
 
 @app.action
 def mute_volume(command, **_):
-    cmd = command.parameters.get("command", "toggle")
-    value = "1" if cmd == "mute" else ("0" if cmd == "unmute" else "toggle")
+    mode = command.parameters.get("command", "toggle")
+    value = "1" if mode == "mute" else ("0" if mode == "unmute" else "toggle")
     if shutil.which("wpctl"):
         _run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", value)
     elif shutil.which("pactl"):
         _run("pactl", "set-sink-mute", "@DEFAULT_SINK@", value)
     elif shutil.which("amixer"):
-        _run("amixer", "set", "Master", cmd)
+        _run("amixer", "set", "Master", mode)
 
 
 @app.action
 def volume(command, context="", **_):
-    cmd, num = parse_level_change(command.parameters.get("command", "set"), context, app.lang_utils)
-    if cmd == "set" and num is None:
+    mode, num = parse_level_change(command.parameters.get("command", "set"), context, app.lang_utils)
+    if mode == "set" and num is None:
         return volume_get()
 
     step = num
 
     ran = False
     if shutil.which("wpctl"):
-        target = {"up": f"{step}%+", "down": f"{step}%-"}.get(cmd, f"{num}%")
+        target = {"up": f"{step}%+", "down": f"{step}%-"}.get(mode, f"{num}%")
         ran = bool(_run("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", target))  # capped at 100%, like Serpantinum
     elif shutil.which("pactl"):
-        target = {"up": f"+{step}%", "down": f"-{step}%"}.get(cmd, f"{num}%")
+        target = {"up": f"+{step}%", "down": f"-{step}%"}.get(mode, f"{num}%")
         ran = bool(_run("pactl", "set-sink-volume", "@DEFAULT_SINK@", target))
     elif shutil.which("amixer"):
-        target = f"{num}%" if cmd == "set" else f"{step}%{'+' if cmd == 'up' else '-'}"
+        target = f"{num}%" if mode == "set" else f"{step}%{'+' if mode == 'up' else '-'}"
         ran = bool(_run("amixer", "set", "Master", target))
 
-    detail = {"up": f"+{step}%", "down": f"−{step}%"}.get(cmd, f"{num}%")
+    detail = {"up": f"+{step}%", "down": f"−{step}%"}.get(mode, f"{num}%")
     return app.Result(None if ran else app.locales.translate("media", "volume.unavailable"), detail=detail)
 
 
