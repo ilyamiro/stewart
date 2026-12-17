@@ -9,6 +9,8 @@ from gui import animation
 
 
 class Terminal:
+    """Prints the conversation's messages, or hands them to the animation."""
+
     def __init__(self, events):
         self._shown = set()  # the ids of the messages shown: a changed one comes again
         events.subscribe(self._on_event)
@@ -16,7 +18,7 @@ class Terminal:
     @staticmethod
     def animate():
         """Draws the animation in the terminal from now on, in place of the lines."""
-        threading.Thread(target=animation.animation, daemon=True, name="Animation").start()
+        threading.Thread(target=animation.run, daemon=True, name="Animation").start()
 
     def _on_event(self, event):
         if event.type != "message" or event.details["message"]["id"] in self._shown:

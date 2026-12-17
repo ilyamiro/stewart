@@ -1,3 +1,4 @@
+"""The terminal animation: a ring that pulses with Stewart's state, with the latest request and answer under it."""
 import functools
 import math
 import shutil
@@ -8,8 +9,7 @@ import textwrap
 import re
 import logging
 
-# Enhanced visual elements
-GRADIENT_CHARS = ['░', '▒', '▓', '█', '█']  # Added extra █ for more solid sections
+GRADIENT_CHARS = ['░', '▒', '▓', '█', '█']
 COLORS = [
     '\033[38;5;53m',   # Dark purple
     '\033[38;5;54m',   # Medium purple
@@ -18,10 +18,8 @@ COLORS = [
     '\033[38;5;183m',  # Light purple/pink
 ]
 
-# BG_COLOR = '\033[48;2;0;0;0m'
 RESET_COLOR = '\033[0m'
 
-# Enhanced ASCII art with more detail
 ASCII_ART = [
     "  █████████ ",
     " ███░░░░░███",
@@ -94,15 +92,6 @@ def get_conversation_state():
         return dict(_conversation_state)
 
 
-def reset_conversation():
-    """Reset the conversation state."""
-    with _state_lock:
-        _conversation_state["user_text"] = ""
-        _conversation_state["assistant_text"] = ""
-        _conversation_state["user_timestamp"] = 0.0
-        _conversation_state["assistant_timestamp"] = 0.0
-
-
 def strip_ansi(text: str) -> str:
     """Return text stripped of ANSI escape sequences."""
     return ANSI_REGEX.sub('', text)
@@ -116,7 +105,6 @@ def pad_row(content: str, width: int, left_margin: int) -> str:
     return left_pad + content + right_pad
 
 
-# Particles for additional visual effects
 class Particle:
     def __init__(self, x, y, vx, vy, life):
         self.x = x
@@ -133,7 +121,6 @@ def get_terminal_size():
 
 
 def get_point_gradient(distance, target_radius, thickness=2.0):
-    # Increased thickness for more visible circle
     distance_from_line = abs(distance - target_radius)
     if distance_from_line > thickness:
         return -1
@@ -147,21 +134,18 @@ def is_point_in_circle(x, y, center_x, center_y, radius, current_angle, arc_leng
     adjusted_x = x * (5 / 12)
     adjusted_center_x = center_x * (5 / 12)
 
-    # Calculate distance from center
     distance = math.sqrt((adjusted_x - adjusted_center_x) ** 2 + (y - center_y) ** 2)
     gradient_index = get_point_gradient(distance, radius, thickness=2.0)
 
     if gradient_index < 0:
         return None
 
-    # Calculate angle of point
     point_angle = math.degrees(math.atan2(y - center_y, adjusted_x - adjusted_center_x))
     point_angle = (point_angle + 360) % 360
 
     if arc_length >= 360:
         return gradient_index
 
-    # Check if point is in visible arc
     start_angle = current_angle
     end_angle = (start_angle + arc_length) % 360
 
@@ -203,7 +187,6 @@ def overlay_ascii_art(screen, center_x, center_y, ascii_art, pulse):
     start_y = center_y - ascii_height // 2
     start_x = center_x - ascii_width // 2
 
-    # Add pulsing effect to the text
     intensity = abs(math.sin(pulse)) * 0.7 + 0.3  # Range from 0.3 to 1.0
     color_index = int(intensity * (len(COLORS) - 1))
 
@@ -221,21 +204,18 @@ def overlay_ascii_art(screen, center_x, center_y, ascii_art, pulse):
 
 
 def update_particles(particles, center_x, center_y, width, height):
-    # Update particle positions and remove dead ones
     updated_particles = []
     for p in particles:
         p.x += p.vx
         p.y += p.vy
         p.life -= 1
 
-        # Apply gravity towards center
         dx = center_x - p.x
         dy = center_y - p.y
         dist = max(1, math.sqrt(dx * dx + dy * dy))
         p.vx += dx / dist * 0.05
         p.vy += dy / dist * 0.05
 
-        # Add friction to slow down particles
         p.vx *= 0.98
         p.vy *= 0.98
 
@@ -246,7 +226,6 @@ def update_particles(particles, center_x, center_y, width, height):
 
 
 def render_particles(screen, particles):
-    # Render particles with fading effect
     for p in particles:
         x, y = int(p.x), int(p.y)
         if 0 <= y < len(screen) and 0 <= x < len(screen[0]):
@@ -257,20 +236,16 @@ def render_particles(screen, particles):
 
 
 def spawn_particles(particles, center_x, center_y, angle, radius=None, count=3):
-    # Spawn new particles at the ends of the arc
     if radius is None:
         radius = min(center_y, center_x) // 3 * 1.3
 
     for _ in range(count):
-        # Convert angles to radians for particle spawning
         for spawn_angle in [angle, (angle + 180) % 360]:
             rad_angle = math.radians(spawn_angle)
 
-            # Position particles at the arc edges
             x = center_x + math.cos(rad_angle) * radius * (12 / 5)  # Adjust for aspect ratio
             y = center_y + math.sin(rad_angle) * radius
 
-            # Add some randomness to velocity
             speed = random.uniform(0.5, 1.5)
             vx = math.cos(rad_angle) * speed + random.uniform(-0.3, 0.3)
             vy = math.sin(rad_angle) * speed + random.uniform(-0.3, 0.3)
@@ -295,7 +270,6 @@ def build_conversation_lines(width: int, height: int):
     if height >= 22:
         conv_lines.append(f"\033[38;5;54m{'─' * max_text_width}\033[0m")
 
-    # User speech section
     user_label = "\033[1;38;5;183mYou:\033[0m "
     user_prefix_len = 5
     if user_text:
@@ -311,7 +285,6 @@ def build_conversation_lines(width: int, height: int):
     if height >= 24:
         conv_lines.append("")
 
-    # Voice assistant response section
     asst_label = "\033[1;38;5;129mStewart:\033[0m "
     asst_prefix_len = 9
     max_asst_lines = 4 if height >= 30 else 3
@@ -330,7 +303,8 @@ def build_conversation_lines(width: int, height: int):
     return conv_lines, margin
 
 
-def animation():
+def run():
+    """Draws the animation until the program ends."""
     global _animation_active
     _animation_active = True
     particles = []
@@ -348,7 +322,6 @@ def animation():
             width = max(24, width)
             height = max(12, height)
 
-            # Build conversation overlay lines for bottom display
             conv_lines, margin = build_conversation_lines(width, height)
             num_text_lines = len(conv_lines)
             start_text_y = height - num_text_lines - 1
@@ -358,7 +331,6 @@ def animation():
             center_y = max(5, available_height // 2)
             radius = max(5.8, min(available_height - 3, width // 2) / 3.0 * 1.15)
 
-            # Create a new screen with background color
             screen = [[" " for _ in range(width)] for _ in range(height)]
 
             # Draw the arc (the visible part of the ring, as in is_point_in_circle)
@@ -375,7 +347,6 @@ def animation():
                 if visible:
                     screen[y][x] = f"{COLORS[gradient_index]}{GRADIENT_CHARS[gradient_index]}{RESET_COLOR}"
 
-            # Update and render particles
             frame_count += 1
             if frame_count % 3 == 0:  # Spawn particles every few frames
                 particles = spawn_particles(particles, center_x, center_y, angle, radius)
@@ -383,11 +354,9 @@ def animation():
             particles = update_particles(particles, center_x, center_y, width, height)
             render_particles(screen, particles)
 
-            # Draw the ASCII art with pulsing effect
             pulse += 0.1
             overlay_ascii_art(screen, center_x, center_y, ASCII_ART, pulse)
 
-            # Overlay conversation text at the bottom
             for i, line in enumerate(conv_lines):
                 target_y = start_text_y + i
                 if 0 <= target_y < height:
@@ -400,10 +369,8 @@ def animation():
                 drawn_size = (width, height)
             print('\033[?25l', end='')
 
-            # Render the frame
             print('\033[H' + '\n'.join(''.join(row) for row in screen), end='', flush=True)
 
-            # Update animation parameters
             angle = (angle - 5) % 360  # Rotation speed for smooth effect
             arc_length += direction * 3  # Arc length changes
 
