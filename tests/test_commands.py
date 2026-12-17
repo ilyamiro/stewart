@@ -431,7 +431,7 @@ class Asleep(unittest.TestCase):
     def test_listens_falls_asleep_and_is_called(self):
         """The microphone is prepared once; a call with a request runs it, one without is answered."""
         stt = mock.Mock(backend="parakeet")
-        with mock.patch.object(assistant, "stt", None), mock.patch.object(assistant, "recognition") as recognition, \
+        with mock.patch.object(assistant, "stt", None), mock.patch.object(assistant, "listen_until_asleep") as recognition, \
                 mock.patch.object(assistant, "wait_for_wake", side_effect=["открой ютуб", "", StopIteration]), \
                 mock.patch.object(assistant, "handle") as handle, mock.patch.object(api, "say") as say:
             with self.assertRaises(StopIteration):

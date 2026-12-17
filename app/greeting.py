@@ -10,6 +10,7 @@ from api.services.weather import fetch_weather
 
 
 def part_of_day(hour: int) -> str:
+    """The key of `answers.part_of_day` for the hour: night, morning, afternoon or evening."""
     if hour <= 3:
         return "night"
     if hour <= 12:

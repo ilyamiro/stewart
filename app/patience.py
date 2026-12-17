@@ -33,6 +33,7 @@ class Held:
         self._patience = 0.0
 
     def add(self, text):
+        """Adds what was heard, and decides how long to wait for more."""
         if self._is_called(text) and not self._is_called(self.text):
             self.text = ""  # other talk before the user turned to Stewart
         self.text = f"{self.text} {text}".strip()
@@ -51,6 +52,7 @@ class Held:
         return self._waited >= self._patience + (MAX_NOISE if sound and self._patience else 0)
 
     def take(self) -> str:
+        """What was held, which is then no longer held."""
         text, self.text = self.text, ""
         return text
 
@@ -65,6 +67,7 @@ class Held:
         return self.app.wake.called(head)
 
     def _needed(self) -> float:
+        """Seconds of silence to wait for more words after the text held."""
         app = self.app
         patience = app.config["settings"]["patience"]
         request = app.wake.request(self.text)

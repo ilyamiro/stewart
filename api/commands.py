@@ -438,7 +438,7 @@ class Manager:
         return set(self._all_known_words)
 
     @staticmethod
-    def _tokenize(request: str) -> List[Token]:
+    def tokenize(request: str) -> List[Token]:
         tokens = []
         for m in re.finditer(r"[^\s,!?;:()[\]{}\"`~*.—–]+", request):
             raw = m.group(0)
@@ -485,7 +485,7 @@ class Manager:
 
     def _match_raw(self, request: str) -> Tuple[List[Token], List[CandidateMatch]]:
         """The tokens of `request` and the commands selected in it, before corrections and conjunctions are resolved."""
-        tokens = self._tokenize(request)
+        tokens = self.tokenize(request)
         if not tokens:
             return [], []
 

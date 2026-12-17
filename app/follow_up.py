@@ -16,12 +16,12 @@ _MORE_WORDS = {"ещё", "еще", "опять", "more", "again"}
 
 def resolve(request: str, last, manager, is_quantity, triggers) -> str:
     """What `request` says as a follow-up to the command `last`, or `request` itself if it is none."""
-    tokens = wake.without(manager._tokenize(request), triggers)
+    tokens = wake.without(manager.tokenize(request), triggers)
     if not tokens:
         return request
     words = [t.clean for t in tokens]
 
-    # 1. "ещё" / "ещё на 10" / "a bit more" after a relative adjustment (volume, brightness, track, workspace).
+    # "ещё" / "ещё на 10" / "a bit more" after a relative adjustment (volume, brightness, track, workspace).
     if last.repeatable and last.parameters.get("command") != "set" and any(w in _MORE_WORDS for w in words):
         kind = last.quantity if isinstance(last.quantity, str) else None
         if all(w in _MORE_WORDS or filler(w) or (last.quantity and is_quantity(w, kind)) for w in words):
@@ -29,19 +29,19 @@ def resolve(request: str, last, manager, is_quantity, triggers) -> str:
             base = " ".join(last.keywords)
             return f"{base} {' '.join(extras)}".strip() if extras else base
 
-    # 2. "и телеграм" / "то же самое для браузера" / "and the same for telegram".
+    # "и телеграм" / "то же самое для браузера" / "and the same for telegram".
     if len(last.keywords) >= 2:
         for cue in _SAME_CUES:
-            clen = len(cue)
-            if len(words) > clen and tuple(words[:clen]) == cue:
-                rest = tokens[clen:]
+            cue_length = len(cue)
+            if len(words) > cue_length and tuple(words[:cue_length]) == cue:
+                rest = tokens[cue_length:]
                 while rest and (rest[0].clean in ("для", "с", "for", "with") or filler(rest[0].clean)):
                     rest = rest[1:]
                 if not rest:
                     continue
                 rewritten = f"{last.keywords[0]} {' '.join(t.text for t in rest)}"
-                r_tokens, r_matches = manager.match(rewritten)
-                if (r_matches and not any(m.command.exact for m, _ in r_matches)
-                        and manager.understood(r_tokens, r_matches, is_quantity)):
+                rewritten_tokens, rewritten_matches = manager.match(rewritten)
+                if (rewritten_matches and not any(match.command.exact for match, _ in rewritten_matches)
+                        and manager.understood(rewritten_tokens, rewritten_matches, is_quantity)):
                     return rewritten
     return request

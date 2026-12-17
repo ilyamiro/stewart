@@ -334,7 +334,7 @@ class Listening(unittest.TestCase):
         with mock.patch.object(api.events, "_subscribers", [events.append]), mock.patch.object(assistant, "stt", stt), \
                 mock.patch.object(assistant, "heard"), mock.patch.object(assistant, "running", True, create=True), \
                 mock.patch.object(assistant, "last_time", time.time(), create=True):
-            assistant.recognition()
+            assistant.listen_until_asleep()
         self.assertEqual([e.details for e in events if e.type == "status"], [{"mic": "listening"}])
         self.assertEqual([e.details["text"] for e in events if e.type == "partial"], ["открой", "открой телеграм", ""])
 

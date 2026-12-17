@@ -38,11 +38,7 @@ def remove(request, triggers, is_command) -> tuple:
     (the wake word said, the request without it), or ("blank", "blank") if `request` has none. `is_command(word)`
     tells whether an interjection before the wake word is a command ("стоп, Стюарт").
     """
-    req_clean = request.strip().lower()
-    if not req_clean:
-        return "blank", "blank"
-
-    tokens = req_clean.split()
+    tokens = request.strip().lower().split()
     if not tokens:
         return "blank", "blank"
 
@@ -57,19 +53,19 @@ def remove(request, triggers, is_command) -> tuple:
 
     clean_tokens = [tok.strip(EDGE_PUNCT) for tok in tokens]
 
-    # Check multi-word and single-word triggers on whole tokens (no substring hits inside words).
+    # Triggers are matched on whole tokens, never inside words.
     for trigger in triggers:
-        trig_words = trigger.split()
-        tlen = len(trig_words)
-        if tlen <= len(clean_tokens) and clean_tokens[:tlen] == trig_words:
-            return trigger, _after(tokens[tlen:])
+        trigger_words = trigger.split()
+        length = len(trigger_words)
+        if length <= len(clean_tokens) and clean_tokens[:length] == trigger_words:
+            return trigger, _after(tokens[length:])
 
     for trigger in triggers:
-        trig_words = trigger.split()
-        tlen = len(trig_words)
-        for i in range(1, len(clean_tokens) - tlen + 1):
-            if clean_tokens[i:i + tlen] == trig_words:
-                after = _after(tokens[i + tlen:])
+        trigger_words = trigger.split()
+        length = len(trigger_words)
+        for i in range(1, len(clean_tokens) - length + 1):
+            if clean_tokens[i:i + length] == trigger_words:
+                after = _after(tokens[i + length:])
                 if after:
                     return trigger, after
                 return trigger, _after(tokens[:i])
@@ -80,8 +76,8 @@ def remove(request, triggers, is_command) -> tuple:
             if " " in trigger:
                 continue
             if abs(len(first) - len(trigger)) <= 2:
-                d = fast_damerau_levenshtein(first, trigger, max_dist=2)
-                if d <= 1 or (len(trigger) >= 6 and d <= 2):
+                distance = fast_damerau_levenshtein(first, trigger, max_dist=2)
+                if distance <= 1 or (len(trigger) >= 6 and distance <= 2):
                     return trigger, _after(tokens[1:])
 
     return "blank", "blank"

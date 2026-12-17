@@ -1,3 +1,4 @@
+"""The assistant loop: listens or reads text, finds the commands in a request, runs their actions and says the results."""
 import concurrent.futures
 import functools
 import inspect
@@ -55,7 +56,7 @@ class App:
         self.wake = wake.Wake(self.config, self._understood)
 
     def start(self):
-        """Loads plugins and the command set; call once before run()."""
+        """Loads plugins and the command set; call once before listen() or type_in()."""
         self.api.load_plugins()
         self.api.add_commands("core", load_yaml(str(DEFAULT_CONFIG_DIR / "commands.yaml")), self.config.get("commands"))
         for builtin in (self.protocol, self.stop, self.repeat, self.repeat_answer, self.grammar_restrict, self.sleep):
@@ -105,7 +106,7 @@ class App:
             self.running = True
             self.last_time = time.time()
             self.stt.flush()
-            self.recognition()
+            self.listen_until_asleep()
             asleep = time.time()
             request = self.wait_for_wake()
             if request:
@@ -121,18 +122,19 @@ class App:
             stt_config["speech-mode-restricted"] = False
             self.stt.switch_to_unrestricted()
         if stt_config.get("speech-mode-restricted", False) and getattr(self.stt, "backend", "vosk") == "vosk":
-            grammar_path = self.get_or_create_grammar_file()
+            grammar_path = self.write_grammar_file()
             self.stt.switch_to_restricted(str(grammar_path))
             log.info(f"Initialized Vosk STT in restricted grammar mode from: {grammar_path}")
         self.stt.set_command_vocabulary(self.api.manager, triggers=wake.words(self.config))
 
-    def _show_voice(self, data, speaking):
+    def _show_voice(self, audio, speaking):
         """Shows in the desktop app how loud the user speaks, and once that they have stopped."""
         if speaking or self._voice_shown:
-            self.api.events.publish("voice", bands=bands(data) if speaking else [])
+            self.api.events.publish("voice", bands=bands(audio) if speaking else [])
         self._voice_shown = speaking
 
-    def recognition(self):
+    def listen_until_asleep(self):
+        """Hears and handles requests until `inactivity-threshold` seconds pass without one, or "sleep"."""
         was_speaking = False
         early = self._early_execution_enabled()
         api = self.api
@@ -143,17 +145,17 @@ class App:
         stt_partial = getattr(stt, "partial", None)
         early_cmds = self.early
         held = Held(self)
-        heard = ""
+        shown_partial = ""
         api.events.publish("status", mic="listening")
         try:
             while self.running:
                 if time.time() - self.last_time > self.config["settings"]["inactivity-threshold"]:
                     self.running = False
-                data = stream_read(CHUNK, exception_on_overflow=False)
+                audio = stream_read(CHUNK, exception_on_overflow=False)
 
                 if api.is_speaking:
                     was_speaking = True
-                    self._show_voice(data, False)
+                    self._show_voice(audio, False)
                     continue
                 elif was_speaking:
                     was_speaking = False
@@ -161,9 +163,9 @@ class App:
                         stt_flush()
                     continue
 
-                for text in stt_listen(data):
+                for text in stt_listen(audio):
                     held.add(text)
-                self._show_voice(data, stt.hearing)
+                self._show_voice(audio, stt.hearing)
                 words = stt_partial() if stt_partial is not None else None
                 # Whisper on a processor has no partial transcripts; it hears speech, not any sound.
                 if held.is_over(CHUNK / SAMPLE_RATE, stt.hearing if words is None else words, stt.hearing):
@@ -174,8 +176,8 @@ class App:
                     partial = f"{held.text} {words or ''}".strip()
                     if early:
                         early_cmds.update(partial)
-                if partial != heard:
-                    heard = partial
+                if partial != shown_partial:
+                    shown_partial = partial
                     api.events.publish("partial", text=partial)
         finally:
             self._show_voice(b"", False)
@@ -183,7 +185,7 @@ class App:
 
     def wait_for_wake(self) -> str:
         """
-        After run() ended by inactivity or "sleep": listens until the user calls, and returns the request said
+        After listen_until_asleep() ended by inactivity or "sleep": listens until the user calls, and returns the request said
         along with the wake word ("" if none). With the wake word disabled, any speech is a call.
         """
         self.api.events.publish("status", mic="asleep")
@@ -193,26 +195,26 @@ class App:
         buffer = b""
         stt.flush()
         while True:
-            data = stt.stream.read(1024 if need_wake_word else 512, exception_on_overflow=False)
+            audio = stt.stream.read(1024 if need_wake_word else 512, exception_on_overflow=False)
             if self.api.is_speaking:
                 was_speaking = True
                 buffer = b""
-                self._show_voice(data, False)
+                self._show_voice(audio, False)
             elif was_speaking:
                 was_speaking = False
                 stt.flush()
             elif need_wake_word:
-                for text in stt.listen(data):
+                for text in stt.listen(audio):
                     trigger, request = self.wake.remove(text)
                     if trigger != "blank":
-                        self._show_voice(data, False)
+                        self._show_voice(audio, False)
                         return request
-                self._show_voice(data, stt.hearing)
-            elif stt.vad(data):
-                buffer += data
-                self._show_voice(data, True)
+                self._show_voice(audio, stt.hearing)
+            elif stt.vad(audio):
+                buffer += audio
+                self._show_voice(audio, True)
             else:
-                self._show_voice(data, False)
+                self._show_voice(audio, False)
                 if len(buffer) > 6000 and stt.check_speaker(buffer):
                     return ""
                 buffer = b""
@@ -252,13 +254,7 @@ class App:
         message = self.api.conversations.add("user", text=raw_request.strip(), trace=initial_trace,
                                              **({"via": via} if via else {}))
         self.api.handling(message)
-        runs = []  # (command, Shown, future of its action) in the order said
-        for ran in early:
-            shown = ran.shown or Shown(self.api.conversations, ran.command)
-            message = shown.add("running")
-            future = ran.future if ran.shown else self._ended()
-            self._show_result(message, future)
-            runs.append((ran.command, shown, future))
+        runs = self._show_early_runs(early)  # (command, Shown, future of its action) in the order said
 
         parsed = self._parse(request, early)
         self.api.trace(commands=[" ".join(match.command.keywords) for match, _ in parsed.matches],
@@ -276,22 +272,10 @@ class App:
 
         if commands:
             self.last_time = time.time()
-            last_cmd = commands[-1][0]
-            if not last_cmd.exact and not last_cmd.continues and last_cmd.follow_up:
-                self._last_command = (last_cmd, time.monotonic())
-
-            last = next((future for _, _, future in reversed(runs) if future is not None), None)
-            for command, context, said in remaining:
-                shown = Shown(self.api.conversations, command, said)
-                message = shown.add("running")
-                future = self.do([command, context], request=said, shown=shown, after=last)
-                self._show_result(message, future)
-                runs.append((command, shown, future))
-                last = future or last
-            if last is None:
-                self._confirm(runs)
-            else:  # each action waits for the one before it: once the last has ended, they all have
-                last.add_done_callback(lambda _: self._confirm(runs))
+            last_command = commands[-1][0]
+            if not last_command.exact and not last_command.continues and last_command.follow_up:
+                self._last_command = (last_command, time.monotonic())
+            self._run_commands(remaining, runs)
 
         elif self.config["settings"]["react-no-command"]:
             self._last_command = None
@@ -302,14 +286,40 @@ class App:
 
         self.api.events.trim(self.config["settings"]["max-history-length"])
 
+    def _show_early_runs(self, early) -> list:
+        """Shows the commands that ran before the utterance ended; returns them as (command, Shown, future)."""
+        runs = []
+        for ran in early:
+            shown = ran.shown or Shown(self.api.conversations, ran.command)
+            message = shown.add("running")
+            future = ran.future if ran.shown else self._ended()
+            self._show_result(message, future)
+            runs.append((ran.command, shown, future))
+        return runs
+
+    def _run_commands(self, remaining, runs):
+        """Starts the actions of `remaining` (command, context, said) one after another, and says what they came to."""
+        last = next((future for _, _, future in reversed(runs) if future is not None), None)
+        for command, context, said in remaining:
+            shown = Shown(self.api.conversations, command, said)
+            message = shown.add("running")
+            future = self.do([command, context], request=said, shown=shown, after=last)
+            self._show_result(message, future)
+            runs.append((command, shown, future))
+            last = future or last
+        if last is None:
+            self._confirm(runs)
+        else:  # each action waits for the one before it: once the last has ended, they all have
+            last.add_done_callback(lambda _: self._confirm(runs))
+
     def _with_follow_up(self, request: str) -> str:
         """Resolves short follow-ups to the previous voice command ("и телеграм", "same for browser", "ещё на 10")."""
         if not self._last_command or self._understood(request):
             return request
-        last_cmd, when = self._last_command
-        if time.monotonic() - when > follow_up.WINDOW:
+        last_command, said_at = self._last_command
+        if time.monotonic() - said_at > follow_up.WINDOW:
             return request
-        return follow_up.resolve(request, last_cmd, self.api.manager, self.api.lang_utils.is_quantity,
+        return follow_up.resolve(request, last_command, self.api.manager, self.api.lang_utils.is_quantity,
                                  wake.words(self.config))
 
     def _in_right_layout(self, request) -> str:
@@ -322,6 +332,7 @@ class App:
         return request
 
     def _understood(self, request) -> bool:
+        """Whether the commands found in `request` account for all of it."""
         return self._parse(request).understood
 
     def _parse(self, request, early=()):
@@ -401,14 +412,14 @@ class App:
         such action. `shown` is how the desktop app shows it: the action is given it too if it takes `shown`, and what
         it returns is added to it.
         """
-        cmd_obj = command[0]
-        ctx = command[1] if (len(command) > 1 and command[1]) else request
-        action = self.api.find_action(cmd_obj.action_key)
+        matched = command[0]
+        context = command[1] if (len(command) > 1 and command[1]) else request
+        action = self.api.find_action(matched.action_key)
         if not action:
-            log.warning(f"Action '{cmd_obj.action}' not found")
+            log.warning(f"Action '{matched.action}' not found")
             return None
-        shown = shown or Shown(self.api.conversations, cmd_obj, request)
-        arguments = {"command": cmd_obj, "context": ctx}
+        shown = shown or Shown(self.api.conversations, matched, request)
+        arguments = {"command": matched, "context": context}
         if _takes(action, "shown"):
             arguments["shown"] = shown
 
@@ -425,13 +436,13 @@ class App:
             return result
         return submit_logged(self._action_executor, run, **arguments)
 
-    def get_or_create_grammar_file(self) -> Path:
-        """Vosk's restricted grammar, rebuilt every time: a file kept from an older command set lacks the newer words."""
+    def write_grammar_file(self) -> Path:
+        """Writes Vosk's restricted grammar, anew every time: a file kept from an older command set lacks the newer words."""
         lang = self.lang
         triggers = wake.words(self.config)
         restricted_add = self.config.get("audio", {}).get("stt", {}).get("restricted-add-line", "") or ""
-        rec_str = self.api.manager.construct_recognizer_string()
-        content = '["' + " ".join(triggers) + ((" " + restricted_add.strip()) if restricted_add.strip() else "") + ((" " + rec_str.strip()) if rec_str.strip() else "") + '"]'
+        command_words = self.api.manager.construct_recognizer_string()
+        content = '["' + " ".join(triggers) + ((" " + restricted_add.strip()) if restricted_add.strip() else "") + ((" " + command_words.strip()) if command_words.strip() else "") + '"]'
 
         for target_dir in [USER_DATA_DIR / "grammar", Path(PROJECT_DIR) / "data/grammar"]:
             try:
@@ -450,41 +461,42 @@ class App:
         return fallback
 
     def grammar_restrict(self, **kwargs):
-        if not self.config.get("settings", {}).get("text-mode", False):
-            if getattr(self.stt, "backend", "vosk") == "vosk":
-                cmd = kwargs.get("command")
-                way = cmd.parameters.get("way", "on") if cmd and hasattr(cmd, "parameters") and isinstance(cmd.parameters, dict) else "on"
-                match way:
-                    case "on":
-                        # Enable free speech / unrestricted mode
-                        self.stt.switch_to_unrestricted()
-                        self.config.setdefault("audio", {}).setdefault("stt", {})["speech-mode-restricted"] = False
-                        log.info("Switched Vosk STT to unrestricted free speech mode")
-                    case "off" if self.api.request_handlers:
-                        return Result(random.choice(self.config["answers"]["stt_free_only"]))
-                    case "off":
-                        # Disable free speech / enable restricted mode
-                        grammar_path = self.get_or_create_grammar_file()
-                        self.stt.switch_to_restricted(str(grammar_path))
-                        self.config.setdefault("audio", {}).setdefault("stt", {})["speech-mode-restricted"] = True
-                        log.info(f"Switched Vosk STT to restricted mode with grammar: {grammar_path}")
-            else:
-                log.info(f"STT backend '{getattr(self.stt, 'backend', 'unknown')}' is already unrestricted")
-        else:
+        """The voice command that switches Vosk between its restricted grammar and free speech."""
+        if self.config.get("settings", {}).get("text-mode", False):
             return Result(random.choice(self.config["answers"]["stt_inactive"]))
+        if getattr(self.stt, "backend", "vosk") != "vosk":
+            log.info(f"STT backend '{getattr(self.stt, 'backend', 'unknown')}' is already unrestricted")
+            return
+        command = kwargs.get("command")
+        way = command.parameters.get("way", "on") if command and hasattr(command, "parameters") and isinstance(command.parameters, dict) else "on"
+        stt_config = self.config.setdefault("audio", {}).setdefault("stt", {})
+        match way:
+            case "on":
+                self.stt.switch_to_unrestricted()
+                stt_config["speech-mode-restricted"] = False
+                log.info("Switched Vosk STT to unrestricted free speech mode")
+            case "off" if self.api.request_handlers:
+                return Result(random.choice(self.config["answers"]["stt_free_only"]))
+            case "off":
+                grammar_path = self.write_grammar_file()
+                self.stt.switch_to_restricted(str(grammar_path))
+                stt_config["speech-mode-restricted"] = True
+                log.info(f"Switched Vosk STT to restricted mode with grammar: {grammar_path}")
 
     def repeat(self, **kwargs):
+        """The voice command that handles the last request again."""
         for event in reversed(self.api.events.history):
             if event.type != "user_request":
                 continue
-            prev = event.details["request"]
-            matches = self.api.manager.find(prev)
-            if any(not cmd.follow_up or cmd.exact for cmd, _ in matches):
+            previous_request = event.details["request"]
+            matches = self.api.manager.find(previous_request)
+            if any(not command.follow_up or command.exact for command, _ in matches):
                 continue
-            self.handle(prev)
+            self.handle(previous_request)
             return Result("")  # the request repeated answers
 
     def repeat_answer(self, **kwargs):
+        """The voice command that says the last answer again."""
         last = self.api.speech.last_spoken
         if last:
             return Result(last)
@@ -496,6 +508,7 @@ class App:
         os.kill(os.getpid(), signal.SIGKILL)
 
     def sleep(self, **kwargs):
+        """The voice command that makes Stewart stop listening until it is called."""
         self.running = False
 
     def protocol(self, command, shown=None, **kwargs):

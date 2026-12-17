@@ -28,6 +28,8 @@ Ran = namedtuple("Ran", "command context shown future", defaults=(None, None))
 
 
 class EarlyCommands:
+    """Decides from the partial transcripts which commands run early, and runs them."""
+
     def __init__(self, app):
         self.app = app
         self.executed = []  # [Ran] run early during the current utterance, in order
@@ -63,6 +65,7 @@ class EarlyCommands:
         self.app.api.speech.release()
 
     def _decide(self, partial):
+        """(command, context, said, evidence) for the next command to run early, or None while it must wait."""
         request = self.app.wake.request(partial)
         if not request:
             return None

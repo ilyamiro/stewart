@@ -41,6 +41,8 @@ def _line(event_type, details) -> bytes:
 
 
 class Server:
+    """Serves the desktop app: its requests in, the assistant's events out."""
+
     def __init__(self, app):
         self.app = app
         self.api = app.api
