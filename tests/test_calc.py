@@ -1,3 +1,4 @@
+"""The calculator plugin."""
 import unittest
 from unittest import mock
 

@@ -1,3 +1,4 @@
+"""The plugins' tools, `stewart --<tool>`."""
 import subprocess
 import sys
 import unittest

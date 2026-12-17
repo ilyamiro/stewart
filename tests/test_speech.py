@@ -1,3 +1,4 @@
+"""Speaking: holding, queuing and caching speech."""
 import threading
 import unittest
 from unittest import mock

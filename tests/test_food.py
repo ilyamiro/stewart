@@ -1,3 +1,4 @@
+"""The food plugin."""
 import sqlite3
 import subprocess
 import sys

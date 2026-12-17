@@ -1,3 +1,4 @@
+"""The speech recognizers and their fallbacks."""
 import unittest
 from unittest import mock
 

@@ -1,3 +1,4 @@
+"""The key-value store and the cache directories."""
 import json
 import os
 import tempfile

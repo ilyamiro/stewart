@@ -1,3 +1,4 @@
+"""Background tasks whose failures are logged."""
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 

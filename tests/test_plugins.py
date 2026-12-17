@@ -1,3 +1,4 @@
+"""The bundled plugins' actions."""
 import json
 import os
 import subprocess

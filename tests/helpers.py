@@ -1,3 +1,4 @@
+"""Shared helpers of the tests."""
 from concurrent.futures import Executor, Future
 import sys
 

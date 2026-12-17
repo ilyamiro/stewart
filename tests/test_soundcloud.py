@@ -1,3 +1,4 @@
+"""The SoundCloud service and plugin."""
 import io
 import json
 import sys

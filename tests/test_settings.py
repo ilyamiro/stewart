@@ -1,3 +1,4 @@
+"""The settings the desktop app shows and changes."""
 import tempfile
 import unittest
 from pathlib import Path

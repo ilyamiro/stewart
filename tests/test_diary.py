@@ -1,3 +1,4 @@
+"""The diary plugin."""
 import shutil
 import sys
 import tempfile

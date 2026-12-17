@@ -1,3 +1,4 @@
+"""The desktop app's server and the microphone's events."""
 import json
 import os
 import shutil

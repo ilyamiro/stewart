@@ -1,3 +1,4 @@
+"""What is shown in the terminal."""
 import contextlib
 import io
 import unittest

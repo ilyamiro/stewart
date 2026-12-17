@@ -1,3 +1,4 @@
+"""The phone app: pairing, commands, alarms and its server."""
 import json
 import socket
 import tempfile

@@ -1,3 +1,4 @@
+"""`stewart --settings`: the app's requests while Stewart is not running."""
 import io
 import json
 import tempfile

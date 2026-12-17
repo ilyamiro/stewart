@@ -1,3 +1,4 @@
+"""The language helpers: numbers, durations and phrasing in Russian and English."""
 import unittest
 from datetime import datetime
 from unittest import mock

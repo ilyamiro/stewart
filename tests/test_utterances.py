@@ -1,3 +1,4 @@
+"""Cutting utterances out of the microphone's sound."""
 import threading
 import unittest
 

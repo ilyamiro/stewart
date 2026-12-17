@@ -1,3 +1,4 @@
+"""The command matcher, the wake word, patience, early execution and the assistant loop."""
 import threading
 import time
 import unittest

@@ -1,3 +1,4 @@
+"""How the desktop app shows what was done."""
 import json
 import os
 import sys

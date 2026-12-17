@@ -1,3 +1,4 @@
+"""The life plugin: mail, Telegram, calendar and school through the user's hub."""
 import json
 import sys
 import unittest

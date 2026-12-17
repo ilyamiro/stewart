@@ -1,3 +1,4 @@
+"""The agent plugin: its session, models, requests and what it shows."""
 import json
 import subprocess
 import sys
