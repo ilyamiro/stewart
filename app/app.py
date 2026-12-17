@@ -22,6 +22,14 @@ log = logging.getLogger("app")
 CHUNK = 1024  # samples read from the microphone at once
 SAMPLE_RATE = 16000
 
+# The answers to being called after sleeping less than so many seconds, by their key in the language file.
+AWAY = ((600, "default"), (3600, "short_away"), (7200, "under_hour"), (21600, "over_hour"), (43200, "multiple_hours"))
+
+
+def _back(seconds: float) -> str:
+    """The key of the answers to being called after sleeping `seconds`."""
+    return next((key for limit, key in AWAY if seconds < limit), "half_day")
+
 
 def _takes(function, name) -> bool:
     """Whether `function` can be called with the keyword argument `name`."""
@@ -61,49 +69,62 @@ class App:
         if event.type == "setting" and event.details["key"] == "settings.trigger.trigger-mode":
             self.wake.reset()
 
-    def run(self, stt=None):
+    def type_in(self):
+        """Takes requests typed in the terminal, until it is closed, "exit" is typed or Stewart is told to sleep."""
         self.running = True
+        try:
+            while self.running:
+                user_input = input("Input: ").strip()
+                if not user_input:
+                    continue
+                if user_input.lower() in ("exit", "quit", ":q"):
+                    self.running = False
+                    break
+                if user_input.lower().startswith("lang ") or user_input.lower().startswith(":lang "):
+                    new_lang = user_input.split()[-1].lower()
+                    from utils.settings import set_lang
+                    try:
+                        target = set_lang(new_lang)
+                    except (ValueError, OSError) as e:
+                        print(f"The language cannot be '{new_lang}': {e}")
+                        continue
+                    print(f"Default language set to '{new_lang}' in {target}. Please restart Stewart to apply.")
+                    continue
+                _, request = self.wake.remove(user_input)
+                self.handle(user_input if request == "blank" else request)
+        except (EOFError, KeyboardInterrupt):
+            self.running = False
 
-        if not self.config["settings"]["text-mode"]:
-            self.stt = stt
+    def listen(self, stt):
+        """
+        Listens to the microphone for good: to requests, until it falls asleep (`inactivity-threshold` seconds without
+        one, or "sleep"), then until it is called, which it answers by how long it slept unless a request came with it.
+        """
+        self._prepare(stt)
+        while True:
+            self.running = True
             self.last_time = time.time()
-
-            stt_config = self.config.setdefault("audio", {}).setdefault("stt", {})
-            if stt_config.get("speech-mode-restricted", False) and self.api.request_handlers:
-                stt_config["speech-mode-restricted"] = False
-                self.stt.switch_to_unrestricted()
-            if stt_config.get("speech-mode-restricted", False) and getattr(self.stt, "backend", "vosk") == "vosk":
-                grammar_path = self.get_or_create_grammar_file()
-                self.stt.switch_to_restricted(str(grammar_path))
-                log.info(f"Initialized Vosk STT in restricted grammar mode from: {grammar_path}")
-
-            self.stt.set_command_vocabulary(self.api.manager, triggers=wake.words(self.config))
             self.stt.flush()
-
             self.recognition()
-        else:
-            try:
-                while self.running:
-                    user_input = input("Input: ").strip()
-                    if not user_input:
-                        continue
-                    if user_input.lower() in ("exit", "quit", ":q"):
-                        self.running = False
-                        break
-                    if user_input.lower().startswith("lang ") or user_input.lower().startswith(":lang "):
-                        new_lang = user_input.split()[-1].lower()
-                        from utils.settings import set_lang
-                        try:
-                            target = set_lang(new_lang)
-                        except (ValueError, OSError) as e:
-                            print(f"The language cannot be '{new_lang}': {e}")
-                            continue
-                        print(f"Default language set to '{new_lang}' in {target}. Please restart Stewart to apply.")
-                        continue
-                    _, request = self.wake.remove(user_input)
-                    self.handle(user_input if request == "blank" else request)
-            except (EOFError, KeyboardInterrupt):
-                self.running = False
+            asleep = time.time()
+            request = self.wait_for_wake()
+            if request:
+                self.handle(request)
+            else:
+                self.api.say(random.choice(self.config["answers"][_back(time.time() - asleep)]))
+
+    def _prepare(self, stt):
+        """Makes `stt` the microphone, with the grammar and the words of the commands."""
+        self.stt = stt
+        stt_config = self.config.setdefault("audio", {}).setdefault("stt", {})
+        if stt_config.get("speech-mode-restricted", False) and self.api.request_handlers:
+            stt_config["speech-mode-restricted"] = False
+            self.stt.switch_to_unrestricted()
+        if stt_config.get("speech-mode-restricted", False) and getattr(self.stt, "backend", "vosk") == "vosk":
+            grammar_path = self.get_or_create_grammar_file()
+            self.stt.switch_to_restricted(str(grammar_path))
+            log.info(f"Initialized Vosk STT in restricted grammar mode from: {grammar_path}")
+        self.stt.set_command_vocabulary(self.api.manager, triggers=wake.words(self.config))
 
     def _show_voice(self, data, speaking):
         """Shows in the desktop app how loud the user speaks, and once that they have stopped."""

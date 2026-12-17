@@ -421,6 +421,27 @@ class Patience(unittest.TestCase):
                          [("привет, стюарт, сделай громче", 0)])
 
 
+class Asleep(unittest.TestCase):
+    def test_answers_by_how_long_it_slept(self):
+        from app.app import _back
+        self.assertEqual([_back(seconds) for seconds in (0, 599, 600, 3599, 3600, 7199, 7200, 21599, 21600, 43199, 43200)],
+                         ["default", "default", "short_away", "short_away", "under_hour", "under_hour", "over_hour",
+                          "over_hour", "multiple_hours", "multiple_hours", "half_day"])
+
+    def test_listens_falls_asleep_and_is_called(self):
+        """The microphone is prepared once; a call with a request runs it, one without is answered."""
+        stt = mock.Mock(backend="parakeet")
+        with mock.patch.object(assistant, "stt", None), mock.patch.object(assistant, "recognition") as recognition, \
+                mock.patch.object(assistant, "wait_for_wake", side_effect=["открой ютуб", "", StopIteration]), \
+                mock.patch.object(assistant, "handle") as handle, mock.patch.object(api, "say") as say:
+            with self.assertRaises(StopIteration):
+                assistant.listen(stt)
+        self.assertEqual(recognition.call_count, 3)
+        stt.set_command_vocabulary.assert_called_once()
+        handle.assert_called_once_with("открой ютуб")
+        self.assertIn(say.call_args.args[0], api.config["answers"]["default"])
+
+
 class Wake(unittest.TestCase):
     def wake(self, mode, chunks):
         trigger = assistant.config["settings"]["trigger"]

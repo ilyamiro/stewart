@@ -175,8 +175,8 @@ class RequestHandlers(unittest.TestCase):
         stt = mock.Mock(backend="vosk")
         with mock.patch.dict(api.config["settings"], {"text-mode": False}), \
                 mock.patch.dict(api.config["audio"]["stt"], {"speech-mode-restricted": True}), \
-                mock.patch.object(assistant, "recognition"):
-            assistant.run(stt)
+                mock.patch.object(assistant, "stt", None):
+            assistant._prepare(stt)
             result = assistant.grammar_restrict(command=api.Command(["x"], "x", parameters={"way": "off"},
                                                                     responses=["restricted"]))
         stt.switch_to_unrestricted.assert_called_once()

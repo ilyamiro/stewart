@@ -176,8 +176,9 @@ before, is moved into `config.yaml` once.
 ## 5. Project Layout
 
 ```
-main.py              CLI entry: arguments, startup sound/greeting, STT init, main loop
-app/app.py           App: command matching, action dispatch, built-in actions
+main.py              CLI entry: arguments, startup sound/greeting, STT init
+app/app.py           App: listening (listen(), or type_in() in text mode), command matching, action dispatch, built-in
+                     actions
 app/greeting.py      the start-up greeting, with the part of the day and the weather
 app/wake.py          the wake words, and taking them out of what was said
 app/follow_up.py     short follow-ups to the last command ("ещё", "и телеграм")

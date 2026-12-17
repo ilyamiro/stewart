@@ -5,7 +5,6 @@ import os
 import random
 import sys
 import threading
-import time
 import traceback
 
 from utils.log import logging_setup, set_logging
@@ -142,20 +141,9 @@ def main():
         if "--text-mode" in sys.argv:
             config["settings"]["text-mode"] = True
 
-        if config["settings"]["text-mode"]:
-            app.start()
-            server.start()
-            audio_thread = threading.Thread(
-                target=trigger_startup_feedback,
-                args=(app.api, config),
-                daemon=True,
-                name="Startup-Audio"
-            )
-            audio_thread.start()
-            app.run()
-        else:
-            stt_result = {}
-
+        stt_result = {}
+        stt_thread = None
+        if not config["settings"]["text-mode"]:  # loaded meanwhile
             def say(key, **values):
                 app.api.say(random.choice(config["answers"][key]).format(**values))
 
@@ -169,58 +157,26 @@ def main():
             stt_thread = threading.Thread(target=init_stt, daemon=True, name="STT-Init")
             stt_thread.start()
 
-            app.start()
-            server.start()
+        app.start()
+        server.start()
+        threading.Thread(target=trigger_startup_feedback, args=(app.api, config), daemon=True,
+                         name="Startup-Audio").start()
 
-            audio_thread = threading.Thread(
-                target=trigger_startup_feedback,
-                args=(app.api, config),
-                daemon=True,
-                name="Startup-Audio"
-            )
-            audio_thread.start()
-
+        if stt_thread is not None:
             stt_thread.join()
-
-            if "error" in stt_result or "stt" not in stt_result:
+            if "stt" not in stt_result:
                 log.warning(f"STT initialization failed, falling back to text mode: {stt_result.get('error')}")
                 config["settings"]["text-mode"] = True
-                app.run()
-                return
+        if config["settings"]["text-mode"]:
+            app.type_in()
+            return
 
-            stt = stt_result["stt"]
-            app.api.events.publish("status", microphones=stt.microphones())
-
-            STARTUP_AUDIO_DONE.wait(timeout=15)
-
-            stt.flush()
-
-            if config["settings"]["animation"]:
-                terminal.animate()
-
-            app.run(stt, None)
-
-            last_time = time.time()
-            while True:
-                request = app.wait_for_wake()
-                elapsed_time = time.time() - last_time
-                if request:
-                    app.handle(request)
-                elif elapsed_time < 600:
-                    app.api.say(random.choice(config["answers"]["default"]))
-                elif elapsed_time < 3600:
-                    app.api.say(random.choice(config["answers"]["short_away"]))
-                elif elapsed_time < 7200:
-                    app.api.say(random.choice(config["answers"]["under_hour"]))
-                elif elapsed_time < 21600:
-                    app.api.say(random.choice(config["answers"]["over_hour"]))
-                elif elapsed_time < 43200:
-                    app.api.say(random.choice(config["answers"]["multiple_hours"]))
-                else:
-                    app.api.say(random.choice(config["answers"]["half_day"]))
-
-                app.run(stt)
-                last_time = time.time()
+        stt = stt_result["stt"]
+        app.api.events.publish("status", microphones=stt.microphones())
+        STARTUP_AUDIO_DONE.wait(timeout=15)
+        if config["settings"]["animation"]:
+            terminal.animate()
+        app.listen(stt)
 
     except Exception as e:
         log.error(f"App loop ended with error: {e}: \n{traceback.format_exc()}")
