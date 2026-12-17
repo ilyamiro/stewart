@@ -138,11 +138,11 @@ class Changed(UserFiles):
     def test_language_is_kept_in_one_place(self):
         with mock.patch.dict("os.environ"), mock.patch.object(config.sys, "argv", ["stewart"]):
             del settings.os.environ["STEWART_LANG"]
-            self.assertEqual(config.load_lang(), "en")  # the bundled one
-            settings.set_lang("russian")
-            self.assertEqual(config.load_lang(), "ru")
-            settings.os.environ["STEWART_LANG"] = "english"
+            self.assertEqual(config.load_lang(), "ru")  # the bundled one
+            settings.set_lang("english")
             self.assertEqual(config.load_lang(), "en")
+            settings.os.environ["STEWART_LANG"] = "russian"
+            self.assertEqual(config.load_lang(), "ru")
         with self.assertRaises(ValueError):
             settings.set_lang("deutsch")
         self.assertIn("# not too fast", self.file.read_text())

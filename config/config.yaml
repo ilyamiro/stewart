@@ -1,10 +1,10 @@
 audio:
   stt:
-    backend: vosk
-    model: small
-    speech-mode-restricted: true
+    backend: parakeet
+    model: medium
+    speech-mode-restricted: false
     speaker-recognition: false
-    pause_threshold: 0.8
+    pause_threshold: 0.6
     vad_threshold: 0.5
     min_speech_duration: 0.25
   tts:
@@ -18,27 +18,27 @@ audio:
       sex: m
     ru:
       f: baya
-      m: aidar
+      m: eugene
       sex: m
 desktop:
   close-to-tray: true
-  figure: visitor
-  visualizer: bars
+  figure: warden
+  visualizer: wave
   visualizer-wide: false
 lang:
-  prefix: en
+  prefix: ru
 settings:
-  animation: true
+  animation: false
   early-execution: true
   inactivity-threshold: 300
   max-history-length: 100
   patience: 1.0
-  react-no-command: false
-  text-mode: true
+  react-no-command: true
+  text-mode: false
   trigger:
-    trigger-mode: enabled
+    trigger-mode: disabled
     trigger-time: 30
 start-up:
-  sound-enable: true
+  sound-enable: false
   sound-path: data/sounds/startup.wav
   voice-enable: true

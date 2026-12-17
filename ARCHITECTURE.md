@@ -27,7 +27,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 │                                                                             │
 │  - Audio Stream: Reads 1024-sample mono PCM chunks (PyAudio @ 16kHz)        │
 │  - Voice Activity Detection: Silero VAD, ONNX (audio/input/models/silero_vad.onnx)
-│  - Pause Buffering: pause_threshold (0.8s) prevents mid-sentence cutoffs   │
+│  - Pause Buffering: pause_threshold (0.6s) prevents mid-sentence cutoffs   │
 │  - Wake-Word Detection: app/wake.py's Wake handles 'стюарт', 'stewart'      │
 │  - Command Matching: Manager.find() parses commands and synonyms            │
 │  - Action Execution: Runs plugin actions (app.actions) in a thread pool    │
@@ -111,7 +111,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   92 and 90 to 98 and 94, and Russian from 96 and 96 to 98 and 97. With `providers=["CPUExecutionProvider"]`, as GigaAM
   is loaded, it transcribes nothing.
 - **Pause & Cutoff Protection**:
-  - `pause_threshold`: Number of seconds of silence required to end an utterance (default: `0.8s`). This allows natural pauses between words (300ms–600ms) without fragmenting sentences.
+  - `pause_threshold`: Number of seconds of silence required to end an utterance (default: `0.6s`). This allows natural pauses between words (300ms–600ms) without fragmenting sentences.
   - `vad_threshold`: Silero VAD threshold (default: `0.5`).
   - Pre-buffer: 350ms of audio preceding voice onset is preserved to avoid clipping initial consonants.
 - **Early Execution** (`app/early.py`, `settings.early-execution`, with Vosk, GigaAM and Parakeet): from the partial transcript, a command
