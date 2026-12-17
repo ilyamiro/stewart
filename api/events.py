@@ -12,7 +12,7 @@ class Event:
 
 
 class EventLogger:
-    """In-memory history of what happened during the session (requests, detected commands)."""
+    """The requests of the session, which "repeat" goes back through, and the live events for the desktop app."""
 
     def __init__(self):
         self.history = []

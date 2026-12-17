@@ -281,15 +281,6 @@ class App:
             else:  # each action waits for the one before it: once the last has ended, they all have
                 last.add_done_callback(lambda _: self._confirm(runs))
 
-            result_visual = {" ".join(cmd[0].keywords): cmd[1] for cmd in commands}
-            self.api.events.record(self.api.Event(
-                "command_detected",
-                {
-                    "user_request": request,
-                    "commands": result_visual,
-                }
-            ))
-
         elif self.config["settings"]["react-no-command"]:
             self._last_command = None
             self.api.acknowledge()
@@ -449,7 +440,7 @@ class App:
             log.warning(f"Action '{cmd_obj.action}' not found")
             return None
         shown = shown or Shown(self.api.conversations, cmd_obj, request)
-        arguments = {"command": cmd_obj, "context": ctx, "history": self.api.events.history}
+        arguments = {"command": cmd_obj, "context": ctx}
         if _takes(action, "shown"):
             arguments["shown"] = shown
 

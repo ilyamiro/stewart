@@ -195,7 +195,7 @@ api/                 AppAPI (`from api import app`) and its services
   speech.py          TTS with on-disk phrase cache
   locales.py         per-plugin translated strings
   shown.py           what the desktop app shows of what was done: "Opened app: Telegram", its icon and a preview
-  events.py          session event history, and live events for the desktop app
+  events.py          the session's requests (for "repeat"), and live events for the desktop app
   runtime.py         key/value store kept across runs (USER_STATE_DIR/runtime.json, replaced whole) + cache directories
   services/          desktop (compositor, windows, apps, Serpantinum CLI) and audio (mpv)
 audio/input/         speech recognition (Vosk / GigaAM / Parakeet / Whisper), VAD, corrector
@@ -236,7 +236,7 @@ plugins/weather/
 Actions are plain functions registered with `@app.action`, as `<plugin>.<function name>`: a plugin's commands run
 its own actions, so two plugins can each have a `status`. They receive keyword arguments
 `command` (the matched `Command`, with `.parameters`, `.plugin` and `.id`, `<plugin>.<command id>`), `context` (the rest
-of the utterance), `history` and, if they take it, `shown`, the command's view in the desktop app. What an action
+of the utterance) and, if they take it, `shown`, the command's view in the desktop app. What an action
 returns is what it came to, and only the dispatcher (`App._confirm()`) speaks, once a request's actions have ended:
 
 ```python
