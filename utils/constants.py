@@ -1,11 +1,8 @@
+import functools
 import os
 import tomllib
 from datetime import datetime
 from pathlib import Path
-
-from dotenv import load_dotenv
-
-load_dotenv()
 
 APP_NAME = "stewart"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -28,7 +25,8 @@ def _read_version() -> str:
 APP_VERSION = _read_version()
 
 
-def _read_build() -> str:
+@functools.cache
+def build() -> str:
     """
     Which code runs, so that a session can be compared with the repository: the version, the commit and, when built by
     default.nix (which sets STEWART_BUILD), the start of the source's store hash, else whether there were uncommitted
@@ -48,9 +46,6 @@ def _read_build() -> str:
     if not commit:
         return APP_VERSION
     return f"{APP_VERSION}, commit {commit}" + (" with uncommitted changes" if changed else "")
-
-
-BUILD = _read_build()
 
 
 # XDG Base Directory specification

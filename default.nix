@@ -114,7 +114,6 @@ pypkgs.buildPythonApplication rec {
     pymorphy3
     pymorphy3-dicts-ru
     yt-dlp
-    python-dotenv
     numpy
     mpv
     requests

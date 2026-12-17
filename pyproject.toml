@@ -17,7 +17,6 @@ dependencies = [
     "pymorphy3>=2.0",
     "pymorphy3-dicts-ru",
     "yt_dlp",
-    "python-dotenv",
     "numpy>=1.26.0",
     "python-mpv",
     "requests",

@@ -13,7 +13,7 @@ from app import follow_up, wake
 from app.early import EarlyCommands, Ran
 from app.patience import Held
 from audio.input.loudness import bands
-from utils.constants import BUILD, DEFAULT_CONFIG_DIR, PROJECT_DIR, USER_DATA_DIR
+from utils.constants import DEFAULT_CONFIG_DIR, build, PROJECT_DIR, USER_DATA_DIR
 from utils.log import submit_logged
 from utils.system import load_yaml
 
@@ -53,6 +53,7 @@ class App:
         for builtin in (self.protocol, self.stop, self.repeat, self.repeat_answer, self.grammar_restrict, self.sleep):
             self.api.action(builtin)
         self.api.events.subscribe(self._on_setting)
+        build()  # found out now rather than during the first request
         for hook in self.api.start_hooks:
             hook()
 
@@ -224,7 +225,7 @@ class App:
             "user_request",
             {"request": request}
         ))
-        initial_trace = {"build": BUILD}
+        initial_trace = {"build": build()}
         if request.strip() != raw_request.strip():
             initial_trace["read_as"] = request.strip()
         message = self.api.conversations.add("user", text=raw_request.strip(), trace=initial_trace,

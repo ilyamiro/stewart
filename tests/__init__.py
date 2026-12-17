@@ -1,6 +1,6 @@
 """
-Run with `python -m unittest discover -s tests -t .`. The environment is set before anything imports `api`, which builds the app on
-import: temporary config and cache directories, Russian, no speech synthesis.
+Run with `python -m unittest discover -s tests -t .`. The environment is set before anything imports utils.constants, which
+reads the directories from it: temporary config and cache directories, Russian, no speech synthesis.
 """
 import atexit
 import os

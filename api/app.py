@@ -219,6 +219,3 @@ class AppAPI:
         """Answers being called without a recognised command ("Yes, sir?")."""
         answer = random.choice(self.config["answers"]["default"])
         self.say(answer)
-
-
-app = AppAPI()
