@@ -3,8 +3,9 @@
 How Stewart works is in [ARCHITECTURE.md](ARCHITECTURE.md). Stewart speaks Russian and English: a third language is not
 expected, so do not design for one. Whisper is in use: keep it working.
 
-To see the desktop app, run it headless (`QT_QPA_PLATFORM=offscreen`): never launch it on the user's screen or take
-screenshots of their desktop.
+Test without touching the user's computer: run Stewart, its tests included, inside
+`.agents/skills/stewart-analyze/scripts/sealed` (no sound, screen or devices), and the desktop app headless
+(`QT_QPA_PLATFORM=offscreen`). Never make a sound, launch anything on the user's screen or take screenshots of it.
 
 ## Git
 
