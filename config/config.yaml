@@ -1,7 +1,6 @@
 audio:
   stt:
     backend: vosk
-    provider: vosk
     model: small
     speech-mode-restricted: true
     speaker-recognition: false

@@ -48,7 +48,7 @@ class Described(UserFiles):
             shown |= set(settings.describe()["values"])
         configured = set(keys(load_yaml(str(DEFAULT_CONFIG_DIR / "config.yaml"))))
         # An old name of `backend`, the language's other name, and the part of the voice that Russian does not have.
-        self.assertEqual(configured - shown, {"audio.stt.provider", "lang.name"})
+        self.assertEqual(configured - shown, {"lang.name"})
         for path in DEFAULT_PLUGINS_DIR.glob("*/manifest.yaml"):
             manifest = load_yaml(str(path))
             self.assertTrue(manifest["title"] and manifest["description"])

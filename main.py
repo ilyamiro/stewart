@@ -216,7 +216,7 @@ def main():
                 else:
                     app.api.say(random.choice(config["answers"]["half_day"]))
 
-                app.run(stt, last_time)
+                app.run(stt)
                 last_time = time.time()
 
     except Exception as e:

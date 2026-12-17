@@ -61,7 +61,7 @@ class App:
         if event.type == "setting" and event.details["key"] == "settings.trigger.trigger-mode":
             self.trigger_timed_needed = event.details["value"] != "disabled"
 
-    def run(self, stt=None, last_time=None):
+    def run(self, stt=None):
         self.running = True
 
         if not self.config["settings"]["text-mode"]:
@@ -467,10 +467,7 @@ class App:
         return submit_logged(self._action_executor, run, **arguments)
 
     def get_or_create_grammar_file(self) -> Path:
-        # Rebuilt on every start: a file kept from an older command set lacks the newer commands' words.
-        return self.grammar_recognition_restricted_create()
-
-    def grammar_recognition_restricted_create(self) -> Path:
+        """Vosk's restricted grammar, rebuilt every time: a file kept from an older command set lacks the newer words."""
         lang = self.lang
         triggers = wake.words(self.config)
         restricted_add = self.config.get("audio", {}).get("stt", {}).get("restricted-add-line", "") or ""

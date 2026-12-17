@@ -1,4 +1,3 @@
-import hashlib
 import os
 import tomllib
 from datetime import datetime
@@ -53,8 +52,6 @@ def _read_build() -> str:
 
 BUILD = _read_build()
 
-APP_ID = hashlib.sha256(f"{APP_NAME}:{APP_VERSION}".encode()).hexdigest()[:16]
-CACHING_MARKER_FILENAME = ".stewart_cache_info.json"
 
 # XDG Base Directory specification
 XDG_CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))

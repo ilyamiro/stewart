@@ -277,7 +277,6 @@ class Manager:
         self.lang = lang
         self._validators = _VALIDATORS if validators is None else validators
         self.commands: List[Command] = []
-        self._first_keywords = {}
         self._commands_by_first_kw = {}
         self._all_first_words = set()
         self._all_known_words: Set[str] = set()
@@ -292,7 +291,6 @@ class Manager:
         return self.find_algorithmic(request)
 
     def _rebuild_index(self):
-        self._first_keywords = {}
         self._commands_by_first_kw = {}
         self._all_first_words = set()
         self._all_known_words = set()
@@ -305,12 +303,10 @@ class Manager:
 
         for idx, command in enumerate(self.commands):
             first_kw = command.keywords[0]
-            self._first_keywords[first_kw] = command
             self._all_first_words.add(first_kw)
             self._commands_by_first_kw.setdefault(first_kw, []).append(command)
 
             for synonym in command.synonyms.get(first_kw, []):
-                self._first_keywords[synonym] = command
                 self._all_first_words.add(synonym)
                 self._commands_by_first_kw.setdefault(synonym, []).append(command)
 
