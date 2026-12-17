@@ -1,3 +1,4 @@
+"""Prepares Russian text for the speech engine: numbers and symbols written out as words."""
 import re
 
 

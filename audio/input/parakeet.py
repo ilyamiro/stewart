@@ -2,7 +2,7 @@
 English and Russian speech recognition with NVIDIA Parakeet TDT 0.6B v3 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
 on the CPU, through onnx-asr like GigaAM. It knows 25 European languages and finds which one is spoken by itself.
 
-It takes whole utterances, about 0.25 s each, which gigaam.Utterances cuts out. Its slips, such as "Stuart" for the wake
+It takes whole utterances, about 0.25 s each, which utterances.Utterances cuts out. Its slips, such as "Stuart" for the wake
 word, go through Whisper's corrector.
 """
 import logging

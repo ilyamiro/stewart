@@ -1,8 +1,8 @@
 import threading
 import unittest
 
-from audio.input import gigaam
-from audio.input.gigaam import Utterances
+from audio.input import utterances as utterances_module
+from audio.input.utterances import Utterances
 
 CHUNK = bytes(2 * 1600)  # 0.1 s
 
@@ -51,7 +51,7 @@ class Hearing(unittest.TestCase):
     def test_very_long(self):
         texts = self.hear(self.utterances(), "x" * 250 + "." * 10)
         self.assertEqual(len(texts), 2)
-        self.assertLessEqual(max(self.jobs), gigaam.LONGEST + 0.1)
+        self.assertLessEqual(max(self.jobs), utterances_module.LONGEST + 0.1)
 
     def test_transcribed_before_the_pause_ends(self):
         utterances = self.utterances()

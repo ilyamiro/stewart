@@ -1,3 +1,5 @@
+"""Russian speech synthesis: Silero v5_6_ru through voicesynth, on ONNX Runtime.
+"""
 import logging
 import threading
 from typing import Optional
@@ -30,17 +32,17 @@ class SileroTTS:
     def __init__(self, config: dict, lang: str = "ru"):
         self.lang = lang
         self.config = config
-        tts_cfg = config.get("audio", {}).get("tts", {})
-        self.enabled = tts_cfg.get("enable", True)
+        tts_config = config.get("audio", {}).get("tts", {})
+        self.enabled = tts_config.get("enable", True)
 
-        ru_cfg = tts_cfg.get("ru", {})
-        lang_cfg = tts_cfg.get(lang, {}) if lang == "ru" else ru_cfg
-        sex = lang_cfg.get("sex", ru_cfg.get("sex", "m"))
+        ru_config = tts_config.get("ru", {})
+        lang_config = tts_config.get(lang, {}) if lang == "ru" else ru_config
+        sex = lang_config.get("sex", ru_config.get("sex", "m"))
         voice = (
-            lang_cfg.get("voice")
-            or ru_cfg.get("voice")
-            or lang_cfg.get(sex)
-            or ru_cfg.get(sex)
+            lang_config.get("voice")
+            or ru_config.get("voice")
+            or lang_config.get(sex)
+            or ru_config.get(sex)
         )
         if voice in AVAILABLE_SPEAKERS:
             self.default_voice = voice
@@ -48,7 +50,7 @@ class SileroTTS:
             self.default_voice = DEFAULT_SPEAKERS.get(sex, "eugene")
 
         self.sample_rate = SAMPLE_RATE
-        self.speed = float(tts_cfg.get("speed", 1.0))
+        self.speed = float(tts_config.get("speed", 1.0))
 
         self._model = None
         self._model_lock = threading.Lock()

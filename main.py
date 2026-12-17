@@ -111,7 +111,7 @@ def trigger_startup_feedback(api, config):
             if candidate.exists():
                 sound_path = str(candidate)
 
-        from audio.tts.synthesis import play_audio
+        from audio.tts.playback import play_audio
 
         if sound_enable and os.path.exists(sound_path):
             try:

@@ -1,3 +1,4 @@
+"""Text to speech: Supertonic for English, Silero (audio/tts/silero.py) for Russian, and the joining and writing of the audio."""
 from __future__ import annotations
 
 import logging
@@ -7,7 +8,7 @@ import threading
 from typing import TYPE_CHECKING, Iterable, Optional
 
 from audio.tts import playback
-from audio.tts.playback import play_audio  # also imported from here by main.py and api/speech.py
+from audio.tts.playback import play_audio
 from utils.constants import TTS_CACHE_DIR
 
 if TYPE_CHECKING:
@@ -24,7 +25,8 @@ SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
 
 
 def split_sentences(text: str) -> list:
-    return [s for s in SENTENCE_END.split(text.strip()) if s.strip()]
+    """The sentences of `text`, split after . ! ? or …"""
+    return [sentence for sentence in SENTENCE_END.split(text.strip()) if sentence.strip()]
 
 
 def join_sentences(sentence_audio: Iterable[np.ndarray], rate: int, gap: float,
@@ -54,9 +56,10 @@ def join_sentences(sentence_audio: Iterable[np.ndarray], rate: int, gap: float,
 
 
 def write_wav(path: str, audio: np.ndarray, rate: int) -> None:
+    """Writes mono `audio` to a wav file, with soundfile if it is installed."""
     try:
-        import soundfile as sf
-        sf.write(path, audio, rate)
+        import soundfile
+        soundfile.write(path, audio, rate)
         return
     except ImportError:
         pass
@@ -64,11 +67,11 @@ def write_wav(path: str, audio: np.ndarray, rate: int) -> None:
     import numpy as np
 
     int_audio = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
-    with wave.open(path, "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(rate)
-        wf.writeframes(int_audio.tobytes())
+    with wave.open(path, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(rate)
+        wav_file.writeframes(int_audio.tobytes())
 
 
 def render(chunks: Iterable[np.ndarray], rate: int, path: str, play: bool) -> Optional[np.ndarray]:
@@ -76,18 +79,18 @@ def render(chunks: Iterable[np.ndarray], rate: int, path: str, play: bool) -> Op
     Writes the audio chunks, concatenated, to the wav file `path`; with `play`, also plays each chunk
     as soon as it is synthesized instead of after the whole text. Returns the audio, or None if there was none.
     """
-    out = None
+    stream = None
     collected = []
     try:
         for chunk in chunks:
-            if out is None and play:
+            if stream is None and play:
                 try:
-                    out = playback.OutputStream(rate)
+                    stream = playback.OutputStream(rate)
                 except Exception as e:
                     log.debug(f"No streaming audio output ({e}); playing the file afterwards")
                     play = False
-            if out is not None:
-                out.write(chunk)
+            if stream is not None:
+                stream.write(chunk)
             collected.append(chunk)
         if not collected:
             return None
@@ -97,9 +100,9 @@ def render(chunks: Iterable[np.ndarray], rate: int, path: str, play: bool) -> Op
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         write_wav(path, audio, rate)
     finally:
-        if out is not None:
-            out.close()  # returns once everything has been played
-    if play and out is None:
+        if stream is not None:
+            stream.close()  # returns once everything has been played
+    if play and stream is None:
         play_audio(path)
     return audio
 
@@ -112,17 +115,17 @@ class TTS:
     def __init__(self, config: dict, lang: str):
         self.lang = lang
         self.config = config
-        tts_cfg = config.get("audio", {}).get("tts", {})
-        self.enabled = tts_cfg.get("enable", True)
-        self.engine = tts_cfg.get("engine", "supertonic").lower()
+        tts_config = config.get("audio", {}).get("tts", {})
+        self.enabled = tts_config.get("enable", True)
+        self.engine = tts_config.get("engine", "supertonic").lower()
 
         # Supertonic's model is English-only; automatically use Silero for Russian
         if self.lang == "ru" and self.engine in ("supertonic", "auto"):
             self.engine = "silero"
 
-        lang_cfg = tts_cfg.get(lang, {})
-        sex = lang_cfg.get("sex", "m")
-        self.speed = float(tts_cfg.get("speed", 1.0))
+        lang_config = tts_config.get(lang, {})
+        sex = lang_config.get("sex", "m")
+        self.speed = float(tts_config.get("speed", 1.0))
         self._init_thread = None
         if self.engine == "silero":
             from audio.tts.silero import SileroTTS
@@ -133,7 +136,7 @@ class TTS:
                 playback.prepare()
         else:
             self.silero = None
-            self.default_voice = lang_cfg.get("voice") or lang_cfg.get(sex) or SUPERTONIC_VOICES.get(sex, "M1")
+            self.default_voice = lang_config.get("voice") or lang_config.get(sex) or SUPERTONIC_VOICES.get(sex, "M1")
 
             self._model_lock = threading.Lock()
             self._model: Optional[object] = None
@@ -150,6 +153,7 @@ class TTS:
         return self.enabled
 
     def get_model(self):
+        """The engine's model, waiting for it to load; None if it cannot be loaded."""
         if self.engine == "silero":
             return self.silero.get_model() if self.silero else None
         if self._model is None:
@@ -208,7 +212,7 @@ class TTS:
         # Supertonic refuses a text with any character it cannot pronounce: drop those characters.
         _, unsupported = model.model.text_processor.validate_text(text)
         if unsupported:
-            text = re.sub(r"\s+", " ", "".join(c for c in text if c not in unsupported)).strip()
+            text = re.sub(r"\s+", " ", "".join(char for char in text if char not in unsupported)).strip()
         rate = model.sample_rate
 
         def synthesize(part):
@@ -222,9 +226,9 @@ class TTS:
         sentences = split_sentences(text) if play else []
         if len(sentences) > 1:
             audio_chunks = join_sentences(
-                (a for a in map(synthesize, sentences) if a is not None), rate, SUPERTONIC_SENTENCE_GAP)
+                (audio for audio in map(synthesize, sentences) if audio is not None), rate, SUPERTONIC_SENTENCE_GAP)
         else:
-            audio_chunks = (a for a in [synthesize(text)] if a is not None)
+            audio_chunks = (audio for audio in [synthesize(text)] if audio is not None)
         full_audio = render(audio_chunks, rate, path, play)
         if full_audio is None:
             raise RuntimeError(f"Supertonic produced no audio output for: '{text}'")

@@ -77,9 +77,9 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   the microphone waits for it.
 - **Recognizers**: `STT` holds the microphone and Silero VAD and hands the audio to `VoskRecognizer` (which
   transcribes as it hears, behind a VAD gate, and has the grammar modes and the speaker check) or to
-  `UtteranceRecognizer` (GigaAM's, Parakeet's or Whisper's transcribe function, see `gigaam.Utterances`). Both have `listen()`,
+  `UtteranceRecognizer` (GigaAM's, Parakeet's or Whisper's transcribe function, see `utterances.Utterances`). Both have `listen()`,
   `hearing`, `partial()` and `reset()`.
-- **GigaAM, Parakeet and Whisper** (`gigaam.Utterances`): transcribe whole utterances on their own thread, as soon as the user
+- **GigaAM, Parakeet and Whisper** (`utterances.Utterances`): transcribe whole utterances on their own thread, as soon as the user
   falls silent, so that the text is ready when `pause_threshold` ends the utterance; the one in progress again and
   again for the partial transcript, except Whisper on a processor, where a transcript takes seconds.
 - **Recognition Strength Presets** (`audio.stt.strength` in `config.yaml`):
@@ -123,7 +123,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   unfinished sentence), and what is said meanwhile is added to it.
 - **Free speech for request handlers**: Vosk's restricted grammar turns every word outside the command vocabulary
   into one inside it ("создай файл идеи" → "удали файлы иди"). When a plugin registers a request handler
-  (section 6), `App.run()` therefore starts Vosk unrestricted, whatever `speech-mode-restricted` says,
+  (section 6), `App.listen()` therefore starts Vosk unrestricted, whatever `speech-mode-restricted` says,
   and the "restricted mode" voice command is refused.
 - **No PyTorch**: VAD and both TTS engines run on ONNX Runtime. The VAD session (`audio/input/vad.py`) uses one thread.
 

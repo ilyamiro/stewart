@@ -10,7 +10,7 @@ import threading
 
 from audio.input.loudness import STEP, envelope
 from audio.tts import TTS, playback
-from audio.tts.synthesis import play_audio
+from audio.tts.playback import play_audio
 
 log = logging.getLogger("API: speech")
 

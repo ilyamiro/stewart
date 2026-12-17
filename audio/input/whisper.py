@@ -1,7 +1,7 @@
 """
 Speech recognition with Whisper through faster-whisper (CTranslate2).
 
-Like GigaAM, Whisper takes whole utterances: gigaam.Utterances cuts them out and has them transcribed on a thread of its
+Like GigaAM, Whisper takes whole utterances: utterances.Utterances cuts them out and has them transcribed on a thread of its
 own, so that the microphone is read meanwhile. On a processor a transcript takes seconds, so the utterance in progress is
 transcribed again for the partial transcript only on a graphics card.
 """

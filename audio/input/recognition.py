@@ -1,16 +1,23 @@
-import collections
-import os
-import json
-import threading
+"""
+Speech recognition: the microphone and voice activity detection (STT), and the recognizers it hands the sound to,
+Vosk's (VoskRecognizer) or that of a model that takes whole utterances (UtteranceRecognizer).
+"""
 import ast
-import logging
-import shutil
+import collections
 import functools
-from typing import Optional
+import json
+import logging
+import os
+import shutil
+import threading
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 
+from audio.input import gigaam, utterances
+from audio.tts import playback
+from utils.constants import PROJECT_DIR, USER_CACHE_DIR, USER_DATA_DIR
 from utils.system import silence_c_stderr
 
 try:
@@ -31,19 +38,15 @@ except (ImportError, Exception):
     except (ImportError, Exception):
         KaldiRecognizer = Model = SpkModel = SetLogLevel = None
 
-from utils.constants import PROJECT_DIR, USER_CACHE_DIR, USER_DATA_DIR
-from audio.input import gigaam
-from audio.tts import playback
-
-# Logging setup
 log = logging.getLogger("stt")
 
-# Configuration and model paths
 SPK_MODEL_PATH = f"{PROJECT_DIR}/audio/input/models/vosk-model-speaker-recognition"
 MODEL_BASE_PATH = f"{PROJECT_DIR}/audio/input/models"
 
+
 @functools.lru_cache(maxsize=16)
 def _load_speaker_signature(lang: str):
+    """The voice signature of the user's speaker recognition for `lang`, or None."""
     candidate_paths = [
         USER_DATA_DIR / f"vectors/{lang}.txt",
         Path(PROJECT_DIR) / f"audio/input/vectors/{lang}.txt"
@@ -51,14 +54,13 @@ def _load_speaker_signature(lang: str):
     for path in candidate_paths:
         if path.exists():
             try:
-                with open(path, "r", encoding="utf-8") as f:
-                    return ast.literal_eval(f.read().replace("\n", ""))
+                with open(path, "r", encoding="utf-8") as file:
+                    return ast.literal_eval(file.read().replace("\n", ""))
             except Exception as e:
                 log.warning(f"Error loading speaker vector from {path}: {e}")
     return None
 
 
-# Utility functions
 def cosine_dist(x, y):
     """
     Calculate cosine similarity distance.
@@ -81,11 +83,11 @@ class VoskRecognizer:
         self.lang = lang
         self.config = config
         self._vad = vad
-        stt_cfg = config.get("audio", {}).get("stt", {})
-        vosk_model = stt_cfg.get("vosk_model") or stt_cfg.get("model")
+        stt_config = config.get("audio", {}).get("stt", {})
+        vosk_model = stt_config.get("vosk_model") or stt_config.get("model")
         self.size = "small" if not vosk_model or vosk_model in ("tiny", "base", "medium", "large") else vosk_model
-        vad_threshold = float(stt_cfg.get("vad_threshold", 0.5))
-        self._speaker_recognition = bool(stt_cfg.get("speaker-recognition", False))
+        vad_threshold = float(stt_config.get("vad_threshold", 0.5))
+        self._speaker_recognition = bool(stt_config.get("speaker-recognition", False))
 
         self._gate_open_threshold = min(vad_threshold, 0.25)
         self._gate_keep_threshold = min(vad_threshold * 0.5, 0.15)
@@ -102,10 +104,10 @@ class VoskRecognizer:
         self._rec_lock = threading.Lock()
         self._mode_gen = 0
         self._restricted_model = False
-        restricted = bool(stt_cfg.get("speech-mode-restricted", False))
+        restricted = bool(stt_config.get("speech-mode-restricted", False))
         self.model = self._load_model(restricted=restricted)
         self.spk_model = self._load_speaker_model() if self._speaker_recognition else None
-        # In restricted mode App.run() builds the grammar recognizer directly once the command
+        # In restricted mode the App builds the grammar recognizer directly once the command
         # set is loaded, avoiding a throwaway unrestricted recognizer (~40 ms + RAM).
         self.recognizer = None if restricted else self.create_new_recognizer()
         log.info(f"Initialized Vosk STT engine (model: {self.size}, lang: {self.lang})")
@@ -120,12 +122,12 @@ class VoskRecognizer:
             USER_DATA_DIR / f"models/vosk-model-{self.size}-{self.lang}",
             USER_DATA_DIR / f"models/vosk-model-small-{self.lang}",
         ]
-        for p in candidate_paths:
-            if p.exists():
-                return p.resolve()
+        for path in candidate_paths:
+            if path.exists():
+                return path.resolve()
         raise FileNotFoundError(
             f"Vosk model not found for size '{self.size}' and lang '{self.lang}'. "
-            f"Checked: {[str(p) for p in candidate_paths]}"
+            f"Checked: {[str(path) for path in candidate_paths]}"
         )
 
     @staticmethod
@@ -141,12 +143,12 @@ class VoskRecognizer:
             return None
 
         words_txt = graph_dir / "words.txt"
-        sig_parts = [str(model_dir)]
-        for p in (gr_fst, words_txt):
-            if p.exists():
-                st = p.stat()
-                sig_parts.append(f"{p.name}:{st.st_size}:{st.st_mtime_ns}")
-        stamp = "|".join(sig_parts) + "\n"
+        stamp_parts = [str(model_dir)]
+        for path in (gr_fst, words_txt):
+            if path.exists():
+                stat = path.stat()
+                stamp_parts.append(f"{path.name}:{stat.st_size}:{stat.st_mtime_ns}")
+        stamp = "|".join(stamp_parts) + "\n"
 
         view_dir = USER_CACHE_DIR / "vosk-restricted" / model_dir.name
         meta_path = view_dir / ".source_stamp"
@@ -167,10 +169,10 @@ class VoskRecognizer:
                 dst_entry = tmp_dir / entry
                 if entry == "graph" and src_entry.is_dir():
                     dst_entry.mkdir(parents=True, exist_ok=True)
-                    for g in os.listdir(src_entry):
-                        if g == "Gr.fst" or g.startswith("Gr.fst."):
+                    for graph_file in os.listdir(src_entry):
+                        if graph_file == "Gr.fst" or graph_file.startswith("Gr.fst."):
                             continue
-                        os.symlink(src_entry / g, dst_entry / g)
+                        os.symlink(src_entry / graph_file, dst_entry / graph_file)
                     if not words_txt.exists():
                         from audio.input.vosk_compiler import parse_symbol_table
                         gr_bytes = gr_fst.read_bytes()
@@ -179,9 +181,9 @@ class VoskRecognizer:
                             shutil.rmtree(tmp_dir, ignore_errors=True)
                             return None
                         _, _, _, symbols, _ = parse_symbol_table(gr_bytes, pos)
-                        with open(dst_entry / "words.txt", "w", encoding="utf-8") as wf:
-                            for sym, key in symbols:
-                                wf.write(f"{sym} {key}\n")
+                        with open(dst_entry / "words.txt", "w", encoding="utf-8") as words_file:
+                            for symbol, key in symbols:
+                                words_file.write(f"{symbol} {key}\n")
                 else:
                     os.symlink(src_entry, dst_entry)
             meta_path_tmp = tmp_dir / ".source_stamp"
@@ -241,6 +243,9 @@ class VoskRecognizer:
         self._gate_open = False
         self._gate_quiet = 0
         self._gate_got_final = False
+        self._forget_partial()
+
+    def _forget_partial(self):
         self._last_partial_raw = ""
         self._last_partial_text = ""
 
@@ -310,8 +315,7 @@ class VoskRecognizer:
                         results.append(text)
                     got_res_now = True
                     self._gate_got_final = True
-                    self._last_partial_raw = ""
-                    self._last_partial_text = ""
+                    self._forget_partial()
 
             if not got_res_now and not self._gate_got_final and self._gate_quiet >= self._gate_final_quiet:
                 if self._parse_partial(rec.PartialResult()):
@@ -319,8 +323,7 @@ class VoskRecognizer:
                     if text:
                         results.append(text)
                     self._gate_got_final = True
-                    self._last_partial_raw = ""
-                    self._last_partial_text = ""
+                    self._forget_partial()
 
             if (
                 (self._gate_got_final and self._gate_quiet >= self._gate_final_quiet)
@@ -329,8 +332,7 @@ class VoskRecognizer:
                 self._gate_open = False
                 self._gate_quiet = 0
                 self._gate_got_final = False
-                self._last_partial_raw = ""
-                self._last_partial_text = ""
+                self._forget_partial()
 
         for text in results:
             yield text
@@ -367,6 +369,7 @@ class VoskRecognizer:
                 return self._extract_vosk_text(rec.Result())
 
     def check_speaker(self, data):
+        """Whether the voice in `data` is the user's; always True without speaker recognition."""
         if not self._speaker_recognition:
             return True
         spk_sig = _load_speaker_signature(self.lang)
@@ -480,14 +483,14 @@ class VoskRecognizer:
 
 class UtteranceRecognizer:
     """
-    GigaAM, Parakeet or Whisper: `transcribe` turns a whole utterance into text, on a worker thread (see gigaam.Utterances),
+    GigaAM, Parakeet or Whisper: `transcribe` turns a whole utterance into text, on a worker thread (see utterances.Utterances),
     with partial transcripts only if `partials` (Whisper on a processor is too slow for them).
     """
 
     def __init__(self, transcribe, vad, pause: float, shortest: float, partials: bool):
         self.transcribe = transcribe
         self._vad = vad
-        self.utterances = gigaam.Utterances(transcribe, pause, shortest, partials)
+        self.utterances = utterances.Utterances(transcribe, pause, shortest, partials)
 
     def listen(self, data):
         for text in self.utterances.hear(data, self._vad(data)):
@@ -532,12 +535,12 @@ class STT:
         being downloaded, or could not be loaded and Vosk listens instead.
         """
         self.config = config
-        stt_cfg = self.config.get("audio", {}).get("stt", {})
+        stt_config = self.config.get("audio", {}).get("stt", {})
         if pyaudio is None:
             raise RuntimeError("Speech recognition needs pyaudio")
         self.lang = lang
         self._say = say
-        self.vad_threshold = float(stt_cfg.get("vad_threshold", 0.5))
+        self.vad_threshold = float(stt_config.get("vad_threshold", 0.5))
 
         self.pyaudio_instance = playback.portaudio()  # shared with audio output
         if self.pyaudio_instance is None:
@@ -547,7 +550,7 @@ class STT:
         self._vad_model = None
         self._load_vad_model()
 
-        backend = str(stt_cfg.get("backend") or "vosk").lower()
+        backend = str(stt_config.get("backend") or "vosk").lower()
         transcriber = None
         if backend == "gigaam" and lang == "ru":
             transcriber = self._load("GigaAM", gigaam.load)
@@ -560,8 +563,8 @@ class STT:
         self.backend = backend if transcriber else "vosk"
         if transcriber:
             self.recognizer = UtteranceRecognizer(
-                transcriber, self.vad, float(stt_cfg.get("pause_threshold", 0.8)),
-                float(stt_cfg.get("min_speech_duration", 0.25)), self.backend == "gigaam" or transcriber.fast)
+                transcriber, self.vad, float(stt_config.get("pause_threshold", 0.8)),
+                float(stt_config.get("min_speech_duration", 0.25)), self.backend == "gigaam" or transcriber.fast)
             log.info(f"Initialized {self.backend} STT engine")
         else:
             self.recognizer = VoskRecognizer(lang, config, self._vad_model)
