@@ -1,10 +1,7 @@
-import random
 import re
-from datetime import datetime
 
 from num2words import num2words
 
-from utils.weather import fetch_weather
 
 UNITS = {
     "day": "day", "hour": "hour", "minute": "minute", "second": "second", "percent": None,
@@ -304,64 +301,6 @@ def format_time_passed(seconds):
 def stem(word: str) -> str:
     """The word itself: English commands have no endings to look past."""
     return word
-
-
-def get_part_of_day():
-    hour = datetime.now().hour
-    if hour <= 3:
-        return "night"
-    elif 3 < hour <= 12:
-        return "morning"
-    elif 12 < hour <= 16:
-        return "afternoon"
-    elif 16 < hour <= 23:
-        return "evening"
-
-
-def get_weather_description():
-    """
-    Returns a weather description with an assistant's reaction for the day.
-
-    Example: "It's sunny today, sir. A perfect day to get things done!"
-    """
-    weather_data = fetch_weather()
-    if weather_data:
-        reactions = {
-            "clear": [
-                "It's sunny today, sir. A perfect day to get things done!",
-                "Sir, it’s clear skies today. Enjoy the sunshine!",
-                "The sun is out, sir"
-            ],
-            "rain": [
-                "It's raining today, sir. Don't forget your umbrella if you're heading out. ",
-                "Rainy weather today, sir. A good day to stay productive indoors!",
-                "It’s wet outside, sir. Perhaps a warm drink would suit you?"
-            ],
-            "clouds": [
-                "It's cloudy today, sir",
-                "Cloudy weather today, sir",
-                "It’s overcast today, sir"
-            ],
-            "snow": [
-                "Snowy conditions today, sir. Please stay warm.",
-                "It’s snowing today, sir.",
-                "Sir, the snow is falling outside"
-            ],
-            "thunderstorm": [
-                "It’s stormy today, sir. Please stay safe if you're heading out.",
-                "Thunderstorms are rolling in, sir. Shall I prepare an indoor activity list?",
-                "Stormy weather today, sir. A good day to stay cozy indoors."
-            ],
-            "fog": [
-                "Foggy weather today, sir. Visibility might be low outside.",
-                "It’s quite foggy today, sir",
-                "Sir, the fog is dense today. "
-            ]
-        }
-
-        return random.choice(reactions[weather_data["condition"]])
-    else:
-        return "I'm unable to fetch the weather information right now, sir."
 
 
 def seconds_readable(total_seconds, accusative: bool = False):

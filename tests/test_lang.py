@@ -3,7 +3,10 @@ from datetime import datetime
 from unittest import mock
 
 import tests.helpers  # noqa: F401  (loads the app first)
+from app import greeting
+from utils.constants import DEFAULT_CONFIG_DIR
 from utils.lang import en, ru
+from utils.system import load_yaml
 
 
 class FindNum(unittest.TestCase):
@@ -78,13 +81,35 @@ class Stem(unittest.TestCase):
 
 class PartOfDay(unittest.TestCase):
     def test_every_hour_has_one(self):
-        for lang in (en, ru):
-            for hour in range(24):
-                with mock.patch.object(lang, "datetime") as clock:
-                    clock.now.return_value = datetime(2026, 1, 1, hour, 30)
-                    self.assertIsInstance(lang.get_part_of_day(), str, f"{lang.__name__} {hour}h")
-                    if hour == 0:
-                        self.assertIn(lang.get_part_of_day(), ("night", "доброй ночи"))
+        self.assertEqual([greeting.part_of_day(hour) for hour in (0, 3, 4, 12, 13, 16, 17, 23)],
+                         ["night", "night", "morning", "morning", "afternoon", "afternoon", "evening", "evening"])
+        for lang in ("en", "ru"):
+            answers = load_yaml(str(DEFAULT_CONFIG_DIR / f"langs/{lang}.yaml"))["answers"]
+            self.assertEqual(set(answers["part_of_day"]), {"night", "morning", "afternoon", "evening"})
+
+
+class Greeting(unittest.TestCase):
+    """Only the start-up greeting fills in [get_part_of_day] and [get_weather_description]."""
+
+    answers = {"part_of_day": {"night": "доброй ночи", "morning": "доброе утро", "afternoon": "добрый день",
+                               "evening": "добрый вечер"},
+               "weather_today": {"snow": ["Идет снег, сэр."], "unknown": ["Не знаю, сэр."]}}
+
+    def test_templates_are_filled_in(self):
+        with mock.patch.object(greeting, "datetime") as clock, \
+                mock.patch.object(greeting, "fetch_weather", return_value={"condition": "snow"}):
+            clock.now.return_value = datetime(2026, 1, 1, 9, 30)
+            self.assertEqual(greeting.expand("[get_part_of_day], сэр", self.answers), "доброе утро, сэр")
+            self.assertEqual(greeting.expand("[get_weather_description]. Чем помочь?", self.answers),
+                             "Идет снег, сэр.. Чем помочь?")
+        with mock.patch.object(greeting, "fetch_weather", return_value=None):
+            self.assertEqual(greeting.expand("[get_weather_description]", self.answers), "Не знаю, сэр.")
+
+    def test_what_else_is_said_is_said_as_it_is(self):
+        from api.speech import tidy
+        for text in ("See [normalize](https://example.com)", "Use [stem] here", "[get_weather_description]"):
+            self.assertEqual(tidy(text), text)
+        self.assertEqual(tidy("Идет снег, сэр.. Чем  помочь?"), "Идет снег, сэр. Чем помочь?")
 
 
 class Layout(unittest.TestCase):

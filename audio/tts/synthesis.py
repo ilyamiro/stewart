@@ -4,7 +4,6 @@ import logging
 import os
 import re
 import threading
-from importlib import import_module
 from typing import TYPE_CHECKING, Iterable, Optional
 
 from audio.tts import playback
@@ -250,7 +249,6 @@ class TTS:
             os.makedirs(TTS_CACHE_DIR, exist_ok=True)
             path = str(TTS_CACHE_DIR / "audio.wav")
 
-        text = self.parse_config_answers(text)
         voice = speaker or self.default_voice
         speed = (prosody or 100) / 100.0 * self.speed
 
@@ -260,35 +258,3 @@ class TTS:
             log.error(f"Error during {self.engine} speech synthesis: {e}")
 
         log.debug(text)
-
-    def parse_config_answers(self, string: str, module=None) -> str:
-        """Parse dynamic answer templates with brackets, e.g. [get_part_of_day]."""
-        if not string or not isinstance(string, str):
-            return string or ""
-
-        # Normalize accidental YAML backslash escaping e.g. \[get_weather_description]
-        string = string.replace("\\[", "[")
-
-        if not module:
-            try:
-                module = import_module(f"utils.lang.{self.lang}")
-            except ImportError:
-                return string
-
-        pattern = re.compile(r"\[(.*?)]")
-        matches = pattern.findall(string)
-
-        for match in matches:
-            if hasattr(module, match):
-                func = getattr(module, match)
-                if callable(func):
-                    res = str(func()).strip()
-                    string = string.replace(f"[{match}]", res)
-
-        # Normalize double periods e.g. "..., сэр.. Чем..." -> "..., сэр. Чем..."
-        string = re.sub(r"\.{2,}", ".", string)
-        string = re.sub(r"\s+", " ", string).strip()
-
-        return string
-
-

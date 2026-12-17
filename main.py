@@ -87,7 +87,7 @@ def set_lang_and_exit(lang):
 
 parse_cli_early()
 
-from app import App  # noqa: E402  (imported after the early CLI handling)
+from app import App, greeting  # noqa: E402  (imported after the early CLI handling)
 from app.server import Server  # noqa: E402
 from api import app as iapp  # noqa: E402
 
@@ -118,7 +118,7 @@ def trigger_startup_feedback(api, config):
         if voice_enable:
             answers = startup_cfg.get("answers", [])
             if answers:
-                api.say_sync(random.choice(answers))
+                api.say_sync(greeting.expand(random.choice(answers), config["answers"]))
     except Exception as e:
         log.error(f"Error during startup feedback: {e}")
     finally:

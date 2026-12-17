@@ -3,6 +3,7 @@ import hashlib
 import logging
 import os
 import queue
+import re
 import threading
 
 from audio.input.loudness import STEP, envelope
@@ -10,6 +11,11 @@ from audio.tts import TTS, playback
 from audio.tts.synthesis import play_audio
 
 log = logging.getLogger("API: speech")
+
+
+def tidy(text: str) -> str:
+    """`text` with one period where there were several and single spaces: "..., сэр.. Чем ..." is "..., сэр. Чем ..."."""
+    return re.sub(r"\s+", " ", re.sub(r"\.{2,}", ".", text)).strip()
 
 
 class Speech:
@@ -105,7 +111,7 @@ class Speech:
         if not text:
             return
         self._released.wait()
-        text = self.tts.parse_config_answers(text)
+        text = tidy(text)
         self._show(text, **fields)
         if not self.tts.active:
             log.debug(f"No sound: {text}")
@@ -126,7 +132,7 @@ class Speech:
             if self._held is not None:
                 self._held.append(((text,), {"no_audio": no_audio, "prosody": prosody, "speaker": speaker}))
                 return
-        text = self.tts.parse_config_answers(text)
+        text = tidy(text)
         self._show(text)
         if not self.tts.active:
             log.debug(f"No sound: {text}")

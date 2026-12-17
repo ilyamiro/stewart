@@ -104,6 +104,33 @@ answers:
   stt_downloading: ['Downloading the {engine} speech recognition model, sir. This takes a few minutes.']
   stt_failed: ['{engine} could not be loaded, sir. I am listening with Vosk for now; the log has the reason.']
   stt_inactive: ['Voice recognition is not active, sir.']
+  part_of_day: {night: night, morning: morning, afternoon: afternoon, evening: evening}
+  weather_today:
+    clear:
+    - It's sunny today, sir. A perfect day to get things done!
+    - Sir, it’s clear skies today. Enjoy the sunshine!
+    - The sun is out, sir
+    rain:
+    - "It's raining today, sir. Don't forget your umbrella if you're heading out. "
+    - Rainy weather today, sir. A good day to stay productive indoors!
+    - It’s wet outside, sir. Perhaps a warm drink would suit you?
+    clouds:
+    - It's cloudy today, sir
+    - Cloudy weather today, sir
+    - It’s overcast today, sir
+    snow:
+    - Snowy conditions today, sir. Please stay warm.
+    - It’s snowing today, sir.
+    - Sir, the snow is falling outside
+    thunderstorm:
+    - It’s stormy today, sir. Please stay safe if you're heading out.
+    - Thunderstorms are rolling in, sir. Shall I prepare an indoor activity list?
+    - Stormy weather today, sir. A good day to stay cozy indoors.
+    fog:
+    - Foggy weather today, sir. Visibility might be low outside.
+    - It’s quite foggy today, sir
+    - "Sir, the fog is dense today. "
+    unknown: ["I'm unable to fetch the weather information right now, sir."]
   under_hour:
   - What can I help you with, sir?
   - Back to it, sir. What's next?
