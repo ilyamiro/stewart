@@ -52,14 +52,9 @@ class Speech:
             self.events.publish("loudness", levels=envelope(samples, rate), step=STEP)
 
     def _show(self, text: str, **fields):
-        """Shows what is being said in the terminal animation and the desktop app."""
+        """Shows what is being said in the desktop app and the terminal (gui/terminal.py)."""
         if text:
             self.last_spoken = text
-        try:
-            from gui.animation import set_assistant_text
-            set_assistant_text(text)
-        except Exception:
-            pass
         self.conversations.add("assistant", text=text, **fields)
 
     def hold(self):

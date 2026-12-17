@@ -334,7 +334,6 @@ def _answer(turn: Turn):
         progress.end()
     if answer == NOT_FOR_ME:
         return
-    print(f'Stewart: "{answer}"')
     _asked = answer.rstrip(' \t\n"\'»)\u201d').endswith("?")
     felt = {"feeling": feeling} if feeling else {}
     if turn.typed:

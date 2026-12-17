@@ -188,6 +188,7 @@ app/follow_up.py     short follow-ups to the last command ("ещё", "и тел�
 app/server.py        the Unix socket the desktop app connects to
 app/phone.py         the phone app's connection over Tailscale (see section 9)
 desktop/             the desktop app (C++ and QML, see section 8)
+gui/                 the terminal: gui/terminal.py prints the conversation's messages as they come (or animation.py draws it)
 api/                 AppAPI (`from api import app`) and its services
   app.py             facade: lang, config, actions registry, say(), plugin loading
   commands.py        Command / Manager: fuzzy multi-command matching

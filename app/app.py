@@ -223,12 +223,6 @@ class App:
         if not typed and not early:
             request = self._with_follow_up(request)
 
-        try:
-            from gui.animation import set_user_text
-            set_user_text(raw_request.strip())
-        except Exception:
-            pass
-
         self.api.events.record(self.api.Event(
             "user_request",
             {"request": request}
@@ -269,7 +263,6 @@ class App:
 
             last = next((future for _, _, future in reversed(runs) if future is not None), None)
             for command, context, said in remaining:
-                print(f"✓ ⚡ Executing: {command.action} ({' '.join(command.keywords)})")
                 shown = Shown(self.api.conversations, command, said)
                 message = shown.add("running")
                 future = self.do([command, context], request=said, shown=shown, after=last)
@@ -348,7 +341,6 @@ class App:
             answers = [random.choice(runs[0][0].responses) if len(runs) == 1 and runs[0][0].responses
                        else random.choice(self.config["answers"]["multi"])]
         for answer in filter(None, answers):
-            print(f'Stewart: "{answer}"')
             self.api.say(answer)
 
     def _show_result(self, message, future):
@@ -379,40 +371,17 @@ class App:
         if self.trigger_timed_needed:
             trigger, result = self.remove_trigger_word(request)
             if result != "blank":
-                try:
-                    from gui.animation import set_user_text
-                    set_user_text(request.strip() if request.strip() else trigger)
-                except Exception:
-                    pass
                 if self.config["settings"]["trigger"]["trigger-mode"] == "timed":
                     self.trigger_timed_needed = False
                     self.trigger_counter(int(self.config["settings"]["trigger"]["trigger-time"]))
                 self.handle(result, early)
         else:
-            try:
-                from gui.animation import set_user_text
-                set_user_text(request.strip())
-            except Exception:
-                pass
             timed = self.config["settings"]["trigger"]["trigger-mode"] == "timed"  # the wake word was said before
             self.handle(request, early, addressed=timed or self.remove_trigger_word(request)[0] != "blank")
 
     def process_trigger_no_voice(self, request):
-        trigger, result = self.remove_trigger_word(request)
-        if result != "blank":
-            try:
-                from gui.animation import set_user_text
-                set_user_text(request.strip() if request.strip() else trigger)
-            except Exception:
-                pass
-            self.handle(result)
-        else:
-            try:
-                from gui.animation import set_user_text
-                set_user_text(request.strip())
-            except Exception:
-                pass
-            self.handle(request)
+        _, result = self.remove_trigger_word(request)
+        self.handle(request if result == "blank" else result)
 
     def remove_trigger_word(self, request):
         """(the wake word said, the request without it), or ("blank", "blank"): see app.wake.remove()."""

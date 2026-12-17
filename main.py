@@ -89,6 +89,7 @@ parse_cli_early()
 
 from app import App, greeting  # noqa: E402  (imported after the early CLI handling)
 from app.server import Server  # noqa: E402
+from gui.terminal import Terminal  # noqa: E402
 from api import app as iapp  # noqa: E402
 
 STARTUP_AUDIO_DONE = threading.Event()
@@ -131,6 +132,7 @@ def main():
 
         app = App(iapp)
         server = Server(app)
+        terminal = Terminal(app.api.events)
         config = app.api.config
 
         if "--text-mode" in sys.argv:
@@ -190,10 +192,7 @@ def main():
             stt.flush()
 
             if config["settings"]["animation"]:
-                from gui.animation import animation
-                thread = threading.Thread(target=animation)
-                thread.daemon = True
-                thread.start()
+                terminal.animate()
 
             app.run(stt, None)
 

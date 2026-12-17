@@ -96,7 +96,6 @@ class EarlyCommands:
 
     def _run(self, command, context, request):
         self.app.api.speech.hold()
-        print(f"✓ ⚡ Executing early: {command.action} ({' '.join(command.keywords)})")
         log.info(f"Running '{command.action}' before the utterance ended (context: '{context}')")
         shown = Shown(self.app.api.conversations, command, request)
         before = next((ran.future for ran in reversed(self.executed) if ran.future), None)
