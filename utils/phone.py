@@ -70,6 +70,7 @@ def tailnet() -> dict | None:
 
 
 def link(address: dict, value: str) -> str:
+    """The stewart://pair link the phone opens to pair, with this computer's `address` and the token `value`."""
     return "stewart://pair?" + urlencode({"host": address["ip"], "name": address["name"], "dns": address["dns"],
                                           "port": PORT, "token": value})
 
@@ -99,7 +100,8 @@ def pending() -> list:
         return list(state["commands"])
 
 
-def confirmed(command_id: str):
+def confirm(command_id: str):
+    """The phone confirmed the command: it is not sent again."""
     with _state() as state:
         state["commands"] = [c for c in state["commands"] if c["id"] != command_id]
 
@@ -141,6 +143,7 @@ def cancel(alarm_id: str = None, kind: str = None) -> dict:
 
 
 def notify(text: str, title: str = "Stewart") -> dict:
+    """Queues a notification for the phone."""
     return _queue({"command": "notify", "title": title, "text": text})
 
 
@@ -194,7 +197,7 @@ def _poke(**message):
         pass  # not running: it sends the commands when it starts
 
 
-def _confirmed(command_id: str, within: float = CONFIRM_WITHIN) -> bool:
+def _wait_for_confirmation(command_id: str, within: float = CONFIRM_WITHIN) -> bool:
     """Whether the phone confirms the command within `within` seconds; a confirmed alarm is set on it."""
     deadline = time.monotonic() + within
     while True:
@@ -214,15 +217,15 @@ def _option(args: list, name: str, default: str = "") -> str:
     return default
 
 
-def _at(at: float) -> str:
+def _format_time(at: float) -> str:
     return datetime.fromtimestamp(at).strftime("%Y-%m-%d %H:%M")
 
 
 def run(args: list):
     """`stewart --phone ARGUMENTS`: text to print, or what to print as JSON."""
     args = list(args)
-    what = args.pop(0) if args else ""
-    if what == "pair":
+    subcommand = args.pop(0) if args else ""
+    if subcommand == "pair":
         address = tailnet()
         if address is None:
             raise ValueError("Tailscale is not connected on this computer: run `sudo tailscale up` first")
@@ -234,32 +237,32 @@ def run(args: list):
             code = "(install qrencode to see it as a QR code)\n"
         return f"{code}\nScan it in the Stewart app, or pair it over USB:\n" \
                f"adb shell am start -d '{paired}'\n\nThe phone stays paired until `stewart --phone unpair`."
-    if what == "unpair":
+    if subcommand == "unpair":
         TOKEN.unlink(missing_ok=True)
         _poke(unpaired=True)
         return "The phone is unpaired; `stewart --phone pair` pairs it again with a new code."
     if token() is None:
         raise ValueError("No phone is paired: `stewart --phone pair`")
-    if what == "alarm" and args:
+    if subcommand == "alarm" and args:
         label = _option(args, "--label")
         command = alarm(when(" ".join(args)), label)
-    elif what == "timer" and args:
+    elif subcommand == "timer" and args:
         label = _option(args, "--label")
         command = alarm(time.time() + duration("".join(args)), label, "timer")
-    elif what == "cancel" and len(args) == 1:
-        which = args[0]
-        command = cancel(**({"kind": which[:-1]} if which in ("alarms", "timers") else
-                            {} if which == "all" else {"alarm_id": which}))
-    elif what == "notify" and args:
+    elif subcommand == "cancel" and len(args) == 1:
+        target = args[0]
+        command = cancel(**({"kind": target[:-1]} if target in ("alarms", "timers") else
+                            {} if target == "all" else {"alarm_id": target}))
+    elif subcommand == "notify" and args:
         title = _option(args, "--title", "Stewart")
         command = notify(" ".join(args), title)
-    elif what == "alarms" and not args:
-        return [{**a, "at": _at(a["at"])} for a in alarms() if "at" in a]
+    elif subcommand == "alarms" and not args:
+        return [{**a, "at": _format_time(a["at"])} for a in alarms() if "at" in a]
     else:
         raise ValueError(USAGE)
     _poke()
-    shown = {**command, "at": _at(command["at"])} if "at" in command else command
-    shown["on_phone"] = _confirmed(command["id"])
+    shown = {**command, "at": _format_time(command["at"])} if "at" in command else command
+    shown["on_phone"] = _wait_for_confirmation(command["id"])
     if not shown["on_phone"]:
         shown["note"] = "The phone is not reachable now: this waits and is done as soon as it connects"
     return {key: value for key, value in shown.items() if key not in ("type", "id")}

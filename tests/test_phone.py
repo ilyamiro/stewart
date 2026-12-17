@@ -46,7 +46,7 @@ class PhoneStateTest(unittest.TestCase):
         first = phone.alarm(1000.0, "Подъём")
         second = phone.notify("Привет")
         self.assertEqual([c["id"] for c in phone.pending()], [first["id"], second["id"]])
-        phone.confirmed(first["id"])
+        phone.confirm(first["id"])
         self.assertEqual([c["id"] for c in phone.pending()], [second["id"]])
 
     def test_cancelled_alarms_are_not_sent(self):
@@ -83,9 +83,9 @@ class PhoneStateTest(unittest.TestCase):
 
     def test_confirmed_by_the_phone(self):
         command = phone.notify("Привет")
-        self.assertFalse(phone._confirmed(command["id"], within=0))
-        phone.confirmed(command["id"])
-        self.assertTrue(phone._confirmed(command["id"], within=0))
+        self.assertFalse(phone._wait_for_confirmation(command["id"], within=0))
+        phone.confirm(command["id"])
+        self.assertTrue(phone._wait_for_confirmation(command["id"], within=0))
 
     def test_link(self):
         link = phone.link({"ip": "100.1.2.3", "dns": "pc.tail.ts.net", "name": "pc"}, "abc")

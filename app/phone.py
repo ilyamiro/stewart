@@ -133,7 +133,7 @@ class Phone:
                 self.server.submit(self._request, message)
             writer.write(_line({"type": "ack", "id": message["id"]}))
         elif kind == "ack" and isinstance(message.get("id"), str):
-            phone.confirmed(message["id"])
+            phone.confirm(message["id"])
         elif kind == "alarms" and isinstance(message.get("alarms"), list):
             phone.report(message["alarms"])
         elif kind in FROM_DESKTOP:

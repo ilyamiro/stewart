@@ -1,3 +1,4 @@
+"""Where Stewart's files are (bundled and the user's), its name and version."""
 import functools
 import os
 import tomllib

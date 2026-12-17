@@ -7,10 +7,10 @@ import sys
 import threading
 import traceback
 
-from utils.log import logging_setup, set_logging
+from utils.log import enable_logging, setup_logging
 from utils.system import admin
 
-logging_setup()
+setup_logging()
 log = logging.getLogger("main")
 
 if admin():
@@ -131,7 +131,7 @@ def trigger_startup_feedback(api, config):
 
 def main():
     try:
-        set_logging(True)
+        enable_logging(True)
 
         app = App(iapp)
         server = Server(app)

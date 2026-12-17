@@ -1,3 +1,4 @@
+"""Small helpers of the operating system: YAML files, the socket, notifications, quiet C-level stderr."""
 import contextlib
 import logging
 import os
@@ -16,6 +17,7 @@ _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 _STDERR_LOCK = threading.Lock()
 _STDERR_DEPTH = 0
 _STDERR_SAVED_FD = None
+
 
 @contextlib.contextmanager
 def silence_c_stderr():
@@ -69,10 +71,12 @@ def socket_path() -> Path:
 
 
 def admin() -> bool:
+    """Whether Stewart runs as root."""
     return os.geteuid() == 0
 
 
 def notify(title: str, message: str, timeout: int = 10):
+    """A desktop notification, with Stewart's icon; a failure is only logged."""
     try:
         from plyer import notification
         notification.notify(
@@ -87,4 +91,5 @@ def notify(title: str, message: str, timeout: int = 10):
 
 
 def sanitize_filename(filename: str) -> str:
+    """`filename` with the characters that file systems refuse replaced by underscores."""
     return re.sub(r'[<>:"/\\|?*]', '_', filename).strip()

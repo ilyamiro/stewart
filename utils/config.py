@@ -1,3 +1,4 @@
+"""Builds the effective config: config.yaml, the user's overrides and the language file."""
 import logging
 import os
 import sys
@@ -14,12 +15,13 @@ LANGUAGE_ALIASES = {
 
 
 def _merge(base: dict, override: dict) -> dict:
+    """`base` with `override` laid over it, nested dicts merged key by key."""
     merged = base.copy()
-    for k, v in override.items():
-        if k in merged and isinstance(merged[k], dict) and isinstance(v, dict):
-            merged[k] = _merge(merged[k], v)
+    for key, value in override.items():
+        if key in merged and isinstance(merged[key], dict) and isinstance(value, dict):
+            merged[key] = _merge(merged[key], value)
         else:
-            merged[k] = v
+            merged[key] = value
     return merged
 
 
@@ -96,13 +98,13 @@ def _move_lang_txt():
 
 def load_lang() -> str:
     """The language: $STEWART_LANG, then --lang/-l, then `lang.prefix` of config.yaml, else 'en'."""
-    env_lang = os.environ.get("STEWART_LANG")
-    if env_lang:
-        return normalize_lang(env_lang)
+    lang_from_env = os.environ.get("STEWART_LANG")
+    if lang_from_env:
+        return normalize_lang(lang_from_env)
 
-    for idx, arg in enumerate(sys.argv):
-        if arg in ("--lang", "-l") and idx + 1 < len(sys.argv):
-            return normalize_lang(sys.argv[idx + 1])
+    for position, arg in enumerate(sys.argv):
+        if arg in ("--lang", "-l") and position + 1 < len(sys.argv):
+            return normalize_lang(sys.argv[position + 1])
         if arg.startswith("--lang="):
             return normalize_lang(arg.split("=", 1)[1])
 
