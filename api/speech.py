@@ -1,3 +1,5 @@
+"""Speaking: the TTS engine, the cache of spoken phrases, and holding speech while the user talks.
+"""
 import contextlib
 import hashlib
 import logging

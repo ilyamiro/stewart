@@ -1,3 +1,4 @@
+"""The voice commands: their phrases, and finding which of them a request says, and with what words."""
 import functools
 import logging
 import re
@@ -115,41 +116,36 @@ def pointing(word: str) -> bool:
 # Shorter words are only matched as they are: too little of them is left to tell them apart.
 MIN_INEXACT_LENGTH = 4
 
-_PUNCT_TABLE = str.maketrans(
-    ",.!?;:()[]{}\"'`~*¿¡",
-    "                   "
-)
-
-
-def _fast_levenshtein(s1: str, s2: str, max_dist: int = 2) -> int:
+def _fast_levenshtein(first: str, second: str, max_dist: int = 2) -> int:
     """Damerau-Levenshtein distance (adjacent transposition = 1) with early pruning past `max_dist`."""
-    if s1 == s2:
+    if first == second:
         return 0
-    l1, l2 = len(s1), len(s2)
-    if abs(l1 - l2) > max_dist:
+    first_length, second_length = len(first), len(second)
+    if abs(first_length - second_length) > max_dist:
         return max_dist + 1
-    if l1 > l2:
-        s1, s2 = s2, s1
-        l1, l2 = l2, l1
-    prev2 = None
-    prev = list(range(l1 + 1))
-    curr = [0] * (l1 + 1)
-    for j in range(1, l2 + 1):
-        curr[0] = j
-        ch2 = s2[j - 1]
-        min_in_row = curr[0]
-        for i in range(1, l1 + 1):
-            cost = 0 if s1[i - 1] == ch2 else 1
-            val = min(prev[i] + 1, curr[i - 1] + 1, prev[i - 1] + cost)
-            if prev2 is not None and i > 1 and j > 1 and s1[i - 1] == s2[j - 2] and s1[i - 2] == ch2:
-                val = min(val, prev2[i - 2] + 1)
-            curr[i] = val
-            if val < min_in_row:
-                min_in_row = val
-        if min_in_row > max_dist:
+    if first_length > second_length:
+        first, second = second, first
+        first_length, second_length = second_length, first_length
+    before_previous_row = None
+    previous_row = list(range(first_length + 1))
+    row = [0] * (first_length + 1)
+    for j in range(1, second_length + 1):
+        row[0] = j
+        second_char = second[j - 1]
+        row_minimum = row[0]
+        for i in range(1, first_length + 1):
+            cost = 0 if first[i - 1] == second_char else 1
+            distance = min(previous_row[i] + 1, row[i - 1] + 1, previous_row[i - 1] + cost)
+            if (before_previous_row is not None and i > 1 and j > 1
+                    and first[i - 1] == second[j - 2] and first[i - 2] == second_char):
+                distance = min(distance, before_previous_row[i - 2] + 1)
+            row[i] = distance
+            if distance < row_minimum:
+                row_minimum = distance
+        if row_minimum > max_dist:
             return max_dist + 1
-        prev2, prev, curr = prev, curr, [0] * (l1 + 1)
-    return prev[l1]
+        before_previous_row, previous_row, row = previous_row, row, [0] * (first_length + 1)
+    return previous_row[first_length]
 
 
 def _said(default):
@@ -242,19 +238,19 @@ COMMAND_COST = 200
 
 
 class CandidateMatch:
-    __slots__ = ('command', 'start', 'end', 'matched_indices', 'in_order', 'k_len', 'span', 'score', 'exact_count')
+    __slots__ = ('command', 'start', 'end', 'matched_indices', 'in_order', 'keyword_count', 'span', 'score', 'exact_count')
 
-    def __init__(self, command: Command, start: int, end: int, matched_indices: Tuple[int, ...], in_order: bool, k_len: int, exact_count: int = -1):
+    def __init__(self, command: Command, start: int, end: int, matched_indices: Tuple[int, ...], in_order: bool, keyword_count: int, exact_count: int = -1):
         self.command = command
         self.start = start
         self.end = end
         self.matched_indices = matched_indices
         self.in_order = in_order
-        self.k_len = k_len
-        self.exact_count = k_len if exact_count < 0 else exact_count
+        self.keyword_count = keyword_count
+        self.exact_count = keyword_count if exact_count < 0 else exact_count
         self.span = end - start + 1
-        fuzzy_penalty = (k_len - self.exact_count) * 150
-        self.score = (k_len * 1000) - (self.span * 10) + (50 if in_order else 0) - fuzzy_penalty - COMMAND_COST
+        fuzzy_penalty = (keyword_count - self.exact_count) * 150
+        self.score = (keyword_count * 1000) - (self.span * 10) + (50 if in_order else 0) - fuzzy_penalty - COMMAND_COST
 
 
 class Manager:
@@ -329,38 +325,40 @@ class Manager:
         return self._words_by_stem.get(self._stem(word), set()) - {word}
 
     @staticmethod
-    def _is_antonym_pair(w1: str, w2: str) -> bool:
+    def _is_antonym_pair(word: str, other: str) -> bool:
         """Russian 'вкл-' (on) and 'выкл-' (off) differ by one letter and must never fuzzy-match each other."""
-        return (w1.startswith("вкл") and w2.startswith("выкл")) or (w1.startswith("выкл") and w2.startswith("вкл"))
+        return ((word.startswith("вкл") and other.startswith("выкл"))
+                or (word.startswith("выкл") and other.startswith("вкл")))
 
     def _closest_known_words(self, word: str) -> frozenset:
+        """The known words most similar to `word` (the word itself if it is known); none if it is too short or far."""
         if word in self._all_known_words:
             return frozenset((word,))
         if word in self._fuzzy_word_cache:
             return self._fuzzy_word_cache[word]
-        w_len = len(word)
-        if w_len < MIN_INEXACT_LENGTH:
+        word_length = len(word)
+        if word_length < MIN_INEXACT_LENGTH:
             self._fuzzy_word_cache[word] = frozenset()
             return frozenset()
-        max_dist = 1 if w_len <= 5 else 2
+        max_dist = 1 if word_length <= 5 else 2
         best_words = []
-        best_sim = 0.0
-        for l in range(max(1, w_len - max_dist), w_len + max_dist + 1):
-            for cand in self._words_by_len.get(l, []):
-                if self._is_antonym_pair(word, cand):
+        best_similarity = 0.0
+        for length in range(max(1, word_length - max_dist), word_length + max_dist + 1):
+            for known in self._words_by_len.get(length, []):
+                if self._is_antonym_pair(word, known):
                     continue
-                dist = _fast_levenshtein(word, cand, max_dist=max_dist)
+                dist = _fast_levenshtein(word, known, max_dist=max_dist)
                 if dist <= max_dist:
-                    sim = 1.0 - (dist / max(w_len, l))
-                    if sim >= 0.75:
-                        if sim > best_sim:
-                            best_sim = sim
-                            best_words = [cand]
-                        elif sim == best_sim:
-                            best_words.append(cand)
-        result = frozenset(best_words)
-        self._fuzzy_word_cache[word] = result
-        return result
+                    similarity = 1.0 - (dist / max(word_length, length))
+                    if similarity >= 0.75:
+                        if similarity > best_similarity:
+                            best_similarity = similarity
+                            best_words = [known]
+                        elif similarity == best_similarity:
+                            best_words.append(known)
+        closest = frozenset(best_words)
+        self._fuzzy_word_cache[word] = closest
+        return closest
 
     def _closest_known_word(self, word: str) -> Optional[str]:
         words = self._closest_known_words(word)
@@ -486,6 +484,7 @@ class Manager:
         return selected
 
     def _match_raw(self, request: str) -> Tuple[List[Token], List[CandidateMatch]]:
+        """The tokens of `request` and the commands selected in it, before corrections and conjunctions are resolved."""
         tokens = self._tokenize(request)
         if not tokens:
             return [], []
@@ -505,95 +504,104 @@ class Manager:
         if all_query_words.isdisjoint(self._all_known_words):
             return tokens, []
 
-        candidate_cmd_indices = set()
+        candidate_command_indices = set()
         for w in all_query_words:
             if w in self._word_to_cmd_indices:
-                candidate_cmd_indices.update(self._word_to_cmd_indices[w])
+                candidate_command_indices.update(self._word_to_cmd_indices[w])
 
         candidates: List[CandidateMatch] = []
-        max_gap = 4
-
-        for cmd_idx in candidate_cmd_indices:
-            cmd = self.commands[cmd_idx]
-            req_groups = cmd._req_groups
-            k_len = len(req_groups)
-
-            pos_lists = []
-            possible = True
-            for group in req_groups:
-                positions = []
-                for t, w in zip(tokens, clean_forms):
-                    if w in group:
-                        positions.append((t.index, 1))
-                    elif w in fuzzy_word_map and not group.isdisjoint(fuzzy_word_map[w]):
-                        positions.append((t.index, 0))
-                    elif k_len > 1 and not group.isdisjoint(other_forms[w]):
-                        # Not for one word, which has no other word to confirm it.
-                        positions.append((t.index, 0))
-                if not positions:
-                    possible = False
-                    break
-                pos_lists.append(positions)
-
-            if not possible:
-                continue
-
-            if k_len == 1:
-                for p, is_exact in pos_lists[0]:
-                    candidates.append(CandidateMatch(cmd, p, p, (p,), True, 1, is_exact))
-
-            elif k_len == 2:
-                for p0, e0 in pos_lists[0]:
-                    for p1, e1 in pos_lists[1]:
-                        if p0 == p1:
-                            continue
-                        gap = abs(p0 - p1) - 1
-                        if gap > max_gap:
-                            continue
-                        start = min(p0, p1)
-                        end = max(p0, p1)
-                        in_order = (p0 < p1)
-                        candidates.append(CandidateMatch(cmd, start, end, (p0, p1), in_order, 2, e0 + e1))
-
-            elif k_len == 3:
-                for p0, e0 in pos_lists[0]:
-                    for p1, e1 in pos_lists[1]:
-                        if p0 == p1:
-                            continue
-                        for p2, e2 in pos_lists[2]:
-                            if p2 == p0 or p2 == p1:
-                                continue
-                            indices = (p0, p1, p2)
-                            start = min(indices)
-                            end = max(indices)
-                            span = end - start + 1
-                            if span - 3 > max_gap * 2:
-                                continue
-                            in_order = (p0 < p1 < p2)
-                            candidates.append(CandidateMatch(cmd, start, end, indices, in_order, 3, e0 + e1 + e2))
-
-            else:
-                def search_comb(group_idx, current_items):
-                    if group_idx == k_len:
-                        current_indices = [item[0] for item in current_items]
-                        start = min(current_indices)
-                        end = max(current_indices)
-                        span = end - start + 1
-                        if span - k_len <= max_gap * (k_len - 1):
-                            in_order = all(current_indices[i] < current_indices[i + 1] for i in range(k_len - 1))
-                            exact_count = sum(item[1] for item in current_items)
-                            candidates.append(CandidateMatch(cmd, start, end, tuple(current_indices), in_order, k_len, exact_count))
-                        return
-                    for p_item in pos_lists[group_idx]:
-                        if p_item[0] not in [it[0] for it in current_items]:
-                            search_comb(group_idx + 1, current_items + [p_item])
-
-                search_comb(0, [])
+        for command_index in candidate_command_indices:
+            candidates.extend(self._candidates_of(self.commands[command_index], tokens, clean_forms,
+                                                  fuzzy_word_map, other_forms))
 
         candidates = [c for c in candidates if self._is_allowed_candidate(c, tokens, request)]
         if not candidates:
             return tokens, []
 
+        selected = self._best_non_overlapping(candidates)
+        return tokens, self._without_yielding(tokens, selected)
+
+    @staticmethod
+    def _candidates_of(cmd: Command, tokens: List[Token], clean_forms: List[str], fuzzy_word_map: Dict[str, frozenset],
+                       other_forms: Dict[str, Set[str]]) -> List[CandidateMatch]:
+        """Every way the words of `tokens` can say `cmd`: one position for each of its required keywords."""
+        max_gap = 4
+        candidates: List[CandidateMatch] = []
+        req_groups = cmd._req_groups
+        keyword_count = len(req_groups)
+
+        pos_lists = []
+        for group in req_groups:
+            positions = []
+            for t, w in zip(tokens, clean_forms):
+                if w in group:
+                    positions.append((t.index, 1))
+                elif w in fuzzy_word_map and not group.isdisjoint(fuzzy_word_map[w]):
+                    positions.append((t.index, 0))
+                elif keyword_count > 1 and not group.isdisjoint(other_forms[w]):
+                    # Not for one word, which has no other word to confirm it.
+                    positions.append((t.index, 0))
+            if not positions:
+                return []
+            pos_lists.append(positions)
+
+        if keyword_count == 1:
+            for p, is_exact in pos_lists[0]:
+                candidates.append(CandidateMatch(cmd, p, p, (p,), True, 1, is_exact))
+
+        elif keyword_count == 2:
+            for p0, e0 in pos_lists[0]:
+                for p1, e1 in pos_lists[1]:
+                    if p0 == p1:
+                        continue
+                    gap = abs(p0 - p1) - 1
+                    if gap > max_gap:
+                        continue
+                    start = min(p0, p1)
+                    end = max(p0, p1)
+                    in_order = (p0 < p1)
+                    candidates.append(CandidateMatch(cmd, start, end, (p0, p1), in_order, 2, e0 + e1))
+
+        elif keyword_count == 3:
+            for p0, e0 in pos_lists[0]:
+                for p1, e1 in pos_lists[1]:
+                    if p0 == p1:
+                        continue
+                    for p2, e2 in pos_lists[2]:
+                        if p2 == p0 or p2 == p1:
+                            continue
+                        indices = (p0, p1, p2)
+                        start = min(indices)
+                        end = max(indices)
+                        span = end - start + 1
+                        if span - 3 > max_gap * 2:
+                            continue
+                        in_order = (p0 < p1 < p2)
+                        candidates.append(CandidateMatch(cmd, start, end, indices, in_order, 3, e0 + e1 + e2))
+
+        else:
+            def search_comb(group_idx, current_items):
+                if group_idx == keyword_count:
+                    current_indices = [item[0] for item in current_items]
+                    start = min(current_indices)
+                    end = max(current_indices)
+                    span = end - start + 1
+                    if span - keyword_count <= max_gap * (keyword_count - 1):
+                        in_order = all(current_indices[i] < current_indices[i + 1] for i in range(keyword_count - 1))
+                        exact_count = sum(item[1] for item in current_items)
+                        candidates.append(CandidateMatch(cmd, start, end, tuple(current_indices), in_order,
+                                                         keyword_count, exact_count))
+                    return
+                for p_item in pos_lists[group_idx]:
+                    if p_item[0] not in [it[0] for it in current_items]:
+                        search_comb(group_idx + 1, current_items + [p_item])
+
+            search_comb(0, [])
+        return candidates
+
+    @staticmethod
+    def _best_non_overlapping(candidates: List[CandidateMatch]) -> List[CandidateMatch]:
+        """The set of candidates that share no word and no span, with the highest total score, in order said."""
         candidates.sort(key=lambda c: (c.end, -c.score))
 
         n = len(candidates)
@@ -632,7 +640,7 @@ class Manager:
 
         selected = dp[n][1]
         selected.sort(key=lambda c: c.start)
-        return tokens, self._without_yielding(tokens, selected)
+        return selected
 
     @staticmethod
     def _without_yielding(tokens: List[Token], selected: List[CandidateMatch]) -> List[CandidateMatch]:
@@ -650,7 +658,7 @@ class Manager:
                 kept = match if before.command.yields else before
                 result[-1] = CandidateMatch(kept.command, before.start, match.end,
                                             before.matched_indices + match.matched_indices, kept.in_order,
-                                            kept.k_len, kept.exact_count)
+                                            kept.keyword_count, kept.exact_count)
             else:
                 result.append(match)
         return result
@@ -689,7 +697,7 @@ class Manager:
 
     @staticmethod
     def _is_allowed_candidate(match: CandidateMatch, tokens: List[Token], request: str) -> bool:
-        if match.command.exact and match.exact_count != match.k_len:
+        if match.command.exact and match.exact_count != match.keyword_count:
             return False
         matched_set = set(match.matched_indices)
         # Reject negated commands unless the negation word is itself part of the command's matched keywords
@@ -778,7 +786,7 @@ class Manager:
         if not selected:
             return selected
         last = selected[-1]
-        if last.command.continues or last.command.exact or last.k_len < 2 or last.end + 2 >= len(tokens):
+        if last.command.continues or last.command.exact or last.keyword_count < 2 or last.end + 2 >= len(tokens):
             return selected
         if tokens[last.end + 1].clean not in ("и", "and"):
             return selected
@@ -798,15 +806,9 @@ class Manager:
         if not all(t.index in tail_matched_set or filler(t.clean) for t in tail):
             return selected
         synthetic = CandidateMatch(
-            extra.command, min(tail_matched), max(tail_matched), tail_matched, True, extra.k_len, extra.exact_count
+            extra.command, min(tail_matched), max(tail_matched), tail_matched, True, extra.keyword_count, extra.exact_count
         )
         return [*selected, synthetic]
-
-    @staticmethod
-    def _is_exact_request(match: CandidateMatch, tokens: List[Token]) -> bool:
-        before = tokens[max(0, match.start - NEGATION_REACH):match.end + 1]
-        matched_set = set(match.matched_indices)
-        return match.exact_count == match.k_len and not any(t.index not in matched_set and t.clean in NEGATIONS for t in before)
 
     def _accepts(self, command: Command, context: str, text: str = "") -> bool:
         validator = self.validators.get(command.action_key)
@@ -837,7 +839,7 @@ class Manager:
         ("open the files *where I wrote about physics*", "*don't* open telegram") means the request is not, or not
         only, those commands. A one-word command must have been said exactly.
         """
-        if not matches or not all(match.k_len > 1 or match.exact_count for match, _ in matches):
+        if not matches or not all(match.keyword_count > 1 or match.exact_count for match, _ in matches):
             return False
         spans = self._command_spans(tokens, matches)
         if not all(self._accepts(match.command, context, span_text)
@@ -859,7 +861,7 @@ class Manager:
         total = max((t.index for t in tokens), default=-1) + 1
         spans = self._command_spans(tokens, matches)
         for i, ((match, context), (_, _, span_text)) in enumerate(zip(matches, spans)):
-            if match.k_len == 1 and not match.exact_count:
+            if match.keyword_count == 1 and not match.exact_count:
                 continue  # a one-word command said inexactly explains nothing
             explained.update(match.matched_indices)
             next_start = matches[i + 1][0].start if i + 1 < len(matches) else total

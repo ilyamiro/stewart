@@ -1,3 +1,5 @@
+"""The conversations the desktop app shows, kept as files.
+"""
 import json
 import logging
 import os

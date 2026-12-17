@@ -1,3 +1,4 @@
+"""AppAPI: the object plugins reach as `from api import app`, which holds the shared services and registries."""
 import functools
 import logging
 import random
@@ -28,13 +29,13 @@ log = logging.getLogger("API: app")
 def _extend(base: dict, extra: dict) -> dict:
     """`base` with `extra` merged in: dicts merge, lists are extended, other values are replaced."""
     merged = dict(base)
-    for k, v in extra.items():
-        if isinstance(merged.get(k), dict) and isinstance(v, dict):
-            merged[k] = _extend(merged[k], v)
-        elif isinstance(merged.get(k), list) and isinstance(v, list):
-            merged[k] = merged[k] + [x for x in v if x not in merged[k]]
+    for key, value in extra.items():
+        if isinstance(merged.get(key), dict) and isinstance(value, dict):
+            merged[key] = _extend(merged[key], value)
+        elif isinstance(merged.get(key), list) and isinstance(value, list):
+            merged[key] = merged[key] + [item for item in value if item not in merged[key]]
         else:
-            merged[k] = v
+            merged[key] = value
     return merged
 
 
@@ -93,15 +94,15 @@ class AppAPI:
         Registers `func` as the action named after it, as `<plugin>.<name>`: the commands of its plugin run it.
         Optional `accepts(context, lang)` gates `understood()`.
         """
-        def register(fn: Callable) -> Callable:
-            module = fn.__module__.split(".")
-            name = f"{module[1] if module[0] == 'plugins' and len(module) > 2 else 'core'}.{fn.__name__}"
+        def register(action: Callable) -> Callable:
+            module = action.__module__.split(".")
+            name = f"{module[1] if module[0] == 'plugins' and len(module) > 2 else 'core'}.{action.__name__}"
             if name in self.actions:
                 log.error(f"The action {name} is registered twice: the latter is kept")
-            self.actions[name] = fn
+            self.actions[name] = action
             if accepts is not None:
                 self.manager.validators[name] = accepts
-            return fn
+            return action
         return register(func) if func is not None else register
 
     def find_action(self, name: str):
@@ -143,16 +144,16 @@ class AppAPI:
         With `about` (beginnings of words) or `whole` (words), it is called only for the requests with such a word, and
         "" is the notes of the others.
         """
-        def register(fn: Callable) -> Callable:
+        def register(source: Callable) -> Callable:
             if about or whole:
-                topic = fn
+                topic = source
 
                 @functools.wraps(topic)
-                def fn(request):
+                def source(request):
                     words = re.findall(r"\w+", request.lower())
-                    return topic(request) if any(w.startswith(tuple(about)) or w in whole for w in words) else ""
-            self.note_sources.append(fn)
-            return fn
+                    return topic(request) if any(word.startswith(tuple(about)) or word in whole for word in words) else ""
+            self.note_sources.append(source)
+            return source
         return register(func) if func is not None else register
 
     def agent_knows(self, func: Callable) -> Callable:
@@ -193,10 +194,11 @@ class AppAPI:
         self.manager.add_from_config(shared, local, source)
 
     def load_plugins(self):
-        dirs = [DEFAULT_PLUGINS_DIR]
+        """Loads the bundled plugins, then the user's."""
+        plugin_dirs = [DEFAULT_PLUGINS_DIR]
         if USER_PLUGINS_DIR != DEFAULT_PLUGINS_DIR:
-            dirs.append(USER_PLUGINS_DIR)
-        load_plugins(self, *dirs)
+            plugin_dirs.append(USER_PLUGINS_DIR)
+        load_plugins(self, *plugin_dirs)
 
     @property
     def is_speaking(self) -> bool:

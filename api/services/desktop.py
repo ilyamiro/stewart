@@ -1,3 +1,5 @@
+"""The desktop: windows, programs, the web browser and the compositor in use.
+"""
 import os
 import re
 import shutil

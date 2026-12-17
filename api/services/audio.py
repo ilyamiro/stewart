@@ -1,3 +1,5 @@
+"""Media playback with mpv, and its equalizer.
+"""
 import logging
 import os
 
