@@ -140,4 +140,4 @@ if options.agent:
 
 for request in options.requests:
     print(f"\n{request}")
-    assistant.process_trigger(request)
+    assistant.heard(request)

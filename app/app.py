@@ -5,7 +5,6 @@ import logging
 import os
 import random
 import signal
-import threading
 import time
 from pathlib import Path
 
@@ -45,6 +44,7 @@ class App:
         self.early = EarlyCommands(self)
         self._voice_shown = False
         self._last_command = None  # (Command, monotonic timestamp) for short follow-ups
+        self.wake = wake.Wake(self.config, self._understood)
 
     def start(self):
         """Loads plugins and the command set; call once before run()."""
@@ -52,14 +52,13 @@ class App:
         self.api.add_commands("core", load_yaml(str(DEFAULT_CONFIG_DIR / "commands.yaml")), self.config.get("commands"))
         for builtin in (self.protocol, self.stop, self.repeat, self.repeat_answer, self.grammar_restrict, self.sleep):
             self.api.action(builtin)
-        self.trigger_timed_needed = self.config["settings"]["trigger"]["trigger-mode"] != "disabled"
         self.api.events.subscribe(self._on_setting)
         for hook in self.api.start_hooks:
             hook()
 
     def _on_setting(self, event):
         if event.type == "setting" and event.details["key"] == "settings.trigger.trigger-mode":
-            self.trigger_timed_needed = event.details["value"] != "disabled"
+            self.wake.reset()
 
     def run(self, stt=None):
         self.running = True
@@ -96,7 +95,8 @@ class App:
                         target = set_lang(new_lang)
                         print(f"Default language set to '{new_lang}' in {target}. Please restart Stewart to apply.")
                         continue
-                    self.process_trigger_no_voice(user_input)
+                    _, request = self.wake.remove(user_input)
+                    self.handle(user_input if request == "blank" else request)
             except (EOFError, KeyboardInterrupt):
                 self.running = False
 
@@ -141,7 +141,7 @@ class App:
                 words = stt_partial() if stt_partial is not None else None
                 # Whisper on a processor has no partial transcripts; it hears speech, not any sound.
                 if held.is_over(CHUNK / SAMPLE_RATE, stt.hearing if words is None else words, stt.hearing):
-                    self.process_trigger(held.take(), early=early_cmds.take())
+                    self.heard(held.take(), early=early_cmds.take())
                     early_cmds.finish()
                     partial = ""
                 else:
@@ -162,7 +162,7 @@ class App:
         """
         self.api.events.publish("status", mic="asleep")
         stt = self.stt
-        need_wake_word = self.config["settings"]["trigger"]["trigger-mode"] != "disabled"
+        need_wake_word = self.wake.mode != "disabled"
         was_speaking = False
         buffer = b""
         stt.flush()
@@ -177,7 +177,7 @@ class App:
                 stt.flush()
             elif need_wake_word:
                 for text in stt.listen(data):
-                    trigger, request = self.remove_trigger_word(text)
+                    trigger, request = self.wake.remove(text)
                     if trigger != "blank":
                         self._show_voice(data, False)
                         return request
@@ -199,13 +199,6 @@ class App:
                 and hasattr(self.stt, "partial")
                 and not self.config.get("audio", {}).get("stt", {}).get("speaker-recognition"))
 
-    def request_from_transcript(self, text):
-        """The request in a voice transcript, without the wake word; None while a wake word is needed and missing."""
-        if self.trigger_timed_needed:
-            _, result = self.remove_trigger_word(text)
-            return None if result == "blank" else result
-        return text
-
     def handle(self, request, early=None, addressed=True, typed=False, via=None):
         """
         Runs the commands in `request`, unless a request handler takes it over; `early` lists those of it already run
@@ -215,7 +208,7 @@ class App:
         """
         early = [Ran(*ran) for ran in early or []]
         if not request and not early:
-            if self.config["settings"]["trigger"]["trigger-mode"] != "disabled":
+            if self.wake.mode != "disabled":
                 self.api.acknowledge()
             return
         raw_request = request
@@ -367,32 +360,12 @@ class App:
         return any(handler(rest, commands=commands, understood=parsed.understood, addressed=addressed, typed=typed)
                    for handler in self.api.request_handlers)
 
-    def process_trigger(self, request, early=None):
-        if self.trigger_timed_needed:
-            trigger, result = self.remove_trigger_word(request)
-            if result != "blank":
-                if self.config["settings"]["trigger"]["trigger-mode"] == "timed":
-                    self.trigger_timed_needed = False
-                    self.trigger_counter(int(self.config["settings"]["trigger"]["trigger-time"]))
-                self.handle(result, early)
-        else:
-            timed = self.config["settings"]["trigger"]["trigger-mode"] == "timed"  # the wake word was said before
-            self.handle(request, early, addressed=timed or self.remove_trigger_word(request)[0] != "blank")
-
-    def process_trigger_no_voice(self, request):
-        _, result = self.remove_trigger_word(request)
-        self.handle(request if result == "blank" else result)
-
-    def remove_trigger_word(self, request):
-        """(the wake word said, the request without it), or ("blank", "blank"): see app.wake.remove()."""
-        return wake.remove(request, wake.words(self.config), self._understood)
-
-    def trigger_counter(self, times):
-        trigger_word_countdown_thread = threading.Timer(times, self.trigger_change)
-        trigger_word_countdown_thread.start()
-
-    def trigger_change(self):
-        self.trigger_timed_needed = True
+    def heard(self, text, early=None):
+        """Handles an utterance the microphone heard, if it was said to Stewart; `early`: see handle()."""
+        found = self.wake.heard(text)
+        if found:
+            request, addressed = found
+            self.handle(request, early, addressed=addressed)
 
     def do(self, command, request="", shown=None, after=None):
         """

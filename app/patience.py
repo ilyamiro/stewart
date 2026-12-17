@@ -62,15 +62,15 @@ class Held:
         if not tokens:
             return False
         head = " ".join(tokens[:2]) if len(tokens) >= 2 and tokens[0].strip(",.!?;:") == "stew" else tokens[0]
-        return self.app.remove_trigger_word(head)[0] != "blank"
+        return self.app.wake.called(head)
 
     def _needed(self) -> float:
         app = self.app
         patience = app.config["settings"]["patience"]
-        request = app.request_from_transcript(self.text)
+        request = app.wake.request(self.text)
         if request is None:  # not said to Stewart
             return 0.0
-        trigger, rest = app.remove_trigger_word(request)
+        trigger, rest = app.wake.remove(request)
         if trigger != "blank":
             request = rest
         if request in ANSWERS:

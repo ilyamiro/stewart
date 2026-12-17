@@ -1,7 +1,9 @@
 """
-The wake words: the user's own (`settings.trigger.triggers`) and the ways Stewart's name is heard, and taking them out
-of what was said.
+The wake words: the user's own (`settings.trigger.triggers`) and the ways Stewart's name is heard, taking them out of
+what was said, and whether one is needed (`settings.trigger.trigger-mode`).
 """
+import time
+
 from api.commands import filler
 from audio.input.corrector import fast_damerau_levenshtein
 
@@ -88,3 +90,57 @@ def remove(request, triggers, is_command) -> tuple:
 def _after(tokens: list) -> str:
     text = " ".join(tokens).strip().lstrip(EDGE_PUNCT).rstrip(",;:—–-").strip()
     return text if any(ch.isalnum() for ch in text) else ""
+
+
+class Wake:
+    """
+    Whether what is heard is said to Stewart. With `trigger-mode` enabled a request has the wake word; timed, one with it
+    makes it unneeded for `trigger-time` seconds; disabled, it is never needed.
+    """
+
+    def __init__(self, config, is_command):
+        """`is_command(word)`: whether an interjection said before the wake word is a command ("стоп, Стюарт")."""
+        self.config = config
+        self._is_command = is_command
+        self._until = 0.0  # the time.monotonic() until which, timed, it is not needed
+
+    @property
+    def mode(self) -> str:
+        return self.config["settings"]["trigger"]["trigger-mode"]
+
+    @property
+    def needed(self) -> bool:
+        return self.mode != "disabled" and time.monotonic() >= self._until
+
+    def reset(self):
+        """Needed again, if the mode wants it: the mode was changed."""
+        self._until = 0.0
+
+    def remove(self, text) -> tuple:
+        """(the wake word said, `text` without it), or ("blank", "blank"): see remove()."""
+        return remove(text, words(self.config), self._is_command)
+
+    def called(self, text) -> bool:
+        """Whether `text` has the wake word."""
+        return self.remove(text)[0] != "blank"
+
+    def request(self, text):
+        """The request in a transcript, without the wake word; None while the wake word is needed and missing."""
+        if not self.needed:
+            return text
+        _, request = self.remove(text)
+        return None if request == "blank" else request
+
+    def heard(self, text):
+        """
+        (the request in a whole utterance, whether the user certainly spoke to Stewart), or None if it was not said to
+        Stewart; the wake word in it starts the time it is not needed, when timed.
+        """
+        if not self.needed:
+            return text, self.mode == "timed" or self.called(text)  # timed: it was said before
+        _, request = self.remove(text)
+        if request == "blank":
+            return None
+        if self.mode == "timed":
+            self._until = time.monotonic() + int(self.config["settings"]["trigger"]["trigger-time"])
+        return request, True

@@ -28,7 +28,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 │  - Audio Stream: Reads 1024-sample mono PCM chunks (PyAudio @ 16kHz)        │
 │  - Voice Activity Detection: Silero VAD, ONNX (audio/input/models/silero_vad.onnx)
 │  - Pause Buffering: pause_threshold (0.8s) prevents mid-sentence cutoffs   │
-│  - Wake-Word Detection: remove_trigger_word() handles 'стюарт', 'stewart'   │
+│  - Wake-Word Detection: app/wake.py's Wake handles 'стюарт', 'stewart'      │
 │  - Command Matching: Manager.find() parses commands and synonyms            │
 │  - Action Execution: Runs plugin actions (app.actions) in a thread pool    │
 └──────────────────────────────────────┬──────────────────────────────────────┘

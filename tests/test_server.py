@@ -332,7 +332,7 @@ class Listening(unittest.TestCase):
         stt = mock.Mock(backend="vosk", listen=listen, hearing=False)
         events = []
         with mock.patch.object(api.events, "_subscribers", [events.append]), mock.patch.object(assistant, "stt", stt), \
-                mock.patch.object(assistant, "process_trigger"), mock.patch.object(assistant, "running", True, create=True), \
+                mock.patch.object(assistant, "heard"), mock.patch.object(assistant, "running", True, create=True), \
                 mock.patch.object(assistant, "last_time", time.time(), create=True):
             assistant.recognition()
         self.assertEqual([e.details for e in events if e.type == "status"], [{"mic": "listening"}])

@@ -152,7 +152,7 @@ class Handle(unittest.TestCase):
 
     def test_early_execution_gets_only_its_own_words(self):
         with mock.patch.object(assistant, "do") as do, \
-                mock.patch.object(assistant, "trigger_timed_needed", False):
+                mock.patch.dict(assistant.config["settings"]["trigger"], {"trigger-mode": "disabled"}):
             assistant.early.update("сделай громче и поставь таймер")
             assistant.early.update("сделай громче и поставь таймер на двадцать")
             assistant.early.finish()
@@ -378,8 +378,7 @@ class Patience(unittest.TestCase):
         """`chunks` are texts recognized or, as ("...",), words being said; numbers are seconds of silence."""
         held, handled, waited = Held(assistant), [], 0
         settings = assistant.config["settings"]
-        with mock.patch.dict(settings, {"patience": 1.0}), mock.patch.dict(settings["trigger"], {"trigger-mode": "disabled"}), \
-                mock.patch.object(assistant, "trigger_timed_needed", False):
+        with mock.patch.dict(settings, {"patience": 1.0}), mock.patch.dict(settings["trigger"], {"trigger-mode": "disabled"}):
             for chunk in [*chunks, 5]:
                 if isinstance(chunk, str):
                     held.add(chunk)
@@ -454,7 +453,35 @@ class Wake(unittest.TestCase):
             ("стюартесса открой окно", ("blank", "blank")),
         ):
             with self.subTest(raw):
-                self.assertEqual(assistant.remove_trigger_word(raw), expected)
+                self.assertEqual(assistant.wake.remove(raw), expected)
+
+    def test_timed(self):
+        """Timed, the wake word makes it unneeded for trigger-time seconds, until the mode is changed."""
+        trigger = assistant.config["settings"]["trigger"]
+        clock = mock.Mock(return_value=1000.0)
+        with mock.patch.dict(trigger, {"trigger-mode": "timed", "trigger-time": 30}), \
+                mock.patch("app.wake.time.monotonic", clock), mock.patch.object(assistant.wake, "_until", 0.0):
+            wake = assistant.wake
+            self.assertIsNone(wake.heard("открой ютуб"))
+            self.assertEqual(wake.heard("стюарт открой ютуб"), ("открой ютуб", True))
+            clock.return_value = 1029.0
+            self.assertEqual(wake.heard("открой телеграм"), ("открой телеграм", True))
+            self.assertEqual(wake.request("сделай громче"), "сделай громче")
+            clock.return_value = 1030.0
+            self.assertIsNone(wake.heard("открой телеграм"))
+            wake.heard("стюарт открой ютуб")
+            assistant.api.events.publish("setting", key="settings.trigger.trigger-mode", value="timed")
+            self.assertIsNone(wake.request("открой телеграм"))
+
+    def test_enabled_and_disabled(self):
+        trigger = assistant.config["settings"]["trigger"]
+        with mock.patch.dict(trigger, {"trigger-mode": "enabled"}):
+            self.assertIsNone(assistant.wake.heard("открой ютуб"))
+            self.assertEqual(assistant.wake.heard("открой ютуб, стюарт"), ("открой ютуб", True))
+            self.assertIsNone(assistant.wake.heard("открой ютуб"))
+        with mock.patch.dict(trigger, {"trigger-mode": "disabled"}):
+            self.assertEqual(assistant.wake.heard("открой ютуб"), ("открой ютуб", False))
+            self.assertEqual(assistant.wake.heard("стюарт открой ютуб"), ("стюарт открой ютуб", True))
 
     def test_any_speech_when_the_wake_word_is_disabled(self):
         self.assertEqual(self.wake("disabled", [b"x" * 7000, b""]), "")

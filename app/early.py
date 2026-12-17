@@ -63,7 +63,7 @@ class EarlyCommands:
         self.app.api.speech.release()
 
     def _decide(self, partial):
-        request = self.app.request_from_transcript(partial)
+        request = self.app.wake.request(partial)
         if not request:
             return None
         manager = self.app.api.manager

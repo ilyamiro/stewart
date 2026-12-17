@@ -166,10 +166,9 @@ class RequestHandlers(unittest.TestCase):
         self.handler.assert_not_called()
 
     def test_addressed(self):
-        with mock.patch.object(assistant, "trigger_timed_needed", False), \
-                mock.patch.dict(api.config["settings"]["trigger"], {"trigger-mode": "disabled"}):
+        with mock.patch.dict(api.config["settings"]["trigger"], {"trigger-mode": "disabled"}):
             for said, addressed in (("приходи завтра", False), ("стюарт что там завтра", True)):
-                assistant.process_trigger(said)
+                assistant.heard(said)
                 self.assertEqual(self.handler.call_args.kwargs["addressed"], addressed)
 
     def test_free_speech(self):
