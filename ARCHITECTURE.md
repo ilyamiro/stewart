@@ -146,20 +146,15 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 
 ## 4. Configuration & Localization
 
-### Active Language Resolution
-`utils/system.py:load_lang()` resolves language in the following priority order:
-1. `STEWART_LANG` environment variable
-2. CLI flag `--lang <code/name>` / `-l <code/name>`
-3. `~/.config/stewart/lang.txt` (or `./config/lang.txt`)
-4. `lang.prefix` in `~/.config/stewart/config.yaml` (or `./config/config.yaml`)
-5. Fallback: `en`
-
-### Language Normalization
-`utils/system.py:normalize_lang()` standardizes aliases so `russian`, `ru`, `русский` all map to `ru`, and `english`, `eng` map to `en`.
+### The Language
+`utils/config.py:load_lang()`: the `STEWART_LANG` environment variable, then `--lang <code/name>` / `-l`, then
+`lang.prefix` of the user's `config.yaml` (written by the settings and `stewart --set-lang`) over the bundled one.
+`normalize_lang()` there maps `russian`, `русский` to `ru` and `english`, `eng` to `en`. A `lang.txt`, where it was kept
+before, is moved into `config.yaml` once.
 
 ### Configuration Files
 - System defaults: `config/config.yaml` (plugin settings live under `plugins.<plugin name>`)
-- User overrides: `~/.config/stewart/config.yaml` (or `$STEWART_CONFIG_DIR`), `~/.stewart/config.yaml`
+- User overrides: `~/.config/stewart/config.yaml` (or `$STEWART_CONFIG_DIR`)
 - The desktop app changes these files (section 8); they can still be edited by hand. `config/settings.yaml` describes
   each setting for it: a key added to `config.yaml` needs an entry there (a test checks this).
 - Language files: `config/langs/<lang>.yaml` — `specifications` (triggers, STT), `answers`, and the

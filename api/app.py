@@ -6,10 +6,10 @@ import threading
 from typing import Callable
 
 from utils import settings
-from utils.config import load_config
+from utils.config import load_config, load_lang
 from utils.constants import DEFAULT_PLUGINS_DIR, USER_CONFIG_DIR, USER_PLUGINS_DIR
 from utils.lang import lang_helpers
-from utils.system import load_lang, load_yaml
+from utils.system import load_yaml
 
 from .commands import Command, Manager
 from utils.conversations import Conversations

@@ -26,7 +26,6 @@ desktop:
   visualizer: bars
   visualizer-wide: false
 lang:
-  name: english
   prefix: en
 settings:
   animation: true

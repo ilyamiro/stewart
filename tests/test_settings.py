@@ -6,7 +6,7 @@ from unittest import mock
 import yaml
 
 from tests.helpers import api, assistant, manager  # noqa: F401  (the environment has to be set up first)
-from utils import config, settings, system
+from utils import config, settings
 from utils.constants import DEFAULT_CONFIG_DIR, DEFAULT_PLUGINS_DIR
 from utils.system import load_yaml
 
@@ -27,7 +27,7 @@ class UserFiles(unittest.TestCase):
         self.directory = Path(directory.name)
         self.file = self.directory / "config.yaml"
         self.file.write_text(CONFIG)
-        for module in (config, settings, system):
+        for module in (config, settings):
             patcher = mock.patch.object(module, "USER_CONFIG_DIR", self.directory)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -48,7 +48,7 @@ class Described(UserFiles):
             shown |= set(settings.describe()["values"])
         configured = set(keys(load_yaml(str(DEFAULT_CONFIG_DIR / "config.yaml"))))
         # An old name of `backend`, the language's other name, and the part of the voice that Russian does not have.
-        self.assertEqual(configured - shown, {"lang.name"})
+        self.assertEqual(configured - shown, set())
         for path in DEFAULT_PLUGINS_DIR.glob("*/manifest.yaml"):
             manifest = load_yaml(str(path))
             self.assertTrue(manifest["title"] and manifest["description"])
@@ -131,9 +131,35 @@ class Changed(UserFiles):
             del settings.os.environ["STEWART_LANG"]
             settings.change("lang.prefix", "en")
             described = settings.describe()
-        self.assertEqual(load_yaml(str(self.file))["lang"], {"prefix": "en", "name": "english"})
+        self.assertEqual(load_yaml(str(self.file))["lang"], {"prefix": "en"})
         self.assertEqual(described["values"]["lang.prefix"], "en")
         self.assertIn("audio.tts.en.m", described["values"])
+
+    def test_language_is_kept_in_one_place(self):
+        with mock.patch.dict("os.environ"), mock.patch.object(config.sys, "argv", ["stewart"]):
+            del settings.os.environ["STEWART_LANG"]
+            self.assertEqual(config.load_lang(), "en")  # the bundled one
+            settings.set_lang("russian")
+            self.assertEqual(config.load_lang(), "ru")
+            settings.os.environ["STEWART_LANG"] = "english"
+            self.assertEqual(config.load_lang(), "en")
+        with self.assertRaises(ValueError):
+            settings.set_lang("deutsch")
+        self.assertIn("# not too fast", self.file.read_text())
+
+    def test_lang_txt_is_moved_into_config_yaml(self):
+        """lang.txt, where the language was kept until December 2026, came before config.yaml."""
+        self.file.write_text("lang: {prefix: en}\n")
+        (self.directory / "lang.txt").write_text("ru\n")
+        with mock.patch.dict("os.environ"), mock.patch.object(config.sys, "argv", ["stewart"]):
+            del settings.os.environ["STEWART_LANG"]
+            self.assertEqual(config.load_lang(), "ru")
+            self.assertFalse((self.directory / "lang.txt").exists())
+            self.assertEqual(load_yaml(str(self.file))["lang"], {"prefix": "ru"})
+            (self.directory / "lang.txt").write_text("deutsch\n")  # not one of Stewart's: kept, and not followed
+            with self.assertLogs("config", "ERROR"):
+                self.assertEqual(config.load_lang(), "ru")
+            self.assertEqual((self.directory / "lang.txt").read_text(), "deutsch\n")
 
     def test_link_stays_a_link(self):
         target = self.directory / "dotfiles.yaml"

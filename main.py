@@ -9,7 +9,7 @@ import time
 import traceback
 
 from utils.log import logging_setup, set_logging
-from utils.system import admin, set_lang
+from utils.system import admin
 
 logging_setup()
 log = logging.getLogger("main")
@@ -30,7 +30,7 @@ Usage: stewart [OPTIONS]
 
 Options:
   -l, --lang <lang>       Run with specified language code (e.g. 'en', 'ru')
-  --set-lang <lang>       Set default language permanently in ~/.config/stewart/lang.txt
+  --set-lang <lang>       Set the language for good (lang.prefix in ~/.config/stewart/config.yaml)
   --text-mode             Force text mode input instead of voice recognition
   --phone ...             Pair the phone app, set alarms on the phone (see utils/phone.py)
   --settings              Answer the desktop app while Stewart is not running: the settings and the saved
@@ -80,7 +80,11 @@ Environment Variables:
 
 
 def set_lang_and_exit(lang):
-    path = set_lang(lang.strip().lower())
+    from utils.settings import set_lang
+    try:
+        path = set_lang(lang)
+    except (ValueError, OSError) as e:
+        sys.exit(f"stewart: {e}")
     print(f"Default language set to '{lang}' ({path})")
     sys.exit(0)
 

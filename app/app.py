@@ -91,8 +91,12 @@ class App:
                         break
                     if user_input.lower().startswith("lang ") or user_input.lower().startswith(":lang "):
                         new_lang = user_input.split()[-1].lower()
-                        from utils.system import set_lang
-                        target = set_lang(new_lang)
+                        from utils.settings import set_lang
+                        try:
+                            target = set_lang(new_lang)
+                        except (ValueError, OSError) as e:
+                            print(f"The language cannot be '{new_lang}': {e}")
+                            continue
                         print(f"Default language set to '{new_lang}' in {target}. Please restart Stewart to apply.")
                         continue
                     _, request = self.wake.remove(user_input)

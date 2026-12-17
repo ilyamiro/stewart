@@ -3,7 +3,6 @@ The settings as the desktop app shows and changes them. They stay in the user's 
 are kept:
   config.yaml            most of them, by the path in their key: `audio.tts.speed`
   commands/<lang>.yaml   what is added to a voice command: `commands.<plugin>.<command>.<phrases/synonyms/responses>`
-  lang.txt               the language
 
 config/settings.yaml describes the assistant's own settings and each plugin's manifest.yaml those of the plugin.
 A description has a `title` and may have:
@@ -30,12 +29,11 @@ from ruamel.yaml.comments import CommentedSeq
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
-from utils.config import load_config
+from utils.config import load_config, load_lang, normalize_lang
 from utils.constants import DEFAULT_CONFIG_DIR, DEFAULT_PLUGINS_DIR, USER_CONFIG_DIR, USER_PLUGINS_DIR
-from utils.system import load_lang, load_yaml, set_lang
+from utils.system import load_yaml
 
 LANGUAGE = "lang.prefix"
-LANGUAGE_NAMES = {"en": "english", "ru": "russian"}
 COMMAND_PARTS = ("phrases", "synonyms", "responses")
 
 
@@ -248,9 +246,12 @@ def change(key: str, value):
             raise ValueError(f"Unknown setting {key}")
     value = _checked(field, value)
     _store(USER_CONFIG_DIR / "config.yaml", key.split("."), value)
-    if key == LANGUAGE:
-        _store(USER_CONFIG_DIR / "config.yaml", ["lang", "name"], LANGUAGE_NAMES.get(value, value))
-        set_lang(value)  # lang.txt comes before config.yaml
+
+
+def set_lang(lang: str) -> str:
+    """Makes `lang` (a code or a name, "russian") the language; returns the file it is kept in."""
+    change(LANGUAGE, normalize_lang(lang))
+    return str(USER_CONFIG_DIR / "config.yaml")
 
 
 def _commands_path(lang: str) -> Path:

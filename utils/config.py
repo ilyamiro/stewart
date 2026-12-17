@@ -1,7 +1,16 @@
-from pathlib import Path
+import logging
+import os
+import sys
 
 from utils.constants import DEFAULT_CONFIG_DIR, USER_CONFIG_DIR
 from utils.system import load_yaml
+
+log = logging.getLogger("config")
+
+LANGUAGE_ALIASES = {
+    "ru": "ru", "rus": "ru", "russian": "ru", "русский": "ru",
+    "en": "en", "eng": "en", "english": "en", "en_us": "en", "en_gb": "en",
+}
 
 
 def _merge(base: dict, override: dict) -> dict:
@@ -38,21 +47,65 @@ def _apply_language(config: dict, lang_config: dict, lang: str) -> dict:
     return merged
 
 
-def load_config(lang: str, user: bool = True) -> dict:
-    """
-    Builds the effective config: bundled config.yaml, overridden by ~/.stewart/config.yaml
-    and $STEWART_CONFIG_DIR/config.yaml, then overlaid with the language file for `lang`. Without `user`,
-    the user's config.yaml is left out.
-    """
+def _load_base(user: bool = True) -> dict:
+    """The bundled config.yaml, overridden by the user's (USER_CONFIG_DIR/config.yaml) unless `user` is False."""
     base_path = DEFAULT_CONFIG_DIR / "config.yaml"
     config = load_yaml(str(base_path)) or {}
+    override = USER_CONFIG_DIR / "config.yaml"
+    if user and override.exists() and override != base_path:
+        config = _merge(config, load_yaml(str(override)) or {})
+    return config
 
-    for override in (Path.home() / ".stewart" / "config.yaml", USER_CONFIG_DIR / "config.yaml"):
-        if user and override.exists() and override != base_path:
-            config = _merge(config, load_yaml(str(override)) or {})
 
+def load_config(lang: str, user: bool = True) -> dict:
+    """
+    Builds the effective config: the bundled config.yaml, overridden by the user's, then overlaid with the language
+    file for `lang`. Without `user`, the user's config.yaml is left out.
+    """
+    config = _load_base(user)
     for lang_path in (USER_CONFIG_DIR / f"langs/{lang}.yaml", DEFAULT_CONFIG_DIR / f"langs/{lang}.yaml",
                       DEFAULT_CONFIG_DIR / "langs/en.yaml"):
         if lang_path.exists():
             return _apply_language(config, load_yaml(str(lang_path)) or {}, lang)
     return config
+
+
+def normalize_lang(lang: str) -> str:
+    """Normalizes a language name or code to a 2-letter code (e.g. 'russian' -> 'ru')."""
+    if not lang:
+        return "en"
+    clean = lang.strip().lower()
+    return LANGUAGE_ALIASES.get(clean, clean)
+
+
+def _move_lang_txt():
+    """Moves the language kept in USER_CONFIG_DIR/lang.txt until December 2026, which came first, into config.yaml."""
+    old = USER_CONFIG_DIR / "lang.txt"
+    if not old.exists():
+        return
+    from utils import settings  # which reads this module, and the language: lang.txt must be gone by then
+    value = old.read_text(encoding="utf-8").strip()
+    old.unlink()
+    try:
+        if value:
+            settings.set_lang(value)
+    except (ValueError, OSError) as e:
+        old.write_text(f"{value}\n", encoding="utf-8")
+        log.error(f"The language of {old} could not be moved into config.yaml: {e}")
+
+
+def load_lang() -> str:
+    """The language: $STEWART_LANG, then --lang/-l, then `lang.prefix` of config.yaml, else 'en'."""
+    env_lang = os.environ.get("STEWART_LANG")
+    if env_lang:
+        return normalize_lang(env_lang)
+
+    for idx, arg in enumerate(sys.argv):
+        if arg in ("--lang", "-l") and idx + 1 < len(sys.argv):
+            return normalize_lang(sys.argv[idx + 1])
+        if arg.startswith("--lang="):
+            return normalize_lang(arg.split("=", 1)[1])
+
+    _move_lang_txt()
+    prefix = (_load_base().get("lang") or {}).get("prefix")
+    return normalize_lang(prefix) if prefix else "en"

@@ -70,26 +70,6 @@ DEFAULT_CONFIG_DIR = PROJECT_DIR / "config"
 DEFAULT_DATA_DIR = PROJECT_DIR / "data"
 DEFAULT_PLUGINS_DIR = PROJECT_DIR / "plugins"
 
-def get_lang_file() -> Path:
-    user_file = USER_CONFIG_DIR / "lang.txt"
-    if user_file.exists():
-        return user_file
-    local_file = Path.cwd() / "config" / "lang.txt"
-    if local_file.exists():
-        return local_file
-    return DEFAULT_CONFIG_DIR / "lang.txt"
-
-def get_config_file() -> Path:
-    dot_stewart = Path.home() / ".stewart" / "config.yaml"
-    if dot_stewart.exists():
-        return dot_stewart
-    if (USER_CONFIG_DIR / "config.yaml").exists():
-        return USER_CONFIG_DIR / "config.yaml"
-    return DEFAULT_CONFIG_DIR / "config.yaml"
-
-# Effective configuration paths
-CONFIG_FILE = get_config_file()
-
 # Plugins
 USER_PLUGINS_DIR = USER_DATA_DIR / "plugins"
 
