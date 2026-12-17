@@ -6,7 +6,7 @@ the greeting has them: what else is said is said as it is.
 import random
 from datetime import datetime
 
-from utils.weather import fetch_weather
+from api.services.weather import fetch_weather
 
 
 def part_of_day(hour: int) -> str:

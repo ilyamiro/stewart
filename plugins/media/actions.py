@@ -7,7 +7,7 @@ import subprocess
 
 from api import app
 from api import shown as views
-from utils import soundcloud
+from api.services import soundcloud
 from utils.levels import parse_level_change
 from utils.system import notify, sanitize_filename
 

@@ -3,7 +3,7 @@ Connects the desktop app (desktop/) through a Unix socket, one JSON object per l
 
 Sent to the app, by `type`: "status" (speaking, thinking, working: the chat the agent thinks in, mic:
 listening/asleep/off, agent: its model or null,
-models: those it can be switched to and microphones, as {value, title}, version), "chats", "chat", "message" (see utils/conversations.py),
+models: those it can be switched to and microphones, as {value, title}, version), "chats", "chat", "message" (see api/conversations.py),
 "partial" (the speech heard so far), "stream" (the agent's answer so far in `chat`), "voice" (while the user speaks, its loudness in each of audio/input/loudness.py's
 bands; then once without any), "loudness" (Stewart's own, of the sound that begins now: levels from 0 to 1, one for each
 step seconds) and "settings" (see utils/settings.py;
@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from utils import settings
 from utils.constants import APP_VERSION
-from utils.conversations import SHOWN
+from api.conversations import SHOWN
 from utils.log import submit_logged
 from utils.system import socket_path
 

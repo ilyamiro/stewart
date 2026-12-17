@@ -1,6 +1,6 @@
 """Current weather and tomorrow's forecast, from Serpantinum."""
 from api import app
-from utils.weather import fetch_weather
+from api.services.weather import fetch_weather
 
 # Per condition: (lower bound in °C, band) checked top-down; the last band has no bound.
 BANDS = {

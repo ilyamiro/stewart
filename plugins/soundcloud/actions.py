@@ -1,12 +1,12 @@
 """
-SoundCloud, see utils/soundcloud.py: the latest likes and what is asked for, played in a player of its own that shows in
+SoundCloud, see api/services/soundcloud.py: the latest likes and what is asked for, played in a player of its own that shows in
 the system's media controls. Which of the likes to play is left to the agent, which is told how along with the requests
 that speak of songs.
 """
 import logging
 
 from api import app
-from utils import soundcloud
+from api.services import soundcloud
 
 log = logging.getLogger("plugin: soundcloud")
 

@@ -7,7 +7,7 @@ for, not when a module of this package (api.commands, api.shown) is imported: th
 def __getattr__(name):
     if name != "app":
         raise AttributeError(f"module 'api' has no attribute '{name}'")
-    from .app import AppAPI  # which makes `app` the module api/app.py until it is replaced here
+    from .core import AppAPI
     global app
     app = AppAPI()
     return app

@@ -1,6 +1,6 @@
 """
 What Stewart shows in the terminal it runs in: the requests, the commands they run and what is said, and the animation
-(gui/animation.py) while it is on. It follows the conversation's events (utils/conversations.py), as the desktop app
+(gui/animation.py) while it is on. It follows the conversation's events (api/conversations.py), as the desktop app
 does, so that the rest of Stewart does not know the terminal is there.
 """
 import threading

@@ -10,7 +10,7 @@ import sys
 import traceback
 
 from utils import settings
-from utils.conversations import DIRECTORY, SHOWN, Conversations
+from api.conversations import DIRECTORY, SHOWN, Conversations
 
 
 def _print(event_type, details):

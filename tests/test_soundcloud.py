@@ -9,7 +9,7 @@ from unittest import mock
 
 from api.plugins import load_plugin
 from tests.helpers import api, manager
-from utils import soundcloud
+from api.services import soundcloud
 from utils.constants import DEFAULT_PLUGINS_DIR
 from utils.lang import en, ru
 

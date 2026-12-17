@@ -35,7 +35,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
                                        │
                                        ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                           AppAPI (api/app.py)                               │
+│                           AppAPI (api/core.py)                              │
 │                                                                             │
 │  - Config (utils/config.py): config.yaml + user overrides + language file   │
 │  - Plugins (api/plugins.py): loads plugins/*, their actions and commands    │
@@ -178,14 +178,15 @@ before, is moved into `config.yaml` once.
 ```
 main.py              CLI entry: arguments, startup sound/greeting, STT init, main loop
 app/app.py           App: command matching, action dispatch, built-in actions
+app/greeting.py      the start-up greeting, with the part of the day and the weather
 app/wake.py          the wake words, and taking them out of what was said
 app/follow_up.py     short follow-ups to the last command ("ещё", "и телеграм")
 app/server.py        the Unix socket the desktop app connects to
 app/phone.py         the phone app's connection over Tailscale (see section 9)
 desktop/             the desktop app (C++ and QML, see section 8)
 gui/                 the terminal: gui/terminal.py prints the conversation's messages as they come (or animation.py draws it)
-api/                 AppAPI (`from api import app`) and its services
-  app.py             facade: lang, config, actions registry, say(), plugin loading
+api/                 AppAPI (`from api import app`, built when first asked for) and its services
+  core.py            AppAPI, the facade: lang, config, actions registry, say(), plugin loading
   commands.py        Command / Manager: fuzzy multi-command matching
   plugins.py         plugin loader
   speech.py          TTS with on-disk phrase cache
@@ -193,17 +194,18 @@ api/                 AppAPI (`from api import app`) and its services
   shown.py           what the desktop app shows of what was done: "Opened app: Telegram", its icon and a preview
   events.py          the session's requests (for "repeat"), and live events for the desktop app
   runtime.py         key/value store kept across runs (USER_STATE_DIR/runtime.json, replaced whole) + cache directories
-  services/          desktop (compositor, windows, apps, Serpantinum CLI) and audio (mpv)
+  conversations.py   the conversations the desktop app shows, kept on disk
+  services/          the programs Stewart drives: desktop (compositor, windows, apps, Serpantinum CLI), audio (mpv),
+                     weather (Serpantinum's forecast) and soundcloud (SoundCloud's likes and search played in an mpv of
+                     their own, used by the soundcloud and media plugins and `stewart --soundcloud`)
 audio/input/         speech recognition (Vosk / GigaAM / Parakeet / Whisper), VAD, corrector
 audio/tts/           Supertonic / Silero synthesis, Russian text normalization
 plugins/<name>/      one directory per plugin (see below)
-utils/               constants (paths, version), logging, system helpers, weather (Serpantinum),
+utils/               what also runs without the assistant: constants (paths, version), logging, system helpers,
                      config.py (config loading and language overlay), settings.py (the settings in the desktop app),
-                     conversations.py (the conversations the desktop app shows, kept on disk),
                      offline.py (`stewart --settings`: the settings and conversations while Stewart is not running),
                      utils/lang/<lang>.py number & phrase helpers (app.lang_utils),
                      tools.py (`stewart --<tool>`, the plugins' tools),
-                     soundcloud.py (SoundCloud's likes and search played in mpv, `stewart --soundcloud`),
                      phone.py (pairing the phone app, its alarms and what waits for it, `stewart --phone`)
 modules/words2num/   vendored English words→number parser
 config/, data/       configuration and bundled assets (sounds, images, grammar, foods)
@@ -519,7 +521,7 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
   answered. A command's message gets `ended` when it is no longer running.
 - What the app shows is what Stewart continues with. While Stewart is not running, the app begins with a new
   conversation, and `stewart --settings` (`utils/offline.py`) lists, opens, pins and deletes the saved ones for it with
-  `utils/conversations.py` (the pinned ones are listed in `pinned.json`), so that the app does not read the files itself. Its Start button passes the one shown in `STEWART_CHAT` (an id, or `new`); to a Stewart started otherwise the
+  `api/conversations.py` (the pinned ones are listed in `pinned.json`), so that the app does not read the files itself. Its Start button passes the one shown in `STEWART_CHAT` (an id, or `new`); to a Stewart started otherwise the
   app sends `open_chat` or `new_chat` once connected. An app opened while Stewart runs shows Stewart's conversation.
 - Settings (Ctrl+,): `utils/settings.py` describes them to the app and is the only place that writes them, keeping the
   comments and order of the YAML files. A running Stewart does this for the app through the socket and applies what is

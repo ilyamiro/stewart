@@ -31,7 +31,7 @@ ANSWERED = re.compile(r"'.*' answered in ([\d.]+) s: (.*)", re.DOTALL)
 
 
 def load(path) -> list:
-    """The messages of a session; one written again replaces the earlier one (utils/conversations.py)."""
+    """The messages of a session; one written again replaces the earlier one (api/conversations.py)."""
     messages = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         try:

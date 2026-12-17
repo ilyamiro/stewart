@@ -5,7 +5,7 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
-// The messages of the open conversation, as Stewart sends them (see utils/conversations.py).
+// The messages of the open conversation, as Stewart sends them (see api/conversations.py).
 class Messages : public QAbstractListModel
 {
     Q_OBJECT
