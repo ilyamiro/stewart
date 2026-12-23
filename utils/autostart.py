@@ -36,11 +36,12 @@ def enable(enabled: bool):
     if enabled == is_enabled():
         return
     if enabled:
-        program = shutil.which(APP_NAME)  # as the desktop app's Start button finds it
+        # The session's own PATH may lack what Stewart has now, such as ~/.local/bin. The store's paths, which its package
+        # adds each time, are of this build: the next one would not be started.
+        path = ":".join(part for part in os.environ["PATH"].split(":") if not part.startswith("/nix/store/"))
+        program = shutil.which(APP_NAME, path=path) or shutil.which(APP_NAME)
         if program is None:
             raise ValueError("The stewart program was not found")
-        # The session's own PATH may lack what Stewart has now, such as ~/.local/bin; its package adds the store's paths
-        path = ":".join(part for part in os.environ["PATH"].split(":") if not part.startswith("/nix/store/"))
         UNITS.mkdir(parents=True, exist_ok=True)
         unit = UNIT.format(program=program.replace("%", "%%"), path=path.replace("%", "%%"))
         (UNITS / f"{APP_NAME}.service").write_text(unit, encoding="utf-8")

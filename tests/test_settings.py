@@ -180,7 +180,7 @@ class AtLogin(UserFiles):
         self.units = self.directory / "systemd"
         self.link = self.units / "graphical-session.target.wants/stewart.service"
         for patcher in (mock.patch.object(autostart, "UNITS", self.units),
-                        mock.patch("shutil.which", return_value="/apps/100% mine/stewart"),
+                        mock.patch("shutil.which", lambda name, path=None: "/apps/100% mine/stewart" if path else "/nix/store/x/bin/stewart"),
                         mock.patch.dict("os.environ", PATH="/nix/store/x/bin:/usr/bin:/home/me/.local/bin")):
             patcher.start()
             self.addCleanup(patcher.stop)
