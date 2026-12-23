@@ -40,17 +40,48 @@ def profile() -> str:
     return name
 
 
+def _keep_details(ydl) -> dict:
+    """
+    By a liked track's link, what SoundCloud says of it, filled while the likes are read: yt-dlp passes on only their
+    titles, although the artist and the genre came with them.
+    """
+    details = {}
+    likes_reader = ydl.get_info_extractor("SoundcloudUser")
+    call = likes_reader._call_api
+
+    def call_and_keep(*args, **kwargs):
+        page = call(*args, **kwargs)
+        for item in page.get("collection") or []:
+            track = item.get("track") or {}
+            details[track.get("permalink_url")] = {
+                "uploader": (track.get("user") or {}).get("username"),
+                "artists": [(track.get("publisher_metadata") or {}).get("artist")],
+                "genres": [track.get("genre")],
+                "duration": (track.get("duration") or 0) / 1000}
+        return page
+    likes_reader._call_api = call_and_keep
+    return details
+
+
+def _track(entry: dict, url: str) -> dict:
+    by = next(filter(None, entry.get("artists") or []), None) or entry.get("uploader")
+    genre = next(filter(None, entry.get("genres") or []), None)
+    return {"title": entry.get("title") or "", "url": url} | ({"by": by} if by else {}) | ({"genre": genre} if genre else {})
+
+
 def _tracks(url: str, count: int) -> list:
     import yt_dlp
     options = {"extract_flat": True, "playlistend": count + SPARE, "quiet": True, "no_warnings": True}
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
+            details = _keep_details(ydl)
             entries = ydl.extract_info(url, download=False).get("entries") or []
     except yt_dlp.utils.DownloadError as e:
         raise OSError(f"SoundCloud could not be read: {e}") from e
-    tracks = [{"title": e.get("title") or "", "url": url} | ({"by": e["uploader"]} if e.get("uploader") else {})
+    tracks = [_track(e, url)
               for e in entries if e
               for url in [e.get("webpage_url") or e.get("url") or ""]
+              for e in [e | details.get(url, {})]
               if url.startswith(TRACK) and "/sets/" not in url and e.get("duration") != PREVIEW]
     return tracks[:count]
 

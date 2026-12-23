@@ -63,6 +63,27 @@ class Tracks(unittest.TestCase):
         ydl.return_value.__enter__.return_value.extract_info.assert_called_once_with(
             "https://soundcloud.com/famous-good/likes", download=False)
 
+    def test_likes_have_the_artist_and_genre_that_yt_dlp_leaves_out(self):
+        def liked(name, artist=None, genre=None, duration=180000):
+            return {"track": {"permalink_url": f"https://soundcloud.com/a/{name}", "user": {"username": "Fan"},
+                              "publisher_metadata": {"artist": artist}, "genre": genre, "duration": duration}}
+
+        page = {"collection": [liked("one", "Band", "Rock"), liked("two", genre=""), liked("three", duration=30000),
+                               {"playlist": {}}]}
+        with listed([]) as youtube_dl:
+            ydl = youtube_dl.return_value.__enter__.return_value
+            reader = ydl.get_info_extractor.return_value
+            reader._call_api = mock.Mock(return_value=page)
+
+            def read(url, download):
+                reader._call_api("likes")
+                return {"entries": [{"title": name, "url": f"https://soundcloud.com/a/{name}"}
+                                    for name in ("one", "two", "three")]}
+            ydl.extract_info.side_effect = read
+            self.assertEqual(soundcloud.likes(10), [
+                {"title": "one", "url": "https://soundcloud.com/a/one", "by": "Band", "genre": "Rock"},
+                {"title": "two", "url": "https://soundcloud.com/a/two", "by": "Fan"}])
+
     def test_as_many_as_asked(self):
         with listed(LIKED):
             self.assertEqual([t["title"] for t in soundcloud.likes(2)], ["One", "Two"])
@@ -176,6 +197,15 @@ class Command(unittest.TestCase):
                           ["likes", "--shuffle"], ["stop", "now"]):
             with self.subTest(arguments), self.assertRaises(ValueError):
                 soundcloud.run(arguments)
+
+
+class Notes(unittest.TestCase):
+    def test_sent_with_requests_for_a_genre(self):
+        with mock.patch.object(soundcloud, "profile", return_value="famous-good"):
+            for request in ("включи рок", "поставь какой нибудь джаз", "put on some rock", "какая это песня"):
+                with self.subTest(request):
+                    self.assertIn('{"tracks": [{"title"', actions.notes(request))
+            self.assertEqual(actions.notes("открой рокетбанк"), "")
 
 
 class Phrases(unittest.TestCase):

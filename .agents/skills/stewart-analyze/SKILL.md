@@ -164,6 +164,10 @@ A fix that fails here is taken back, not kept in the hope that it helps.
 - The agent remembers what it was told earlier in the conversation, so a request may have worked only thanks to the one
   before it. Try such a request alone.
 - With `--agent`, "its command was refused" is no failure: the line above shows the command, which is what to check.
+- The agent sees only the ends of a command's output over some 10 KB. A note for a long list has to give the command that
+  makes it short, and which fields it has: it guesses those wrong.
+- `try.py` uses this repository, but `stewart --<tool>` that its agent runs is the installed build: to try a change of a
+  tool, put `$(nix-build default.nix --no-out-link)/bin` first in `PATH`.
 - The first command of the agent is often the form it knows from elsewhere. If this computer needs another one, as
   Hyprland with a Lua config does, a topic in `~/.config/stewart/life.yaml` is enough and costs other requests nothing.
 - A command only this user needs, such as one for a certain device, fits in `~/.config/stewart/commands/<lang>.yaml`:

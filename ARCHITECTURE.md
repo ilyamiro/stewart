@@ -519,7 +519,8 @@ The user's diary in the Obsidian vault `~/Life/Obsidian`. Opt-in (`plugins.diary
 The user's SoundCloud, by the profile in `plugins.soundcloud.profile` (its name or link). Opt-in.
 
 - Likes and search are read with yt-dlp without logging in: liked playlists and the 30-second previews of tracks only
-  subscribers hear are left out.
+  subscribers hear are left out. yt-dlp gives only the titles of likes, so their artist and genre are kept from
+  SoundCloud's reply as it passes (`_keep_details()`).
 - Tracks play in an mpv of their own, apart from Stewart's player and outliving it, so that they show in the system's
   media controls (MPRIS, through the `mpvScripts.mpris` mpv the package puts in `PATH`): playerctl and the panel pause
   and skip them. One plays at a time: the next quits the last through its IPC socket
@@ -531,7 +532,8 @@ The user's SoundCloud, by the profile in `plugins.soundcloud.profile` (its name 
   shuffled; "включи на саундклауде …" (`play_soundcloud`, `continues`) the first track found. Stewart's own player
   stops for them, and "выключи музыку" (`kill_audio` of `media`) stops both.
 - Other requests that speak of songs, music, tracks or likes go to the agent with a note on `stewart --soundcloud`, so
-  that it lists the likes and picks from them ("one of my latest five songs").
+  that it lists the likes and picks from them ("one of my latest five songs"). So do those that name a genre
+  ("включи рок"): few tracks have one written, so the agent picks by artist and title.
 
 ### The `clock` plugin — `plugins/clock/`
 
