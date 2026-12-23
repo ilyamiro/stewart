@@ -2,14 +2,38 @@
 # Plugins describe theirs in manifest.yaml. `{lang}` is the language in use.
 - id: general
   title: General
+  description: The language and the app's window.
   groups:
     - fields:
         lang.prefix:
           title: Language
           description: What Stewart speaks, understands and takes commands in.
           options: {en: English, ru: Русский}
+    - title: Window
+      fields:
+        desktop.close-to-tray:
+          title: Collapse to tray when closed
+          description: Keep Stewart running in the system tray instead of quitting when you close the window.
+          live: true
+    - title: Session
+      fields:
+        settings.max-history-length:
+          title: Remembered events
+          description: How many requests and commands of this session are kept in memory, for “repeat” and the like.
+          min: 10
+          max: 10000
+          step: 10
+          live: true
+
+- id: wake
+  title: Wake & sleep
+  description: When Stewart listens for requests and when it waits for its name.
+  groups:
     - title: Wake word
       fields:
+        specifications.{lang}.triggers:
+          title: Wake words
+          description: The names Stewart answers to, along with what speech recognition tends to hear instead.
         settings.trigger.trigger-mode:
           title: Say the wake word
           description: >-
@@ -25,29 +49,8 @@
           step: 5
           when: {settings.trigger.trigger-mode: timed}
           live: true
-        specifications.{lang}.triggers:
-          title: Wake words
-          description: The names Stewart answers to, along with what speech recognition tends to hear instead.
-    - title: Behavior
+    - title: Sleep
       fields:
-        settings.react-no-command:
-          title: Answer when nothing was understood
-          description: Stewart says “Yes, sir?” when a request matches no command.
-          live: true
-        settings.early-execution:
-          title: Run commands while you are still speaking
-          description: A command starts as soon as it is certain, without waiting for the end of the sentence.
-          when: {audio.stt.backend: [vosk, gigaam, parakeet], audio.stt.speaker-recognition: false}
-        settings.patience:
-          title: Wait for more words
-          description: >-
-            How long you may pause while saying something that is no command. Commands run at once, and after the
-            wake word alone or an unfinished sentence it waits longer.
-          unit: s
-          min: 0
-          max: 5
-          step: 0.1
-          live: true
         settings.inactivity-threshold:
           title: Fall asleep after
           description: >-
@@ -58,53 +61,50 @@
           max: 86400
           step: 30
           live: true
-        settings.max-history-length:
-          title: Remembered events
-          description: How many requests and commands of this session are kept in memory, for “repeat” and the like.
-          min: 10
-          max: 10000
-          step: 10
-          live: true
+
+- id: microphone
+  title: Microphone
+  description: What Stewart hears.
+  groups:
+    - fields:
         settings.text-mode:
           title: Text mode
           description: No microphone. Stewart only takes what is typed here or in its terminal.
-    - title: Face
+        audio.stt.device_index:
+          title: Microphone
+          description: The other microphones are listed while Stewart runs with its microphone on.
+          options: {"": System default}
+          options-from: microphones
+    - title: What counts as speech
       fields:
-        desktop.figure:
-          title: Character
-          description: Who Stewart is in the corner of the chat.
-          options:
-            keeper: Keeper
-            sprout: Sprout
-            sentinel: Sentinel
-            visitor: Visitor
-            flame: Flame
-            lantern: Lantern
-            warden: Warden
-          live: true
-    - title: Voice visualizer
-      fields:
-        desktop.visualizer:
-          title: Shape
-          description: How your voice is shown while you speak.
-          options: {bars: Bars, wave: Continuous wave}
-          live: true
-        desktop.visualizer-wide:
-          title: Across the whole chat
-          description: Large, with a glow, along the bottom of the chat instead of in the text field.
-          live: true
-    - title: Window
-      fields:
-        desktop.close-to-tray:
-          title: Collapse to tray when closed
-          description: Keep Stewart running in the system tray instead of quitting when you close the window.
-          live: true
+        audio.stt.vad_threshold:
+          title: Speech threshold
+          description: >-
+            How certain it must be that a sound is speech. Lower picks up quieter speech and more noise.
+            Vosk treats anything above 0.25 as 0.25.
+          min: 0.05
+          max: 0.95
+          step: 0.05
+        audio.stt.min_speech_duration:
+          title: Shortest speech
+          description: Shorter sounds are ignored.
+          unit: s
+          min: 0.05
+          max: 2
+          step: 0.05
+          when: {audio.stt.backend: [gigaam, parakeet, whisper]}
+        audio.stt.speaker-recognition:
+          title: Listen to my voice only
+          description: >-
+            Ignores other people. Needs your voice signature in ~/.local/share/stewart/vectors, made with
+            scripts/create_spk_sig.py.
+          when: {audio.stt.backend: vosk}
 
-- id: listening
-  title: Listening
+- id: recognition
+  title: Recognition
+  description: How speech is turned into words.
   groups:
-    - title: Speech recognition
-      fields:
+    - fields:
         audio.stt.backend:
           title: Engine
           description: >-
@@ -112,12 +112,8 @@
             languages then use Vosk). Parakeet is as fast and nearly as accurate, in English and Russian (670 MB). Vosk is
             the lightest. Whisper is accurate, but slow without a graphics card.
           options: {vosk: Vosk, gigaam: GigaAM, parakeet: Parakeet, whisper: Whisper}
-        audio.stt.speech-mode-restricted:
-          title: Listen for commands only
-          description: >-
-            Everything you say is heard as words of the commands, which makes them more reliable. Off means free speech.
-            It has no effect while a plugin such as Antigravity answers free requests.
-          when: {audio.stt.backend: vosk}
+    - title: Whisper
+      fields:
         audio.stt.model:
           title: Model
           description: Larger models are more accurate and slower. They are downloaded on first use.
@@ -143,21 +139,25 @@
           default: default
           options: {default: Automatic, int8: int8, int8_float16: int8 + float16, float16: float16, float32: float32}
           when: {audio.stt.backend: whisper}
-    - title: Microphone
+    - title: Vosk
       fields:
-        audio.stt.device_index:
-          title: Microphone
-          description: The other microphones are listed while Stewart runs with its microphone on.
-          options: {"": System default}
-          options-from: microphones
-        audio.stt.vad_threshold:
-          title: Speech threshold
+        audio.stt.speech-mode-restricted:
+          title: Listen for commands only
           description: >-
-            How certain it must be that a sound is speech. Lower picks up quieter speech and more noise.
-            Vosk treats anything above 0.25 as 0.25.
-          min: 0.05
-          max: 0.95
-          step: 0.05
+            Everything you say is heard as words of the commands, which makes them more reliable. Off means free speech.
+            It has no effect while a plugin such as Antigravity answers free requests.
+          when: {audio.stt.backend: vosk}
+        specifications.{lang}.audio.stt.restricted-add-line:
+          title: Additional words
+          description: Words to recognize besides those of the commands, such as numbers, separated by spaces.
+          when: {audio.stt.backend: vosk, audio.stt.speech-mode-restricted: true}
+
+- id: requests
+  title: Requests
+  description: When a request is over and what Stewart does with it.
+  groups:
+    - title: Timing
+      fields:
         audio.stt.pause_threshold:
           title: Pause that ends a request
           description: How long you have to be silent for the request to be over.
@@ -166,29 +166,30 @@
           max: 5
           step: 0.1
           when: {audio.stt.backend: [gigaam, parakeet, whisper]}
-        audio.stt.min_speech_duration:
-          title: Shortest speech
-          description: Shorter sounds are ignored.
-          unit: s
-          min: 0.05
-          max: 2
-          step: 0.05
-          when: {audio.stt.backend: [gigaam, parakeet, whisper]}
-        audio.stt.speaker-recognition:
-          title: Listen to my voice only
+        settings.patience:
+          title: Wait for more words
           description: >-
-            Ignores other people. Needs your voice signature in ~/.local/share/stewart/vectors, made with
-            scripts/create_spk_sig.py.
-          when: {audio.stt.backend: vosk}
-    - title: Vocabulary
+            How long you may pause while saying something that is no command. Commands run at once, and after the
+            wake word alone or an unfinished sentence it waits longer.
+          unit: s
+          min: 0
+          max: 5
+          step: 0.1
+          live: true
+        settings.early-execution:
+          title: Run commands while you are still speaking
+          description: A command starts as soon as it is certain, without waiting for the end of the sentence.
+          when: {audio.stt.backend: [vosk, gigaam, parakeet], audio.stt.speaker-recognition: false}
+    - title: Not understood
       fields:
-        specifications.{lang}.audio.stt.restricted-add-line:
-          title: Additional words
-          description: Words to recognize besides those of the commands, such as numbers, separated by spaces.
-          when: {audio.stt.backend: vosk, audio.stt.speech-mode-restricted: true}
+        settings.react-no-command:
+          title: Answer when nothing was understood
+          description: Stewart says “Yes, sir?” when a request matches no command.
+          live: true
 
 - id: voice
   title: Voice
+  description: How Stewart speaks.
   groups:
     - fields:
         audio.tts.enable:
@@ -245,8 +246,43 @@
           description: Answers that were already spoken are played from disk at once.
           live: true
 
+- id: appearance
+  title: Appearance
+  description: How Stewart looks on the screen.
+  groups:
+    - fields:
+        desktop.figure:
+          title: Character
+          description: Who Stewart is in the corner of the chat.
+          options:
+            keeper: Keeper
+            sprout: Sprout
+            sentinel: Sentinel
+            visitor: Visitor
+            flame: Flame
+            lantern: Lantern
+            warden: Warden
+          live: true
+    - title: Voice visualizer
+      fields:
+        desktop.visualizer:
+          title: Shape
+          description: How your voice is shown while you speak.
+          options: {bars: Bars, wave: Continuous wave}
+          live: true
+        desktop.visualizer-wide:
+          title: Across the whole chat
+          description: Large, with a glow, along the bottom of the chat instead of in the text field.
+          live: true
+    - title: Animation window
+      fields:
+        settings.animation:
+          title: Show the animation
+          description: The animated window that shows what is being said.
+
 - id: startup
   title: Start-up
+  description: What happens when Stewart starts.
   groups:
     - fields:
         start-up.at-login:
@@ -258,6 +294,8 @@
           title: Start asleep
           description: Stewart starts silently, with little memory, and waits for its name.
           live: true
+    - title: Sound and greeting
+      fields:
         start-up.sound-enable:
           title: Play a sound
         start-up.sound-path:
@@ -267,11 +305,6 @@
         start-up.voice-enable:
           title: Greet me
           description: Stewart says one of the greetings when it starts, unless it starts asleep.
-        settings.animation:
-          title: Show the animation
-          description: The animated window that shows what is being said.
-    - title: Greetings
-      fields:
         specifications.{lang}.start-up.answers:
           title: Greetings
           description: >-

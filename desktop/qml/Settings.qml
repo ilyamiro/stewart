@@ -29,7 +29,8 @@ Rectangle {
         : onCommands ? "What Stewart understands, and your own phrases for it." : currentPage?.description ?? ""
     readonly property bool restartBar: (Client.restartNeeded && Client.connected) || restarting
 
-    readonly property var icons: ({ general: "sliders", listening: "mic", voice: "volume", startup: "power" })
+    readonly property var icons: ({ general: "sliders", wake: "moon", microphone: "mic", recognition: "waveform",
+        requests: "message", voice: "volume", appearance: "eye", startup: "power" })
 
     function open(id) {
         page = id
@@ -95,53 +96,59 @@ Rectangle {
             color: Theme.sidebar
             clip: true
 
-            Column {
-                id: navColumn
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
-                spacing: 2
+            Flickable {
+                id: navFlick
+                anchors.fill: parent
+                contentWidth: width
+                contentHeight: navColumn.height + 10
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
 
-                Text {
-                    width: navColumn.width
-                    height: 58
-                    leftPadding: 10
-                    verticalAlignment: Text.AlignVCenter
-                    text: settings.narrow ? "" : "Settings"
-                    color: Theme.text
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                }
+                Column {
+                    id: navColumn
+                    x: 10
+                    width: navFlick.width - 20
+                    spacing: 2
 
-                Repeater {
-                    model: settings.pages
-
-                    delegate: NavButton {
-                        required property var modelData
+                    Text {
                         width: navColumn.width
-                        label: modelData.title
-                        iconName: settings.icons[modelData.id] ?? "sliders"
-                        current: settings.current === modelData.id
-                        onClicked: settings.open(modelData.id)
+                        height: 58
+                        leftPadding: 10
+                        verticalAlignment: Text.AlignVCenter
+                        text: settings.narrow ? "" : "Settings"
+                        color: Theme.text
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
                     }
-                }
-                NavButton {
-                    width: navColumn.width
-                    label: "Plugins"
-                    iconName: "blocks"
-                    current: settings.current === "plugins"
-                    onClicked: settings.open("plugins")
-                }
-                NavButton {
-                    width: navColumn.width
-                    label: "Commands"
-                    iconName: "terminal"
-                    current: settings.onCommands
-                    onClicked: {
-                        settings.commandsPlugin = ""
-                        settings.open("commands")
+
+                    Repeater {
+                        model: settings.pages
+
+                        delegate: NavButton {
+                            required property var modelData
+                            width: navColumn.width
+                            label: modelData.title
+                            iconName: settings.icons[modelData.id] ?? "sliders"
+                            current: settings.current === modelData.id
+                            onClicked: settings.open(modelData.id)
+                        }
+                    }
+                    NavButton {
+                        width: navColumn.width
+                        label: "Plugins"
+                        iconName: "blocks"
+                        current: settings.current === "plugins"
+                        onClicked: settings.open("plugins")
+                    }
+                    NavButton {
+                        width: navColumn.width
+                        label: "Commands"
+                        iconName: "terminal"
+                        current: settings.onCommands
+                        onClicked: {
+                            settings.commandsPlugin = ""
+                            settings.open("commands")
+                        }
                     }
                 }
             }
