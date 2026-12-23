@@ -249,6 +249,11 @@
   title: Start-up
   groups:
     - fields:
+        start-up.at-login:
+          title: Start with the computer
+          description: Stewart starts by itself each time you log in, from the next time on.
+          default: false
+          live: true
         start-up.asleep:
           title: Start asleep
           description: Stewart starts silently, with little memory, and waits for its name.

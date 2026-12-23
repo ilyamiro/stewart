@@ -167,28 +167,10 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 ## 4. Configuration & Localization
 
 ### Starting with the Computer
-A systemd user service of the graphical session, `~/.config/systemd/user/stewart.service`, then
-`systemctl --user enable --now stewart`:
-```ini
-[Unit]
-Description=Stewart, the voice assistant
-PartOf=graphical-session.target
-After=graphical-session.target pipewire.service wireplumber.service
-
-[Service]
-ExecStart=%h/.local/share/stewart-desktop/stewart/bin/stewart
-# The desktop's own PATH does not have ~/.local/bin, where agy is
-Environment=PATH=%h/.local/share/stewart-desktop/stewart/bin:/run/wrappers/bin:/etc/profiles/per-user/%u/bin:/run/current-system/sw/bin:%h/.nix-profile/bin:%h/.local/bin
-Restart=on-failure
-RestartSec=5
-# "Стоп" ends Stewart with SIGKILL, for good; what Stewart started goes on
-RestartPreventExitStatus=SIGKILL
-KillMode=process
-
-[Install]
-WantedBy=graphical-session.target
-```
-The desktop app connects to it when it is opened. Only one Stewart listens: a second one ends at once.
+"Start with the computer" in the settings (off by default) has `utils/autostart.py` write a systemd user service of the
+graphical session, `~/.config/systemd/user/stewart.service`, and enable it. It runs the `stewart` that the desktop app's
+Start button does. The setting is not kept in `config.yaml`: it is whether the service is enabled. The desktop app
+connects to that Stewart when it is opened. Only one Stewart listens: a second one ends at once.
 
 ### The Language
 `utils/config.py:load_lang()`: the `STEWART_LANG` environment variable, then `--lang <code/name>` / `-l`, then

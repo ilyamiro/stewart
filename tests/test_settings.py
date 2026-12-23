@@ -7,7 +7,7 @@ from unittest import mock
 import yaml
 
 from tests.helpers import api, assistant, manager  # noqa: F401  (the environment has to be set up first)
-from utils import config, settings
+from utils import autostart, config, settings
 from utils.constants import DEFAULT_CONFIG_DIR, DEFAULT_PLUGINS_DIR
 from utils.system import load_yaml
 
@@ -169,6 +169,49 @@ class Changed(UserFiles):
         settings.change("audio.tts.speed", 1.5)
         self.assertTrue(self.file.is_symlink())
         self.assertIn("1.5", target.read_text())
+
+
+
+class AtLogin(UserFiles):
+    """The setting that is the state of a systemd service."""
+
+    def setUp(self):
+        super().setUp()
+        self.units = self.directory / "systemd"
+        self.link = self.units / "graphical-session.target.wants/stewart.service"
+        for patcher in (mock.patch.object(autostart, "UNITS", self.units),
+                        mock.patch("shutil.which", return_value="/apps/100% mine/stewart"),
+                        mock.patch.dict("os.environ", PATH="/nix/store/x/bin:/usr/bin:/home/me/.local/bin")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch("subprocess.run", side_effect=self.systemctl)
+        self.run_ = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def systemctl(self, command, **kwargs):
+        if command[2] == "enable":
+            self.link.parent.mkdir()
+            self.link.symlink_to(self.units / "stewart.service")
+        else:
+            self.link.unlink()
+
+    def test_turned_on_and_off(self):
+        self.assertIs(self.value(settings.AT_LOGIN), False)
+        self.assertIs(settings.respond({"type": "set", "key": settings.AT_LOGIN, "value": True})["values"][settings.AT_LOGIN], True)
+        unit = (self.units / "stewart.service").read_text()
+        self.assertIn('ExecStart="/apps/100%% mine/stewart"\n', unit)
+        self.assertIn('Environment="PATH=/usr/bin:/home/me/.local/bin"\n', unit)
+        settings.change(settings.AT_LOGIN, True)  # it is already
+        settings.change(settings.AT_LOGIN, False)
+        self.assertIs(self.value(settings.AT_LOGIN), False)
+        self.assertEqual([call.args[0][2] for call in self.run_.call_args_list], ["enable", "disable"])
+        self.assertEqual(self.file.read_text(), CONFIG)
+
+    def test_without_systemd(self):
+        self.run_.side_effect = FileNotFoundError("systemctl")
+        described = settings.respond({"type": "set", "key": settings.AT_LOGIN, "value": True})
+        self.assertIn("systemctl", described["error"])
+        self.assertIs(described["values"][settings.AT_LOGIN], False)
 
 
 if __name__ == "__main__":

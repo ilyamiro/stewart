@@ -29,11 +29,13 @@ from ruamel.yaml.comments import CommentedSeq
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
+from utils import autostart
 from utils.config import load_config, load_lang, normalize_lang
 from utils.constants import DEFAULT_CONFIG_DIR, DEFAULT_PLUGINS_DIR, USER_CONFIG_DIR, USER_PLUGINS_DIR
 from utils.system import load_yaml
 
 LANGUAGE = "lang.prefix"
+AT_LOGIN = "start-up.at-login"  # not in the files: whether the system starts Stewart, see utils/autostart.py
 COMMAND_PARTS = ("phrases", "synonyms", "responses")
 
 
@@ -161,10 +163,10 @@ def describe() -> dict:
                           "fields": _fields(abouts, f"plugins.{name}.", lang, defaults)})
     commands = _commands(lang, plugins)
 
-    values, default_values = {LANGUAGE: lang}, {}
+    values, default_values = {LANGUAGE: lang, AT_LOGIN: autostart.is_enabled()}, {}
     for field in _all_fields(pages, described):
         key = field["key"]
-        if key != LANGUAGE:
+        if key not in (LANGUAGE, AT_LOGIN):
             value, default_values[key] = _get(chosen, key), field["default"]
             values[key] = field["default"] if value is None else value
     for plugin in described:
@@ -245,6 +247,9 @@ def change(key: str, value):
         if field is None:
             raise ValueError(f"Unknown setting {key}")
     value = _checked(field, value)
+    if key == AT_LOGIN:
+        autostart.enable(value)
+        return
     _store(USER_CONFIG_DIR / "config.yaml", key.split("."), value)
 
 
