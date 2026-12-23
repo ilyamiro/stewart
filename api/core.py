@@ -1,8 +1,10 @@
 """AppAPI: the object plugins reach as `from api import app`, which holds the shared services and registries."""
 import functools
 import logging
+import os
 import random
 import re
+import sys
 import threading
 from typing import Callable
 
@@ -55,6 +57,7 @@ class AppAPI:
       app.play_sound       play a short sound file, without listening to it
       app.lang, app.config, app.lang_utils (number/time helpers for the active language)
       app.locales          per-plugin strings (app.locales.translate(plugin, key, **kwargs))
+      app.asleep           whether Stewart only listens for the wake word; a "status" event tells of each change
       app.desktop, app.audio, app.runtime, app.manager, app.Command, app.events
       app.conversations    the conversations shown by the desktop app
       app.change_setting   stores a setting that is `live` and applies it, as the desktop app does
@@ -65,6 +68,7 @@ class AppAPI:
     def __init__(self):
         self.lang = load_lang()
         self.config = load_config(self.lang)
+        self.asleep = self._starts_asleep()  # whether it only listens for the wake word: what is heavy is not loaded
         self.lang_utils = lang_helpers(self.lang)
 
         self.runtime = Runtime()
@@ -78,7 +82,8 @@ class AppAPI:
         self.locales = Locales()
         self.desktop = DesktopService()
         self.audio = AudioService()
-        self.speech = Speech(self.config, self.lang, self.runtime, self.events, self.conversations)
+        self.speech = Speech(self.config, self.lang, self.runtime, self.events, self.conversations,
+                             resting=self.asleep)
 
         self.actions: dict[str, Callable] = {}
         self.start_hooks: list[Callable] = []
@@ -88,6 +93,22 @@ class AppAPI:
         self._handling = threading.local()  # the message of the request being handled on this thread
         user_commands = USER_CONFIG_DIR / "commands" / f"{self.lang}.yaml"
         self.user_commands = (load_yaml(str(user_commands)) if user_commands.exists() else None) or {}
+
+    def _starts_asleep(self) -> bool:
+        """`start-up.asleep`, but not without a microphone, nor when it was awake before it was restarted."""
+        return (self.config["start-up"]["asleep"] and not self.config["settings"]["text-mode"]
+                and "--text-mode" not in sys.argv and "STEWART_AWAKE" not in os.environ)
+
+    def sleep(self):
+        """Lets go of what is only needed awake; plugins are told by the "status" event, whose `mic` is "asleep"."""
+        self.asleep = True
+        self.speech.rest()
+        self.events.publish("status", mic="asleep")
+
+    def wake(self):
+        """The opposite of sleep(); once it listens, `mic` is "listening"."""
+        self.asleep = False
+        self.speech.wake()
 
     def action(self, func: Callable = None, *, accepts: Callable = None) -> Callable:
         """

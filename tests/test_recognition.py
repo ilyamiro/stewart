@@ -11,16 +11,16 @@ from audio.input import parakeet, recognition, whisper
 from audio.input.recognition import STT
 
 
-def stt(backend, load=None):
+def stt(backend, load=None, resting=False):
     """An STT with no microphone and no Vosk model: `load` stands for loading the model of `backend`."""
     said = []
     config = {"audio": {"stt": {"backend": backend}}}
     with mock.patch.object(recognition.playback, "portaudio"), mock.patch.object(STT, "_initialize_audio_stream"), \
-            mock.patch.object(recognition.VoskRecognizer, "_load_model"), \
+            mock.patch.object(recognition.VoskRecognizer, "_load_model", return_value=(mock.Mock(), False)), \
             mock.patch.object(recognition.VoskRecognizer, "create_new_recognizer"), \
             mock.patch.object(STT, "_load_whisper", side_effect=load), mock.patch.object(STT, "_load_parakeet", side_effect=load), \
             mock.patch.object(recognition.gigaam, "load", side_effect=load):
-        result = STT("ru", config, lambda key, **values: said.append(key))
+        result = STT("ru", config, lambda key, **values: said.append(key), resting=resting)
     return result, said
 
 
@@ -86,6 +86,7 @@ class ParakeetTranscripts(unittest.TestCase):
         model = mock.Mock()
         model.recognize.return_value = transcript
         with mock.patch.object(huggingface_hub, "snapshot_download", snapshot_download), \
+                mock.patch.object(parakeet, "_optimized", lambda path: (path, None)), \
                 mock.patch.object(onnx_asr, "load_model", return_value=model) as load_model:
             transcribe = parakeet.Parakeet("en", downloading=lambda: said.append("downloading"))
         return transcribe, said, load_model

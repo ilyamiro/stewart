@@ -33,6 +33,7 @@ HOME = USER_STATE_DIR / "antigravity"
 MODELS = "antigravity:models"  # where the list of them is stored
 MOST_DONE = 10  # voice commands the agent is told of, the latest ones
 LONGEST = 150  # characters of what one of them showed or said
+RESTS_AFTER = 300  # seconds after an answer given while Stewart sleeps until agy is ended
 MAX_OUTPUT = 20000  # characters of a command's output shown in the desktop app
 NOT_FOR_ME = "-"  # the agent's answer to overheard speech, see prompt.txt
 # What an answer may begin with, see prompt.txt: how Stewart's face in the desktop app looks along with it
@@ -47,6 +48,7 @@ _lookups = ThreadPoolExecutor(thread_name_prefix="antigravity-shown")
 _session = None
 _answered = 0.0  # when the last answer ended
 _asked = False  # whether it was a question
+_listed = False  # whether the models were asked for
 _switching = threading.Lock()  # "switch to neon and set the effort to high" are two commands at once
 # What a request about the agent's own model has in it
 ABOUT_MODEL = re.compile(r"\b(модел|эф+орт|усили|думай|умнее|поумнее|неон|гидроген|хайдро|карбон|опус|сон+ет"
@@ -95,13 +97,45 @@ def start():
     _configure()
     _session = Session(_command(settings["model"]), cwd=Path.home())
     _session.conversation = _remembered(app.conversations.current)
-    _session.start()
     app.events.subscribe(_opened)
     app.events.subscribe(_on_setting)
+    app.events.subscribe(_on_microphone)
     # The models listed last time, so that the desktop app has them at once.
     app.events.publish("status", agent=settings["model"], models=app.runtime.read(MODELS, []))
-    threading.Thread(target=_list_models, daemon=True, name="antigravity-models").start()
     app.request_handler(take_request)
+    if not app.asleep:
+        _wake()
+
+
+def _on_microphone(event):
+    """agy, 280 MB, does not run while Stewart sleeps, unless it is asked something in the desktop app."""
+    if event.type == "status" and event.details.get("mic") == "listening":
+        _wake()
+    elif event.type == "status" and event.details.get("mic") == "asleep":
+        submit_logged(_requests, _rest)  # after the requests in progress
+
+
+def _wake():
+    global _listed
+    submit_logged(_requests, _session.start)
+    if not _listed:
+        _listed = True
+        threading.Thread(target=_list_models, daemon=True, name="antigravity-models").start()
+
+
+def _rest():
+    if app.asleep:
+        _session.stop()
+
+
+def _rest_later():
+    """Ends agy, asked something while Stewart sleeps, once nothing more is asked for a while."""
+    def rest():
+        if time.time() - _answered >= RESTS_AFTER:
+            submit_logged(_requests, _rest)
+    timer = threading.Timer(RESTS_AFTER, rest)
+    timer.daemon = True
+    timer.start()
 
 
 def _command(model) -> list:
@@ -341,6 +375,8 @@ def _answer(turn: Turn):
     else:
         app.say_sync(answer, cache=False, chat=turn.chat, **felt)
     _answered = time.time()
+    if app.asleep:
+        _rest_later()
 
 
 @app.agent_notes

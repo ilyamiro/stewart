@@ -1,5 +1,7 @@
 """Small helpers of the operating system: YAML files, the socket, notifications, quiet C-level stderr."""
 import contextlib
+import ctypes
+import gc
 import logging
 import os
 import re
@@ -52,6 +54,13 @@ def silence_c_stderr():
                     os.close(_STDERR_SAVED_FD)
                 finally:
                     _STDERR_SAVED_FD = None
+
+
+def free_memory():
+    """Gives the memory of a model just let go of back to the system, which Python and the C library would keep."""
+    gc.collect()
+    with contextlib.suppress(OSError, AttributeError):  # not on every system
+        ctypes.CDLL(None).malloc_trim(0)
 
 
 def load_yaml(path):

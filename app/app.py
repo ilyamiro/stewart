@@ -6,6 +6,8 @@ import logging
 import os
 import random
 import signal
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from app import follow_up, wake
 from app.early import EarlyCommands, Ran
 from app.patience import Held
 from audio.input.loudness import bands
+from utils import settings
 from utils.constants import DEFAULT_CONFIG_DIR, build, PROJECT_DIR, USER_DATA_DIR
 from utils.log import submit_logged
 from utils.system import load_yaml
@@ -41,6 +44,19 @@ def _takes(function, name) -> bool:
     return any(parameter.kind is parameter.VAR_KEYWORD or parameter.name == name for parameter in parameters)
 
 
+def _without_lang(arguments: list) -> list:
+    """The command line `arguments` without --lang and its value."""
+    kept, skip = [], False
+    for argument in arguments:
+        if skip or argument.startswith("--lang="):
+            skip = False
+        elif argument in ("-l", "--lang"):
+            skip = True
+        else:
+            kept.append(argument)
+    return kept
+
+
 class App:
     """The assistant loop: listens (or reads text), strips the wake word, matches commands and runs actions."""
 
@@ -54,21 +70,32 @@ class App:
         self._voice_shown = False
         self._last_command = None  # (Command, monotonic timestamp) for short follow-ups
         self.wake = wake.Wake(self.config, self._understood)
+        self.last_time = time.time()  # of the last request or answer
+        self._slept = None  # for how many seconds, until the request it was woken with is handled
+        self._thinking = False  # whether an agent works on a request
+        self._waiting = False  # whether that was said, so that its answer may be answered
+        self._restart = None  # how to restart once the request in progress is done, see restart()
 
     def start(self):
         """Loads plugins and the command set; call once before listen() or type_in()."""
         self.api.load_plugins()
         self.api.add_commands("core", load_yaml(str(DEFAULT_CONFIG_DIR / "commands.yaml")), self.config.get("commands"))
-        for builtin in (self.protocol, self.stop, self.repeat, self.repeat_answer, self.grammar_restrict, self.sleep):
+        for builtin in (self.protocol, self.stop, self.repeat, self.repeat_answer, self.grammar_restrict, self.sleep,
+                        self.switch_language, self.speak_aloud):
             self.api.action(builtin)
-        self.api.events.subscribe(self._on_setting)
+        self.api.events.subscribe(self._on_event)
         build()  # found out now rather than during the first request
         for hook in self.api.start_hooks:
             hook()
 
-    def _on_setting(self, event):
+    def _on_event(self, event):
         if event.type == "setting" and event.details["key"] == "settings.trigger.trigger-mode":
             self.wake.reset()
+        elif event.type == "message" and event.details["message"]["type"] == "assistant":
+            self.last_time = time.time()  # the user may answer
+        elif event.type == "status" and "thinking" in event.details:
+            self._thinking = event.details["thinking"]
+            self._waiting = self._waiting and self._thinking
 
     def type_in(self):
         """Takes requests typed in the terminal, until it is closed, "exit" is typed or Stewart is told to sleep."""
@@ -93,26 +120,31 @@ class App:
                     continue
                 _, request = self.wake.remove(user_input)
                 self.handle(user_input if request == "blank" else request)
-        except (EOFError, KeyboardInterrupt):
+        except EOFError:
+            self.running = False
+            if not sys.stdin.isatty():  # started by the desktop app, which goes on sending requests
+                threading.Event().wait()
+        except KeyboardInterrupt:
             self.running = False
 
     def listen(self, stt):
         """
         Listens to the microphone for good: to requests, until it falls asleep (`inactivity-threshold` seconds without
-        one, or "sleep"), then until it is called, which it answers by how long it slept unless a request came with it.
+        one, or "sleep"), then until it is called. It begins asleep if `api.asleep`.
         """
         self._prepare(stt)
+        said = ""
+        if self.api.asleep:
+            said = self.wait_for_wake()
+        else:
+            stt.wake()
         while True:
             self.running = True
             self.last_time = time.time()
-            self.stt.flush()
-            self.listen_until_asleep()
-            asleep = time.time()
-            request = self.wait_for_wake()
-            if request:
-                self.handle(request)
-            else:
-                self.api.say(random.choice(self.config["answers"][_back(time.time() - asleep)]))
+            if not said:
+                self.stt.flush()
+            self.listen_until_asleep(said)
+            said = self.wait_for_wake()
 
     def _prepare(self, stt):
         """Makes `stt` the microphone, with the grammar and the words of the commands."""
@@ -133,8 +165,13 @@ class App:
             self.api.events.publish("voice", bands=bands(audio) if speaking else [])
         self._voice_shown = speaking
 
-    def listen_until_asleep(self):
-        """Hears and handles requests until `inactivity-threshold` seconds pass without one, or "sleep"."""
+    def _is_idle(self) -> bool:
+        """Whether `inactivity-threshold` seconds have passed since the last request and answer, and none is awaited."""
+        return (time.time() - self.last_time > self.config["settings"]["inactivity-threshold"]
+                and not (self._thinking and self._waiting))
+
+    def listen_until_asleep(self, said=""):
+        """Hears and handles requests until it _is_idle(), or "sleep". `said`: what it was woken with, perhaps not all yet."""
         was_speaking = False
         early = self._early_execution_enabled()
         api = self.api
@@ -145,16 +182,19 @@ class App:
         stt_partial = getattr(stt, "partial", None)
         early_cmds = self.early
         held = Held(self)
+        if said:
+            held.add(said)
         shown_partial = ""
         api.events.publish("status", mic="listening")
         try:
             while self.running:
-                if time.time() - self.last_time > self.config["settings"]["inactivity-threshold"]:
+                if not held.text and not stt.hearing and self._is_idle():
                     self.running = False
                 audio = stream_read(CHUNK, exception_on_overflow=False)
 
                 if api.is_speaking:
                     was_speaking = True
+                    self.last_time = time.time()
                     self._show_voice(audio, False)
                     continue
                 elif was_speaking:
@@ -185,39 +225,30 @@ class App:
 
     def wait_for_wake(self) -> str:
         """
-        After listen_until_asleep() ended by inactivity or "sleep": listens until the user calls, and returns the request said
-        along with the wake word ("" if none). With the wake word disabled, any speech is a call.
+        Sleeps: listens for the wake word only, whatever the `trigger-mode`, until it is said, and returns what was said
+        with it. The user may still be talking: the microphone goes on where that ended.
         """
-        self.api.events.publish("status", mic="asleep")
+        asleep = time.time()
         stt = self.stt
-        need_wake_word = self.wake.mode != "disabled"
-        was_speaking = False
-        buffer = b""
+        stt.rest(self.wake.called)
+        self.api.sleep()
         stt.flush()
+        was_speaking = False
         while True:
-            audio = stt.stream.read(1024 if need_wake_word else 512, exception_on_overflow=False)
+            audio = stt.stream.read(CHUNK, exception_on_overflow=False)
             if self.api.is_speaking:
                 was_speaking = True
-                buffer = b""
-                self._show_voice(audio, False)
-            elif was_speaking:
+                continue
+            if was_speaking:
                 was_speaking = False
                 stt.flush()
-            elif need_wake_word:
-                for text in stt.listen(audio):
-                    trigger, request = self.wake.remove(text)
-                    if trigger != "blank":
-                        self._show_voice(audio, False)
-                        return request
-                self._show_voice(audio, stt.hearing)
-            elif stt.vad(audio):
-                buffer += audio
-                self._show_voice(audio, True)
-            else:
-                self._show_voice(audio, False)
-                if len(buffer) > 6000 and stt.check_speaker(buffer):
-                    return ""
-                buffer = b""
+                continue
+            said = next((text for text in stt.listen(audio) if self.wake.called(text)), None)
+            if said is not None:
+                self._slept = time.time() - asleep
+                stt.wake()
+                self.api.wake()
+                return said
 
     def _early_execution_enabled(self) -> bool:
         """Running commands before the utterance ends needs partial transcripts, which Whisper has not, and no
@@ -261,7 +292,9 @@ class App:
                        unaccounted=parsed.unaccounted)
         if self._taken_over(request, parsed, addressed, typed):
             self._last_command = None
-            self.last_time = time.time()
+            if addressed or typed:  # what was overheard may be for nobody here: only its answer keeps Stewart awake
+                self.last_time = time.time()
+            self._waiting = not typed
             self.api.events.trim(self.config["settings"]["max-history-length"])
             return
 
@@ -372,6 +405,8 @@ class App:
                        else random.choice(self.config["answers"]["multi"])]
         for answer in filter(None, answers):
             self.api.say(answer)
+        if self._restart is not None:
+            self.restart(**self._restart)
 
     def _show_result(self, message, future):
         """Shows how the action started by do() ended."""
@@ -400,8 +435,12 @@ class App:
     def heard(self, text, early=None):
         """Handles an utterance the microphone heard, if it was said to Stewart; `early`: see handle()."""
         found = self.wake.heard(text)
+        slept, self._slept = self._slept, None
         if found:
             request, addressed = found
+            if slept is not None and not early and self.wake.remove(text)[1] == "":  # called, and nothing else
+                self.api.say(random.choice(self.config["answers"][_back(slept)]))
+                return
             self.handle(request, early, addressed=addressed)
 
     def do(self, command, request="", shown=None, after=None):
@@ -510,6 +549,33 @@ class App:
     def sleep(self, **kwargs):
         """The voice command that makes Stewart stop listening until it is called."""
         self.running = False
+
+    def switch_language(self, command, **kwargs):
+        """The voice command that restarts Stewart in another language: `language` of its parameters, or the other one."""
+        language = command.parameters.get("language") or ("en" if self.lang == "ru" else "ru")
+        if language == self.lang:
+            return Result(random.choice(self.config["answers"]["language"]))
+        settings.set_lang(language)
+        self._restart = {"language": True}
+        return Result("")
+
+    def restart(self, language=False):
+        """
+        Starts Stewart again in place of this process, with the conversation that is open, and awake if it is awake.
+        With `language` it is for another language, which it says, also over the one it was started with.
+        """
+        os.environ["STEWART_CHAT"] = self.api.conversations.current
+        arguments = sys.orig_argv[1:]
+        if language:
+            os.environ.pop("STEWART_LANG", None)
+            arguments = _without_lang(arguments)
+        if language or not self.api.asleep:
+            os.environ["STEWART_AWAKE"] = "language" if language else "restarted"
+        os.execv(sys.executable, [sys.executable, *arguments])
+
+    def speak_aloud(self, command, **kwargs):
+        """The voice command for the silent mode, in which answers are only shown and the voice is not loaded."""
+        self.api.change_setting("audio.tts.enable", command.parameters["way"] == "on")
 
     def protocol(self, command, shown=None, **kwargs):
         """Runs the actions listed in the command's `protocol` parameter in order; what they answer is its answer."""

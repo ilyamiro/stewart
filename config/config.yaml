@@ -30,7 +30,7 @@ lang:
 settings:
   animation: false
   early-execution: true
-  inactivity-threshold: 300
+  inactivity-threshold: 60
   max-history-length: 100
   patience: 1.0
   react-no-command: true
@@ -39,6 +39,7 @@ settings:
     trigger-mode: disabled
     trigger-time: 30
 start-up:
+  asleep: true
   sound-enable: false
   sound-path: data/sounds/startup.wav
   voice-enable: true

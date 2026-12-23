@@ -108,8 +108,25 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
   on the card, `medium` 91 and 91, `large-v3-turbo` 94 and 82. It writes punctuation, writes what follows the wake word
   as a story ("Stewart turned down the volume and opened Telegram") and mishears the wake word ("Dewart"):
   `parakeet.py` takes the punctuation away and `corrector.py` puts back the commands' words, which took English from
-  92 and 90 to 98 and 94, and Russian from 96 and 96 to 98 and 97. With `providers=["CPUExecutionProvider"]`, as GigaAM
-  is loaded, it transcribes nothing.
+  92 and 90 to 98 and 94, and Russian from 96 and 96 to 98 and 97.
+  It runs on onnxruntime's CPU provider: OpenVINO's, which onnxruntime prefers, took 8.6 GB and 8 s to load it, the CPU's
+  takes 1.4 GB and 1.2 s, from a copy optimized for this processor that is made the first time (`~/.cache/stewart/parakeet`,
+  680 MB). `session.x64quantprecision` (`gigaam.session_options()`) must stay on: without it int8 models overflow on
+  processors with AVX2 but no VNNI, and transcribe nonsense or nothing.
+- **Asleep** (`audio/input/asleep.py`): Stewart starts asleep (`start-up.asleep`) and falls asleep after
+  `settings.inactivity-threshold` seconds without a request or an answer; then only its name wakes it, whatever the
+  `trigger-mode`. The model of the speech recognition, the voice and the agent's process are not loaded meanwhile:
+  250 MB and 1 % of a core instead of 1.9 GB (measured 2026-12-23).
+  - `STT.rest()` puts a `SleepingRecognizer` in the place of the recognizer. In silence only the VAD runs. Speech goes to
+    Vosk's small model held to a grammar of the name, the words of the commands and words like the name (`NEAR`); the name
+    is listed `WEIGHT` times, which makes it likelier. Once that hears the name the real model is loaded, gets all of
+    what was said, and only if it finds the wake word too does `App.wait_for_wake()` return, with the request said along.
+  - Measured on 55 requests and 90 other sentences in each language, in ten synthetic voices, many with words like the
+    name ("старт, открой телеграм"): called by 54 of 55 in Russian, 55 quiet, 47 with loud noise (5 dB), 53 of 55 in
+    English with that noise, and never by the others. Without `WEIGHT` it was 21 in Russian with less noise.
+  - What the real model may write for the name is `corrector.NAME`, not an edit distance, by which "старт", "smart" and
+    "square" were the name too.
+  - `app.asleep` tells plugins, and a "status" event with `mic` "asleep" or "listening" of each change.
 - **Pause & Cutoff Protection**:
   - `pause_threshold`: Number of seconds of silence required to end an utterance (default: `0.6s`). This allows natural pauses between words (300ms–600ms) without fragmenting sentences.
   - `vad_threshold`: Silero VAD threshold (default: `0.5`).
@@ -136,6 +153,9 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 - **TTS Caching**: Audio clips are hashed using `engine={engine}|{text}|prosody={prosody}|speaker={speaker}` and stored in `~/.cache/stewart/tts/<hash>.wav` to eliminate engine collision: a phrase is cached when its file exists.
 - **One speaker**: `say`, `say_sync` and `play_sound` queue their sound for one speaker thread, so sounds play in the
   order asked for and never overlap; `say` does not wait for it.
+- **Silent mode** (`audio.tts.enable` off, or "беззвучный режим" / "silent mode"): what is said is only shown, and no
+  voice is loaded; turned off while Stewart runs, the voice is let go of. Asleep, it is after `speech.KEPT` seconds
+  without speaking, and loaded again when something is said, such as a timer.
 - **Warm-up**: both engines synthesize a throwaway phrase right after loading, so the first answer does not pay
   the ~0.6–1 s first-synthesis cost.
 - **Playback** (`audio/tts/playback.py`): one shared PortAudio instance (also the microphone's) plays sound within
@@ -146,11 +166,37 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 
 ## 4. Configuration & Localization
 
+### Starting with the Computer
+A systemd user service of the graphical session, `~/.config/systemd/user/stewart.service`, then
+`systemctl --user enable --now stewart`:
+```ini
+[Unit]
+Description=Stewart, the voice assistant
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service wireplumber.service
+
+[Service]
+ExecStart=%h/.local/share/stewart-desktop/stewart/bin/stewart
+# The desktop's own PATH does not have ~/.local/bin, where agy is
+Environment=PATH=%h/.local/share/stewart-desktop/stewart/bin:/run/wrappers/bin:/etc/profiles/per-user/%u/bin:/run/current-system/sw/bin:%h/.nix-profile/bin:%h/.local/bin
+Restart=on-failure
+RestartSec=5
+# "Стоп" ends Stewart with SIGKILL, for good; what Stewart started goes on
+RestartPreventExitStatus=SIGKILL
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target
+```
+The desktop app connects to it when it is opened. Only one Stewart listens: a second one ends at once.
+
 ### The Language
 `utils/config.py:load_lang()`: the `STEWART_LANG` environment variable, then `--lang <code/name>` / `-l`, then
 `lang.prefix` of the user's `config.yaml` (written by the settings and `stewart --set-lang`) over the bundled one.
 `normalize_lang()` there maps `russian`, `русский` to `ru` and `english`, `eng` to `en`. A `lang.txt`, where it was kept
 before, is moved into `config.yaml` once.
+"Переключи язык" / "switch languages" (or "to English") stores it and restarts Stewart (`App.restart()`) once the request
+is done, awake: `STEWART_AWAKE` tells the new process. It listens again after about a second, or once it has said so.
 
 ### Configuration Files
 - System defaults: `config/config.yaml` (plugin settings live under `plugins.<plugin name>`)
@@ -158,7 +204,7 @@ before, is moved into `config.yaml` once.
 - The desktop app changes these files (section 8); they can still be edited by hand. `config/settings.yaml` describes
   each setting for it: a key added to `config.yaml` needs an entry there (a test checks this).
 - Language files: `config/langs/<lang>.yaml` — `specifications` (triggers, STT), `answers`, and the
-  phrases of the built-in commands (`repeat`, `repeat_answer`, `stop`, `sleep`, `grammar_restrict`; their data is in
+  phrases of the built-in commands (`repeat`, `stop`, `sleep`, `language`, `silent` and others; their data is in
   `config/commands.yaml`, see section 6). The user changes `specifications` in `config.yaml`, under
   `specifications.<lang>`.
 - User command phrases: `~/.config/stewart/commands/<lang>.yaml` — per plugin (`core` for the built-in
@@ -199,7 +245,8 @@ api/                 AppAPI (`from api import app`, built when first asked for) 
   services/          the programs Stewart drives: desktop (compositor, windows, apps, Serpantinum CLI), audio (mpv),
                      weather (Serpantinum's forecast) and soundcloud (SoundCloud's likes and search played in an mpv of
                      their own, used by the soundcloud and media plugins and `stewart --soundcloud`)
-audio/input/         speech recognition (Vosk / GigaAM / Parakeet / Whisper), VAD, corrector
+audio/input/         speech recognition (Vosk / GigaAM / Parakeet / Whisper), asleep.py for the wake word alone, VAD,
+                     corrector
 audio/tts/           Supertonic / Silero synthesis, Russian text normalization
 plugins/<name>/      one directory per plugin (see below)
 utils/               what also runs without the assistant: constants (paths, version), logging, system helpers,

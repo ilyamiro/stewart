@@ -52,15 +52,17 @@ def fast_damerau_levenshtein(s1: str, s2: str, max_dist: int = 3) -> int:
     return d[(l1 - 1, l2 - 1)]
 
 
-def string_similarity(s1: str, s2: str) -> float:
-    """Returns normalized similarity between 0.0 and 1.0."""
-    if s1 == s2:
-        return 1.0
-    max_len = max(len(s1), len(s2))
-    if max_len == 0:
-        return 1.0
-    dist = fast_damerau_levenshtein(s1, s2, max_dist=max_len)
-    return max(0.0, 1.0 - (dist / max_len))
+# The ways the name is heard and spelled: стьюарт, стуарт, стюар, stewert, stuard, but no other word. An edit distance
+# would take "старт", "смарт", "start" and "square" for it too (tests/test_wake.py goes through such words).
+NAME = re.compile(r"(?:ст|т|с)р?ь?[юу]в?[аеэ]р[тд]а?|с?ть?ю(?:[аеэ]р|рт)|стрт"
+                  r"|(?:st|s|t)(?:ew|iew|ue|u|oo|ou|iu|yu)w?[aeo]r[td]|stuar")
+
+
+def sounds_like(word: str, trigger: str) -> bool:
+    """Whether `word`, misheard, is the wake word `trigger`: a way to hear Stewart's name, or one letter off another."""
+    if NAME.fullmatch(trigger):
+        return bool(NAME.fullmatch(word))
+    return len(trigger) >= 6 and " " not in trigger and fast_damerau_levenshtein(word, trigger, max_dist=1) <= 1
 
 
 # Pre-defined phonetic / acoustic substitutions for common Whisper errors
@@ -330,8 +332,7 @@ class WhisperVoiceCorrector:
 
         # Fuzzy check on wake word
         for trig in self.trigger_words:
-            sim = string_similarity(first_word, trig)
-            if sim >= 0.75:
+            if sounds_like(first_word, trig):
                 tokens[start_idx] = trig
                 return " ".join(tokens[start_idx:])
 

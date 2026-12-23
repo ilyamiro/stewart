@@ -22,6 +22,8 @@ def session_options():
     options.intra_op_num_threads = min(4, os.cpu_count() or 1)
     options.inter_op_num_threads = 1
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")  # idle threads must not burn the battery
+    # Without it int8 models overflow on processors without VNNI, such as Zen 3, and transcribe nonsense or nothing.
+    options.add_session_config_entry("session.x64quantprecision", "1")
     return options
 
 

@@ -17,8 +17,6 @@ Received: {"type": "send", "text"}, "stop" (the agent), "new_chat", {"type": "op
 import asyncio
 import json
 import logging
-import os
-import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -136,7 +134,7 @@ class Server:
                 case "settings" | "set":
                     self._settings(message)
                 case "restart":
-                    self._restart()
+                    self.app.restart()
                 case "new_chat":
                     self.api.conversations.new()
                 case "open_chat":
@@ -162,8 +160,3 @@ class Server:
                                    for key in values.keys() & self._started.keys() - live)
         self._values = values or self._values
         self.api.events.publish("settings", **described)
-
-    def _restart(self):
-        """Starts Stewart again in place of this process, with the conversation that is open."""
-        os.environ["STEWART_CHAT"] = self.api.conversations.current
-        os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])

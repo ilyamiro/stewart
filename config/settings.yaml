@@ -12,7 +12,8 @@
       fields:
         settings.trigger.trigger-mode:
           title: Say the wake word
-          description: Whether you have to say Stewart's name for it to listen to a request.
+          description: >-
+            Whether you have to say Stewart's name for each request while it is awake. Asleep, it always waits for its name.
           options: {enabled: Every time, timed: "Once, then for a while not", disabled: Never}
           live: true
         settings.trigger.trigger-time:
@@ -49,7 +50,9 @@
           live: true
         settings.inactivity-threshold:
           title: Fall asleep after
-          description: Without requests for this long, Stewart sleeps until it is called.
+          description: >-
+            Without requests for this long, Stewart sleeps until its name is said. Asleep it uses little memory and
+            hears nothing else.
           unit: s
           min: 10
           max: 86400
@@ -190,7 +193,7 @@
     - fields:
         audio.tts.enable:
           title: Speak
-          description: When off, answers are only shown.
+          description: When off, Stewart is silent. Answers are only shown, and the voice is not loaded into memory.
           live: true
         audio.tts.engine:
           title: Engine
@@ -246,6 +249,10 @@
   title: Start-up
   groups:
     - fields:
+        start-up.asleep:
+          title: Start asleep
+          description: Stewart starts silently, with little memory, and waits for its name.
+          live: true
         start-up.sound-enable:
           title: Play a sound
         start-up.sound-path:
@@ -254,7 +261,7 @@
           when: {start-up.sound-enable: true}
         start-up.voice-enable:
           title: Greet me
-          description: Stewart says one of the greetings when it starts.
+          description: Stewart says one of the greetings when it starts, unless it starts asleep.
         settings.animation:
           title: Show the animation
           description: The animated window that shows what is being said.

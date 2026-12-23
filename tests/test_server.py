@@ -233,7 +233,7 @@ class ServerTest(unittest.TestCase):
             self.assertFalse(back["restart"])
 
     def test_restart(self):
-        with mock.patch("app.server.os.execv") as execv, mock.patch.dict("os.environ"):
+        with mock.patch("app.app.os.execv") as execv, mock.patch.dict("os.environ"):
             self.send(type="restart")
             self.settings(type="settings")
             self.assertEqual(os.environ["STEWART_CHAT"], api.conversations.current)

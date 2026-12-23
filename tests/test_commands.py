@@ -1,4 +1,6 @@
 """The command matcher, the wake word, patience, early execution and the assistant loop."""
+import os
+import sys
 import threading
 import time
 import unittest
@@ -9,8 +11,10 @@ from api.commands import Command, Manager
 from api.shown import Shown
 from app.early import Ran
 from app.patience import Held
-from tests.helpers import api, assistant, manager
+from tests.helpers import Inline, api, assistant, manager
+from utils.constants import DEFAULT_CONFIG_DIR
 from utils.lang import lang_helpers, ru
+from utils.system import load_yaml
 
 
 class Power(unittest.TestCase):
@@ -361,16 +365,10 @@ class FakeSTT:
 
     def __init__(self, chunks):
         self.stream = FakeStream(chunks)
-        self.flush = mock.Mock()
+        self.flush, self.rest, self.wake = mock.Mock(), mock.Mock(), mock.Mock()
 
     def listen(self, data):
         return [data] if data else []
-
-    def vad(self, data):
-        return bool(data)
-
-    def check_speaker(self, _):
-        return True
 
 
 class Patience(unittest.TestCase):
@@ -430,35 +428,91 @@ class Asleep(unittest.TestCase):
                           "over_hour", "multiple_hours", "multiple_hours", "half_day"])
 
     def test_listens_falls_asleep_and_is_called(self):
-        """The microphone is prepared once; a call with a request runs it, one without is answered."""
+        """The microphone is prepared once, and what it is called with is handled like anything else that is heard."""
         stt = mock.Mock(backend="parakeet")
-        with mock.patch.object(assistant, "stt", None), mock.patch.object(assistant, "listen_until_asleep") as recognition, \
-                mock.patch.object(assistant, "wait_for_wake", side_effect=["открой ютуб", "", StopIteration]), \
-                mock.patch.object(assistant, "handle") as handle, mock.patch.object(api, "say") as say:
-            with self.assertRaises(StopIteration):
-                assistant.listen(stt)
-        self.assertEqual(recognition.call_count, 3)
-        stt.set_command_vocabulary.assert_called_once()
-        handle.assert_called_once_with("открой ютуб")
-        self.assertIn(say.call_args.args[0], api.config["answers"]["default"])
+        for asleep, heard in ((False, ["", "стюарт открой ютуб"]), (True, ["стюарт открой ютуб"])):
+            with self.subTest(asleep), mock.patch.object(assistant, "stt", None), mock.patch.object(api, "asleep", asleep), \
+                    mock.patch.object(assistant, "listen_until_asleep") as listen, \
+                    mock.patch.object(assistant, "wait_for_wake", side_effect=["стюарт открой ютуб", StopIteration]):
+                with self.assertRaises(StopIteration):
+                    assistant.listen(stt)
+                self.assertEqual([call.args[0] for call in listen.call_args_list], heard)
+        self.assertEqual(stt.set_command_vocabulary.call_count, 2)
+
+    def heard(self, text, slept):
+        with mock.patch.object(assistant, "_slept", slept), mock.patch.object(assistant, "handle") as handle, \
+                mock.patch.object(api, "say") as say:
+            assistant.heard(text)
+            self.assertIsNone(assistant._slept)
+        return handle.called, say.call_args and say.call_args.args[0]
+
+    def test_called_by_name_only(self):
+        handled, said = self.heard("стюарт", 5)
+        self.assertFalse(handled)
+        self.assertIn(said, api.config["answers"]["default"])
+        self.assertIn(self.heard("Стюарт!", 5000)[1], api.config["answers"]["under_hour"])
+        self.assertEqual(self.heard("стюарт открой ютуб", 5), (True, None))
+
+    def test_falls_asleep(self):
+        """After a while without requests and answers, but not while the answer to a spoken request is awaited."""
+        now = time.time()
+        with mock.patch.dict(assistant.config["settings"], {"inactivity-threshold": 60}), \
+                mock.patch.object(assistant, "_waiting", True), mock.patch.object(assistant, "_thinking", False), \
+                mock.patch.object(assistant, "last_time", now - 61):
+            self.assertTrue(assistant._is_idle())
+            api.events.publish("status", thinking=True)
+            self.assertFalse(assistant._is_idle())
+            api.events.publish("status", thinking=False)
+            self.assertTrue(assistant._is_idle())
+            api.events.publish("message", message={"id": "1", "type": "assistant", "text": "Готово"})
+            self.assertFalse(assistant._is_idle())
+
+    def test_overheard_speech_does_not_keep_it_awake(self):
+        with mock.patch.object(assistant, "last_time", 5.0), mock.patch.object(assistant, "_waiting", False), \
+                mock.patch.object(api, "request_handlers", [lambda *_, **__: True]):
+            assistant.handle("мама сказала ужин готов", addressed=False)
+            self.assertEqual(assistant.last_time, 5.0)
+            assistant.handle("мама сказала ужин готов", addressed=True)
+            self.assertNotEqual(assistant.last_time, 5.0)
 
 
 class Wake(unittest.TestCase):
     def wake(self, mode, chunks):
         trigger = assistant.config["settings"]["trigger"]
-        with mock.patch.object(assistant, "stt", FakeSTT(chunks)), mock.patch.dict(trigger, {"trigger-mode": mode}):
-            return assistant.wait_for_wake()
+        stt = FakeSTT(chunks)
+        with mock.patch.object(assistant, "stt", stt), mock.patch.dict(trigger, {"trigger-mode": mode}), \
+                mock.patch.object(api, "asleep", False), mock.patch.object(api.speech, "_resting", False), \
+                mock.patch.object(api.speech.tts, "load"):
+            said = assistant.wait_for_wake()
+            self.assertFalse(api.asleep)
+            stt.wake.assert_called_once()
+            return said
 
     def test_needs_the_wake_word(self):
-        self.assertEqual(self.wake("enabled", ["", "мама сказала что ужин готов", "стюарт"]), "")
-        with self.assertRaises(StopIteration):
-            self.wake("enabled", ["сделай громче", ""])
+        """Asleep, whether it is needed awake or not."""
+        for mode in ("enabled", "timed", "disabled"):
+            self.assertEqual(self.wake(mode, ["", "мама сказала что ужин готов", "стюарт"]), "стюарт")
+            with self.assertRaises(StopIteration):
+                self.wake(mode, ["сделай громче", "", "старт", "смарт часы", "стандарт"])
 
     def test_returns_the_request(self):
-        self.assertEqual(self.wake("enabled", ["стюарт открой ютуб"]), "открой ютуб")
+        self.assertEqual(self.wake("enabled", ["стюарт открой ютуб"]), "стюарт открой ютуб")
+
+    def test_ways_to_say_the_name(self):
+        for name in ("стюарт", "стюард", "стьюарт", "стуарт", "стюар", "стюэрт", "сьюарт", "stewart", "stuart", "steward",
+                     "stewert", "stuard", "stooart"):
+            with self.subTest(name):
+                self.assertEqual(assistant.wake.remove(f"{name} открой ютуб")[1], "открой ютуб")
+
+    def test_words_like_the_name(self):
+        for word in ("старт", "старта", "стар", "стара", "смарт", "стандарт", "студент", "стаёт", "статуя", "стюардесса",
+                     "start", "started", "star", "smart", "square", "toward", "reward", "student", "standard", "store"):
+            with self.subTest(word):
+                self.assertFalse(assistant.wake.called(f"{word} открой ютуб"))
+                self.assertFalse(assistant.wake.called(f"открой {word}"))
 
     def test_after_what_is_said_before_it(self):
-        self.assertEqual(self.wake("enabled", ["эээ, ну привет, стюарт открой ютуб"]), "открой ютуб")
+        self.assertEqual(assistant.wake.remove("эээ, ну привет, стюарт открой ютуб"), ("стюарт", "открой ютуб"))
 
     def test_punctuation_and_positions(self):
         for raw, expected in (
@@ -506,13 +560,54 @@ class Wake(unittest.TestCase):
             self.assertEqual(assistant.wake.heard("открой ютуб"), ("открой ютуб", False))
             self.assertEqual(assistant.wake.heard("стюарт открой ютуб"), ("стюарт открой ютуб", True))
 
-    def test_any_speech_when_the_wake_word_is_disabled(self):
-        self.assertEqual(self.wake("disabled", [b"x" * 7000, b""]), "")
-
     def test_does_not_hear_itself(self):
         with mock.patch.object(type(api), "is_speaking", new_callable=mock.PropertyMock) as speaking:
             speaking.side_effect = [True, False, False]
-            self.assertEqual(self.wake("enabled", ["стюарт время вышло", "", "стюарт"]), "")
+            self.assertEqual(self.wake("enabled", ["стюарт время вышло", "", "стюарт"]), "стюарт")
+
+
+class Language(unittest.TestCase):
+    """Switching the language restarts Stewart in it, awake, once the request is done."""
+
+    def switch(self, request):
+        with mock.patch("app.app.settings.set_lang") as set_lang, mock.patch("app.app.os.execv") as execv, \
+                mock.patch.dict(os.environ, {"STEWART_LANG": assistant.lang}), mock.patch.object(assistant, "_restart", None), \
+                mock.patch.object(sys, "orig_argv", ["python", "main.py", "--lang", "ru", "-v"]), \
+                mock.patch.object(assistant, "_action_executor", Inline()), mock.patch.object(api, "say") as say, \
+                mock.patch.object(api, "request_handlers", [lambda *_, **__: True]):
+            assistant.handle(request)
+            return ([call.args[0] for call in set_lang.call_args_list], execv.call_args and execv.call_args.args[1][1:],
+                    os.environ.get("STEWART_AWAKE"), os.environ.get("STEWART_LANG"), say.called)
+
+    def test_switched(self):
+        for request in ("переключи язык", "смени язык", "переключись на английский", "говори по английски", "switch languages",
+                        "switch to english", "стюарт, переключи язык на английский", "давай по-английски"):
+            with self.subTest(request):
+                self.assertEqual(self.switch(request), (["en"], ["main.py", "-v"], "language", None, False))
+
+    def test_already_spoken(self):
+        self.assertEqual(self.switch("говори по-русски"), ([], None, None, "ru", True))
+
+    def test_phrases_in_english(self):
+        english = manager("en")
+        english.add_from_config(load_yaml(str(DEFAULT_CONFIG_DIR / "commands.yaml")),
+                                load_yaml(str(DEFAULT_CONFIG_DIR / "langs/en.yaml"))["commands"], "core")
+        for request, command in (("switch languages", "language"), ("change the language", "language"),
+                                 ("switch to russian", "language_ru"), ("speak russian", "language_ru"),
+                                 ("переключись на русский", "language_ru"), ("silent mode", "silent"),
+                                 ("speak aloud", "aloud"), ("go to sleep", "sleep")):
+            with self.subTest(request):
+                self.assertEqual([found.id for found, _ in english.find(request)], [f"core.{command}"])
+
+
+class SilentMode(unittest.TestCase):
+    def test_by_voice(self):
+        with mock.patch.object(api, "change_setting") as change, mock.patch.object(api, "say"), \
+                mock.patch.object(assistant, "_action_executor", Inline()):
+            for request in ("беззвучный режим", "выключи голос", "говори вслух", "включи голос"):
+                assistant.handle(request)
+        self.assertEqual([call.args for call in change.call_args_list],
+                         [("audio.tts.enable", False)] * 2 + [("audio.tts.enable", True)] * 2)
 
 
 class InOrder(unittest.TestCase):

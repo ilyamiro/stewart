@@ -81,6 +81,7 @@ answers:
   - Back at your service after your break, sir.
   - How may I help you today, sir?
   - I hope you had a productive break, sir. Shall we begin?
+  language: ['I speak English now, sir.', 'In English, sir.']
   nothing_spoken: ['I have not said anything yet, sir.']
   over_hour:
   - How may I assist you today, sir?
@@ -188,8 +189,32 @@ commands:
     phrases: [exit, stop running, kill yourself]
     synonyms:
       exit: [exits]
+  language:
+    phrases: [switch language, switch languages, change language, change languages, switch the language, другой язык, переключи язык, смени язык]
+  language_en:
+    phrases: [switch to english, switch language to english, change language to english, speak english, talk in english, говори по английски, говори по-английски]
+  language_ru:
+    phrases:
+    - switch to russian
+    - switch language to russian
+    - change language to russian
+    - speak russian
+    - talk in russian
+    - переключись на русский
+    - переключи язык на русский
+    - перейди на русский
+    - говори по русски
+    - говори по-русски
+    - говори на русском
+    - давай по русски
+  silent:
+    phrases: [silent mode, turn on silent mode, enable silent mode, be silent, stop speaking aloud, turn off your voice, turn your voice off]
+    responses: ['I will be silent, sir.']
+  aloud:
+    phrases: [speak aloud, turn off silent mode, disable silent mode, turn on your voice, turn your voice on]
+    responses: ['I am speaking again, sir.']
   sleep:
-    phrases: [go sleep, monitoring mode]
+    phrases: [go sleep, go to sleep, monitoring mode]
     responses:
     - Switching to monitoring mode, sir
     - Going to sleep, sir

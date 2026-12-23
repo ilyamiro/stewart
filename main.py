@@ -4,12 +4,14 @@ import json
 import logging
 import os
 import random
+import socket
 import sys
 import threading
+import time
 import traceback
 
 from utils.log import enable_logging, setup_logging
-from utils.system import admin
+from utils.system import admin, socket_path
 
 setup_logging()
 log = logging.getLogger("main")
@@ -103,14 +105,43 @@ from gui.terminal import Terminal  # noqa: E402
 from api import app as app_api  # noqa: E402
 
 STARTUP_AUDIO_DONE = threading.Event()
+MICROPHONE_TRIES = 10  # when Stewart starts with the computer, the sound system may not be there yet
 
 
-def trigger_startup_feedback(api, config):
-    """Plays the start-up sound and says the greeting, as `start-up` of the config says."""
+def another_runs() -> bool:
+    """Whether another Stewart serves the socket: two of them would both do what they hear."""
+    with socket.socket(socket.AF_UNIX) as connection:
+        try:
+            connection.connect(str(socket_path()))
+        except OSError:
+            return False
+    return True
+
+
+def open_microphone(api, say, resting):
+    """The STT, tried again for a while if there is no microphone yet; `resting`: see STT."""
+    from audio.input.recognition import STT
+    from audio.tts import playback
+    for left in reversed(range(MICROPHONE_TRIES)):
+        try:
+            return STT(api.lang, api.config, say, resting=resting)
+        except (OSError, RuntimeError) as e:
+            if not left:
+                raise
+            log.warning(f"No microphone yet: {e}")
+            playback.reset()
+            time.sleep(2)
+
+
+def trigger_startup_feedback(api, config, restarted):
+    """
+    Plays the start-up sound and says the greeting, as `start-up` of the config says, if it is not asleep. `restarted`:
+    "language" if it was for another language, which is said instead.
+    """
     try:
         startup_config = config.get("start-up", {})
-        voice_enable = startup_config.get("voice-enable", True)
-        sound_enable = startup_config.get("sound-enable", True)
+        voice_enable = startup_config.get("voice-enable", True) and not api.asleep
+        sound_enable = startup_config.get("sound-enable", True) and restarted != "language"
 
         sound_path = startup_config.get("sound-path", "data/sounds/startup.wav")
         if not os.path.exists(sound_path):
@@ -127,7 +158,9 @@ def trigger_startup_feedback(api, config):
             except Exception as e:
                 log.warning(f"Startup sound error: {e}")
 
-        if voice_enable:
+        if restarted == "language":
+            api.say_sync(random.choice(config["answers"]["language"]))
+        elif voice_enable:
             answers = startup_config.get("answers", [])
             if answers:
                 api.say_sync(greeting.expand(random.choice(answers), config["answers"]))
@@ -142,7 +175,12 @@ def main():
     try:
         enable_logging(True)
 
+        if "--text-mode" not in sys.argv and another_runs():
+            print("Stewart is already running")
+            return
+
         app = App(app_api)
+        restarted = os.environ.pop("STEWART_AWAKE", "")
         server = Server(app)
         terminal = Terminal(app.api.events)
         config = app.api.config
@@ -158,8 +196,7 @@ def main():
 
             def init_stt():
                 try:
-                    from audio.input.recognition import STT
-                    stt_result["stt"] = STT(app.api.lang, app.api.config, say)
+                    stt_result["stt"] = open_microphone(app.api, say, app.api.asleep or bool(restarted))
                 except Exception as e:
                     stt_result["error"] = e
 
@@ -168,7 +205,7 @@ def main():
 
         app.start()
         server.start()
-        threading.Thread(target=trigger_startup_feedback, args=(app.api, config), daemon=True,
+        threading.Thread(target=trigger_startup_feedback, args=(app.api, config, restarted), daemon=True,
                          name="Startup-Audio").start()
 
         if stt_thread is not None:
@@ -176,6 +213,7 @@ def main():
             if "stt" not in stt_result:
                 log.warning(f"STT initialization failed, falling back to text mode: {stt_result.get('error')}")
                 config["settings"]["text-mode"] = True
+                app.api.wake()  # there is nothing to be called by
         if config["settings"]["text-mode"]:
             app.type_in()
             return

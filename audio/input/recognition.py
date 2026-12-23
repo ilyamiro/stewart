@@ -10,15 +10,16 @@ import logging
 import os
 import shutil
 import threading
+from concurrent.futures import Future
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
 
-from audio.input import gigaam, utterances
+from audio.input import asleep, gigaam, utterances
 from audio.tts import playback
 from utils.constants import PROJECT_DIR, USER_CACHE_DIR, USER_DATA_DIR
-from utils.system import silence_c_stderr
+from utils.system import free_memory, silence_c_stderr
 
 try:
     with silence_c_stderr():
@@ -42,6 +43,7 @@ log = logging.getLogger("stt")
 
 SPK_MODEL_PATH = f"{PROJECT_DIR}/audio/input/models/vosk-model-speaker-recognition"
 MODEL_BASE_PATH = f"{PROJECT_DIR}/audio/input/models"
+LOADING = 20  # seconds for which what was said waits for the model: longer ones are downloads, and it would come too late
 
 
 @functools.lru_cache(maxsize=16)
@@ -68,6 +70,25 @@ def cosine_dist(x, y):
     Returns value between 0 and 1 for speaker matching.
     """
     return 1 - np.dot(np.array(x), np.array(y)) / (np.linalg.norm(x) * np.linalg.norm(y))
+
+
+def _vosk_path(size: str, lang: str) -> Path:
+    """The directory of Vosk's model of that size for `lang`, or its small one."""
+    candidate_paths = [
+        Path(MODEL_BASE_PATH) / f"vosk-model-{size}-{lang}",
+        Path.cwd() / f"audio/input/models/vosk-model-{size}-{lang}",
+        Path(MODEL_BASE_PATH) / f"vosk-model-small-{lang}",
+        Path.cwd() / f"audio/input/models/vosk-model-small-{lang}",
+        USER_DATA_DIR / f"models/vosk-model-{size}-{lang}",
+        USER_DATA_DIR / f"models/vosk-model-small-{lang}",
+    ]
+    for path in candidate_paths:
+        if path.exists():
+            return path.resolve()
+    raise FileNotFoundError(
+        f"Vosk model not found for size '{size}' and lang '{lang}'. "
+        f"Checked: {[str(path) for path in candidate_paths]}"
+    )
 
 
 class VoskRecognizer:
@@ -100,35 +121,16 @@ class VoskRecognizer:
         self._last_partial_raw = ""
         self._last_partial_text = ""
 
-        self.model_path = f"{MODEL_BASE_PATH}/vosk-model-{self.size}-{self.lang}"
         self._rec_lock = threading.Lock()
         self._mode_gen = 0
-        self._restricted_model = False
         restricted = bool(stt_config.get("speech-mode-restricted", False))
-        self.model = self._load_model(restricted=restricted)
+        self.model_path = str(_vosk_path(self.size, self.lang))
+        self.model, self._restricted_model = self._load_model(self.model_path, restricted)
         self.spk_model = self._load_speaker_model() if self._speaker_recognition else None
         # In restricted mode the App builds the grammar recognizer directly once the command
         # set is loaded, avoiding a throwaway unrestricted recognizer (~40 ms + RAM).
         self.recognizer = None if restricted else self.create_new_recognizer()
         log.info(f"Initialized Vosk STT engine (model: {self.size}, lang: {self.lang})")
-
-    def _resolve_model_path(self) -> Path:
-        candidate_paths = [
-            Path(self.model_path),
-            Path(PROJECT_DIR) / f"audio/input/models/vosk-model-{self.size}-{self.lang}",
-            Path.cwd() / f"audio/input/models/vosk-model-{self.size}-{self.lang}",
-            Path(PROJECT_DIR) / f"audio/input/models/vosk-model-small-{self.lang}",
-            Path.cwd() / f"audio/input/models/vosk-model-small-{self.lang}",
-            USER_DATA_DIR / f"models/vosk-model-{self.size}-{self.lang}",
-            USER_DATA_DIR / f"models/vosk-model-small-{self.lang}",
-        ]
-        for path in candidate_paths:
-            if path.exists():
-                return path.resolve()
-        raise FileNotFoundError(
-            f"Vosk model not found for size '{self.size}' and lang '{self.lang}'. "
-            f"Checked: {[str(path) for path in candidate_paths]}"
-        )
 
     @staticmethod
     def _restricted_model_view(model_dir: Path) -> Optional[Path]:
@@ -197,28 +199,29 @@ class VoskRecognizer:
             shutil.rmtree(tmp_dir, ignore_errors=True)
             return None
 
-    def _load_model(self, restricted: bool = False):
+    @classmethod
+    def _load_model(cls, path: str, restricted: bool = False) -> tuple:
         """
-        Load Vosk model for speech recognition.
-        When `restricted` is True, loads from a cached view without `graph/Gr.fst`.
+        (Vosk's model in `path`, whether it is without `graph/Gr.fst`): with `restricted` it is loaded from a cached view
+        without it, for grammars only.
         """
-        chosen = self._resolve_model_path()
-        self.model_path = str(chosen)
-        load_path = self.model_path
-        used_restricted = False
-        if restricted:
-            view = self._restricted_model_view(chosen)
-            if view is not None:
-                load_path = str(view)
-                used_restricted = True
-        if used_restricted:
+        view = cls._restricted_model_view(Path(path)) if restricted else None
+        if view is not None:
             with silence_c_stderr():
-                model = Model(load_path)
+                model = Model(str(view))
         else:
-            model = Model(load_path)
-        self._restricted_model = used_restricted
-        log.info(f"Vosk model loaded from {self.model_path}")
-        return model
+            model = Model(path)
+        log.info(f"Vosk model loaded from {path}")
+        return model, view is not None
+
+    @classmethod
+    def with_grammar(cls, lang: str, grammar: str):
+        """A recognizer of Vosk itself, of its small model for `lang`, which only knows the words of `grammar`."""
+        if Model is None:
+            raise RuntimeError("Listening for the wake word alone needs vosk")
+        model, _ = cls._load_model(str(_vosk_path("small", lang)), restricted=True)
+        with silence_c_stderr():  # it says which of the words it does not know
+            return KaldiRecognizer(model, 16000, grammar)
 
     @staticmethod
     def _load_speaker_model():
@@ -368,22 +371,6 @@ class VoskRecognizer:
             if rec and rec.AcceptWaveform(data):
                 return self._extract_vosk_text(rec.Result())
 
-    def check_speaker(self, data):
-        """Whether the voice in `data` is the user's; always True without speaker recognition."""
-        if not self._speaker_recognition:
-            return True
-        spk_sig = _load_speaker_signature(self.lang)
-        with self._rec_lock:
-            rec = self.recognizer
-            if rec and rec.AcceptWaveform(data):
-                answer = json.loads(rec.Result())
-                if "spk" in answer and spk_sig:
-                    distance = cosine_dist(spk_sig, answer["spk"])
-                    log.info(f"Speaker recognized with distance: {distance}")
-                    return distance < 0.40
-                return True
-            return False
-
     def set_vocabulary(self, manager, triggers):
         """Vosk is held to the commands' words by a grammar instead, see switch_to_restricted()."""
 
@@ -508,9 +495,6 @@ class UtteranceRecognizer:
         """The transcript so far of the utterance in progress ("" between utterances), or None without partials."""
         return self.utterances.partial
 
-    def check_speaker(self, data):
-        return True
-
     def set_vocabulary(self, manager, triggers):
         if hasattr(self.transcribe, "set_vocabulary"):
             self.transcribe.set_vocabulary(manager, triggers)
@@ -525,14 +509,15 @@ class UtteranceRecognizer:
 class STT:
     """
     The microphone, Silero VAD, and the recognizer of the backend chosen (`audio.stt.backend`): VoskRecognizer, or an
-    UtteranceRecognizer for GigaAM, Parakeet and Whisper. Both have listen(), hearing, partial(), check_speaker() and the grammar
-    switches, which only Vosk has a use for.
+    UtteranceRecognizer for GigaAM, Parakeet and Whisper. Both have listen(), hearing, partial() and the grammar
+    switches, which only Vosk has a use for. While Stewart sleeps, rest() to wake(), a SleepingRecognizer takes the place
+    of the latter, whose model is not loaded then.
     """
 
-    def __init__(self, lang: str, config: dict, say=lambda key, **values: None):
+    def __init__(self, lang: str, config: dict, say=lambda key, **values: None, resting=False):
         """
         say(key, **values) tells the user `answers.<key>` of the language file, such as that the model chosen is
-        being downloaded, or could not be loaded and Vosk listens instead.
+        being downloaded, or could not be loaded and Vosk listens instead. `resting`: no model is loaded until rest() or wake().
         """
         self.config = config
         stt_config = self.config.get("audio", {}).get("stt", {})
@@ -549,25 +534,109 @@ class STT:
 
         self._vad_model = None
         self._load_vad_model()
+        self._spotter = None
+        self._partials = False  # whether the model is fast enough for partial transcripts, once it was loaded
+        self._loading = None  # the future of the function that transcribes, while it is wanted
+        self._manager, self._triggers = None, []
 
         backend = str(stt_config.get("backend") or "vosk").lower()
-        transcriber = None
-        if backend == "gigaam" and lang == "ru":
-            transcriber = self._load("GigaAM", gigaam.load)
-        elif backend == "parakeet":
-            transcriber = self._load("Parakeet", self._load_parakeet)
-        elif backend == "whisper":
-            transcriber = self._load("Whisper", self._load_whisper)
-        elif backend != "vosk":
+        if backend not in ("vosk", *self._loaders()):
             log.error(f"There is no speech recognition '{backend}', using Vosk instead")
-        self.backend = backend if transcriber else "vosk"
+            backend = "vosk"
+        elif backend == "gigaam" and lang != "ru":
+            backend = "vosk"
+        self.backend = backend
+        self.recognizer = None
+        if backend == "vosk":
+            self._use_vosk()
+        elif not resting:
+            self._load_backend()
+
+    def _loaders(self) -> dict:
+        """The models that take whole utterances: backend -> (its name, the function that loads it)."""
+        return {"gigaam": ("GigaAM", gigaam.load), "parakeet": ("Parakeet", self._load_parakeet),
+                "whisper": ("Whisper", self._load_whisper)}
+
+    def _use_vosk(self):
+        self.backend = "vosk"
+        self.recognizer = VoskRecognizer(self.lang, self.config, self._vad_model)
+
+    def _load_backend(self):
+        """Loads the model of the backend and listens with it, or with Vosk if it cannot be loaded."""
+        transcriber = self._load(*self._loaders()[self.backend])
         if transcriber:
-            self.recognizer = UtteranceRecognizer(
-                transcriber, self.vad, float(stt_config.get("pause_threshold", 0.8)),
-                float(stt_config.get("min_speech_duration", 0.25)), self.backend == "gigaam" or transcriber.fast)
+            self._partials = getattr(transcriber, "fast", True)
+            self.recognizer = self._utterances(transcriber, self._partials)
             log.info(f"Initialized {self.backend} STT engine")
         else:
-            self.recognizer = VoskRecognizer(lang, config, self._vad_model)
+            self._use_vosk()
+
+    def _utterances(self, transcribe, partials: bool) -> UtteranceRecognizer:
+        stt_config = self.config.get("audio", {}).get("stt", {})
+        return UtteranceRecognizer(transcribe, self.vad, float(stt_config.get("pause_threshold", 0.8)),
+                                   float(stt_config.get("min_speech_duration", 0.25)), partials)
+
+    def rest(self, called):
+        """
+        Listens for the wake word only, until wake(): lets go of the model, except Vosk's, which is small. Then listen()
+        gives what called(text) finds a wake word in.
+        """
+        if self.backend == "vosk":
+            return
+        try:
+            if self._spotter is None:
+                self._spotter = asleep.Spotter(self.lang, self.voice, self._triggers, self._manager.get_all_vocabulary(),
+                                               VoskRecognizer.with_grammar)
+        except Exception:
+            log.exception("Cannot listen for the wake word alone, the speech recognition stays loaded")
+            if self.recognizer is None:
+                self._load_backend()
+            return
+        self._spotter.reset()
+        self.recognizer = asleep.SleepingRecognizer(self._spotter, self._open, self._let_go, called)
+        self._let_go()
+
+    def wake(self):
+        """Listens to everything again, after rest(), or at first if it was made `resting`; the model loads meanwhile."""
+        if self.recognizer is None or isinstance(self.recognizer, asleep.SleepingRecognizer):
+            self.recognizer = self.recognizer and self.recognizer.awake or self._open()
+            self.recognizer.utterances.partials = self._partials
+
+    def _open(self) -> UtteranceRecognizer:
+        """
+        The recognizer of the backend, without partial transcripts, whose model is loaded meanwhile: what it hears until
+        then is transcribed after.
+        """
+        loading = self._loading = Future()
+        self._vad_model.reset_states()
+        recognizer = self._utterances(lambda pcm: loading.result(LOADING)(pcm), partials=False)
+
+        def load():
+            transcriber = self._load(*self._loaders()[self.backend])
+            if transcriber is None:
+                loading.set_result(lambda pcm: "")
+                self._use_vosk()
+                if self.recognizer.recognizer is None:  # there is no grammar for it
+                    self.recognizer.switch_to_unrestricted()
+                return
+            if hasattr(transcriber, "set_vocabulary"):
+                transcriber.set_vocabulary(self._manager, self._triggers)
+            self._partials = getattr(transcriber, "fast", True)
+            if self.recognizer is recognizer:  # it is awake already
+                recognizer.utterances.partials = self._partials
+            loading.set_result(transcriber)
+            if self._loading is not loading:  # nobody waited for it
+                self._free()
+        threading.Thread(target=load, daemon=True, name="STT-Load").start()
+        return recognizer
+
+    def _let_go(self):
+        self._loading = None
+        self._free()
+
+    @staticmethod
+    def _free():
+        threading.Thread(target=free_memory, daemon=True, name="STT-Free").start()
 
     def _load(self, name, load):
         """What load() returns, or None (then Vosk listens instead), e.g. without the internet to download the model."""
@@ -648,7 +717,9 @@ class STT:
 
     def set_command_vocabulary(self, manager, triggers):
         """Biases Whisper towards the wake words and the words of the commands of `manager`."""
-        self.recognizer.set_vocabulary(manager, list(triggers))
+        self._manager, self._triggers = manager, list(triggers)
+        if self.recognizer is not None:
+            self.recognizer.set_vocabulary(manager, self._triggers)
 
     def listen(self, data):
         """The transcripts of what was said, as `data`, the latest chunk of the microphone, ends them."""
@@ -666,14 +737,11 @@ class STT:
         """
         return self.recognizer.partial()
 
-    def check_speaker(self, data):
-        return self.recognizer.check_speaker(data)
-
     def switch_to_restricted(self, grammar_source):
         return self.recognizer.switch_to_restricted(grammar_source)
 
     def switch_to_unrestricted(self):
-        return self.recognizer.switch_to_unrestricted()
+        return self.recognizer.switch_to_unrestricted() if self.recognizer is not None else None
 
     def flush(self):
         """
@@ -694,25 +762,12 @@ class STT:
                 pass
         log.debug("STT audio stream and internal buffers flushed.")
 
-    def vad(self, data):
-        """
-        Detect voice activity using VAD model.
-        Silero VAD requires 512 samples at 16000Hz.
-        Handles arbitrary input lengths by checking 512-sample windows.
-        """
-        if not data or len(data) < 1024:
-            return False
-        vad_model = self.vad_model
-        if vad_model is None:
-            return False
+    def voice(self, data) -> float:
+        """How certain Silero VAD is that there is speech in `data`, by its 512-sample windows."""
         audio_float32 = np.frombuffer(data, np.int16).astype(np.float32) * (1.0 / 32768.0)
-        n = len(audio_float32)
-        if n < 512:
-            return False
+        return max((self.vad_model(audio_float32[i:i + 512], 16000) for i in range(0, len(audio_float32) - 511, 512)),
+                   default=0.0)
 
-        threshold = self.vad_threshold
-        for i in range(0, n - 511, 512):
-            confidence = vad_model(audio_float32[i : i + 512], 16000)
-            if confidence > threshold:
-                return True
-        return False
+    def vad(self, data) -> bool:
+        """Whether there is speech in `data`."""
+        return self.voice(data) > self.vad_threshold

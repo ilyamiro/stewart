@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Iterable, Optional
 from audio.tts import playback
 from audio.tts.playback import play_audio
 from utils.constants import TTS_CACHE_DIR
+from utils.system import free_memory
 
 if TYPE_CHECKING:
     import numpy as np
@@ -112,7 +113,11 @@ class TTS:
     Text-to-speech for Stewart: Supertonic (ONNX) for English, Silero through voicesynth (ONNX) for Russian.
     """
 
-    def __init__(self, config: dict, lang: str):
+    def __init__(self, config: dict, lang: str, load: bool = True):
+        """
+        With `load`, the model is loaded in the background; else, or if not `audio.tts.enable`, once it is needed, which
+        without `enable` is never.
+        """
         self.lang = lang
         self.config = config
         tts_config = config.get("audio", {}).get("tts", {})
@@ -126,14 +131,10 @@ class TTS:
         lang_config = tts_config.get(lang, {})
         sex = lang_config.get("sex", "m")
         self.speed = float(tts_config.get("speed", 1.0))
-        self._init_thread = None
         if self.engine == "silero":
             from audio.tts.silero import SileroTTS
-            self.silero = SileroTTS(config, lang)
+            self.silero = SileroTTS(config, lang, load=False)
             self.default_voice = self.silero.default_voice
-            self._model = None
-            if self.enabled:
-                playback.prepare()
         else:
             self.silero = None
             self.default_voice = lang_config.get("voice") or lang_config.get(sex) or SUPERTONIC_VOICES.get(sex, "M1")
@@ -141,12 +142,31 @@ class TTS:
             self._model_lock = threading.Lock()
             self._model: Optional[object] = None
             self._styles = {}
+        if load:
+            self.load()
 
-            if self.enabled:
-                playback.prepare()
-                # Load Supertonic in a background thread so application startup is instantaneous
-                self._init_thread = threading.Thread(target=self._init_model, daemon=True, name="Supertonic-Init")
-                self._init_thread.start()
+    def load(self):
+        """Loads the model in the background, so that the first answer does not wait for it."""
+        if not self.enabled:
+            return
+        playback.prepare()
+        if self.silero:
+            self.silero.load()
+        elif self._model is None:
+            threading.Thread(target=self._init_model, daemon=True, name="Supertonic-Init").start()
+
+    def unload(self):
+        """Lets go of the model until it is needed again, after what is being said."""
+        if self.silero:
+            self.silero.unload()
+        else:
+            with self._model_lock:
+                self._model, self._styles = None, {}
+        free_memory()
+
+    @property
+    def loaded(self) -> bool:
+        return (self.silero or self)._model is not None
 
     @property
     def active(self) -> bool:
@@ -156,17 +176,16 @@ class TTS:
         """The engine's model, waiting for it to load; None if it cannot be loaded."""
         if self.engine == "silero":
             return self.silero.get_model() if self.silero else None
-        if self._model is None:
-            if self._init_thread and self._init_thread.is_alive():
-                self._init_thread.join()
-            elif self._model is None and self.enabled:
-                self._init_model()
-        return self._model
+        model = self._model
+        if model is None and self.enabled:
+            model = self._init_model()
+        return model
 
-    def _init_model(self) -> None:
+    def _init_model(self):
+        """Supertonic's model, loaded if it is not yet; None if it cannot be."""
         with self._model_lock:
             if self._model is not None:
-                return
+                return self._model
             try:
                 from supertonic import TTS as Supertonic
             except ImportError:
@@ -188,6 +207,7 @@ class TTS:
             except Exception as e:
                 log.debug(f"Supertonic warm-up failed: {e}")
             self._model = model
+            return model
 
     def _style(self, model, voice: str):
         """The voice style named `voice` (M1-M5, F1-F5), or the default voice's for an unknown name."""

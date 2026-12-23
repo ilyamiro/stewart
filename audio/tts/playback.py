@@ -45,6 +45,15 @@ def portaudio():
         return _pa
 
 
+def reset():
+    """Forgets PortAudio, which only knows the devices there were when it was initialized."""
+    global _pa, _pa_failed
+    with pa_lock:
+        if _pa is not None:
+            _pa.terminate()
+        _pa, _pa_failed = None, False
+
+
 def prepare():
     """Initializes PortAudio in the background, so the first sound does not wait for it."""
     threading.Thread(target=portaudio, daemon=True, name="PortAudio-Init").start()

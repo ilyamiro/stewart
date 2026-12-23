@@ -27,7 +27,7 @@ class Utterances:
         `partials`: whether the utterance in progress is transcribed while the user speaks, or only once they fall silent.
         """
         self._transcribe = transcribe
-        self._partials = partials
+        self.partials = partials
         self._pause = pause
         self._shortest = shortest
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="utterances")
@@ -55,7 +55,7 @@ class Utterances:
     @property
     def partial(self) -> str | None:
         """The transcript so far of the utterance in progress; None without partial transcripts."""
-        return self._partial if self._partials else None
+        return self._partial if self.partials else None
 
     def hear(self, data: bytes, voice: bool) -> list[str]:
         """Takes the next piece of sound, in which there is a `voice` or not, and returns the utterances transcribed."""
@@ -96,7 +96,7 @@ class Utterances:
             self._partial, took = self._job.result()
             wait = max(EVERY, 2 * took)
         if self._job_speech < self._speech and (self._quiet >= SETTLED
-                                                or self._partials and time.monotonic() - self._job_time >= wait):
+                                                or self.partials and time.monotonic() - self._job_time >= wait):
             self._submit()
 
     def _submit(self):

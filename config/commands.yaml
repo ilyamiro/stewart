@@ -24,6 +24,35 @@ stop:
   follow_up: false
   taken_over: false
   show: {icon: power, doing: Closing Stewart, done: Closed Stewart}
+language:
+  action: switch_language
+  follow_up: false
+  taken_over: false
+  show: &language {icon: refresh, doing: Switching the language, done: Switched the language}
+language_en:
+  action: switch_language
+  follow_up: false
+  taken_over: false
+  show: *language
+  parameters: {language: en}
+language_ru:
+  action: switch_language
+  follow_up: false
+  taken_over: false
+  show: *language
+  parameters: {language: ru}
+silent:
+  action: speak_aloud
+  follow_up: false
+  taken_over: false
+  show: {icon: volume-off, doing: Turning silent, done: Turned silent}
+  parameters: {way: 'off'}
+aloud:
+  action: speak_aloud
+  follow_up: false
+  taken_over: false
+  show: {icon: volume, doing: Turning the voice on, done: Turned the voice on}
+  parameters: {way: 'on'}
 sleep:
   action: sleep
   follow_up: false

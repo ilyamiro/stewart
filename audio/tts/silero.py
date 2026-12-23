@@ -29,7 +29,8 @@ class SileroTTS:
     Neural speech synthesis on CPU through voicesynth's ONNX Runtime backend (no PyTorch).
     """
 
-    def __init__(self, config: dict, lang: str = "ru"):
+    def __init__(self, config: dict, lang: str = "ru", load: bool = True):
+        """With `load`, the model is loaded in the background; else, or if not `audio.tts.enable`, once it is needed."""
         self.lang = lang
         self.config = config
         tts_config = config.get("audio", {}).get("tts", {})
@@ -54,13 +55,19 @@ class SileroTTS:
 
         self._model = None
         self._model_lock = threading.Lock()
-        self._init_thread = None
 
-        if self.enabled:
-            self._init_thread = threading.Thread(
-                target=self._init_pipeline, daemon=True, name="Silero-Init"
-            )
-            self._init_thread.start()
+        if load:
+            self.load()
+
+    def load(self):
+        """Loads the model in the background, so that the first answer does not wait for it."""
+        if self.enabled and self._model is None:
+            threading.Thread(target=self._init_pipeline, daemon=True, name="Silero-Init").start()
+
+    def unload(self):
+        """Lets go of the model until it is needed again."""
+        with self._model_lock:
+            self._model = None
 
     @property
     def active(self) -> bool:
@@ -71,17 +78,16 @@ class SileroTTS:
         return self.get_model()
 
     def get_model(self):
-        if self._model is None:
-            if self._init_thread and self._init_thread.is_alive():
-                self._init_thread.join()
-            elif self._model is None and self.enabled:
-                self._init_pipeline()
-        return self._model
+        model = self._model
+        if model is None and self.enabled:
+            model = self._init_pipeline()
+        return model
 
-    def _init_pipeline(self) -> None:
+    def _init_pipeline(self):
+        """The model, loaded if it is not yet; None if it cannot be."""
         with self._model_lock:
             if self._model is not None:
-                return
+                return self._model
             try:
                 import voicesynth
                 from voicesynth import Model, Synthesizer
@@ -103,6 +109,7 @@ class SileroTTS:
             except Exception as e:
                 log.debug(f"Silero warm-up failed: {e}")
             self._model = model
+            return model
 
     def synthesize(
         self,

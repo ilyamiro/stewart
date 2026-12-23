@@ -1,11 +1,11 @@
 """
 The wake words: the user's own (`settings.trigger.triggers`) and the ways Stewart's name is heard, taking them out of
-what was said, and whether one is needed (`settings.trigger.trigger-mode`).
+what was said, and whether one is needed while Stewart is awake (`settings.trigger.trigger-mode`).
 """
 import time
 
 from api.commands import filler
-from audio.input.corrector import fast_damerau_levenshtein
+from audio.input.corrector import sounds_like
 
 HEARD = ("стюарт", "стюард", "stewart", "steward", "stuart", "stewert")
 EDGE_PUNCT = ",.!?;:—–-()[]{}\"'`~*"
@@ -70,15 +70,9 @@ def remove(request, triggers, is_command) -> tuple:
                     return trigger, after
                 return trigger, _after(tokens[:i])
 
-    first = clean_tokens[0]
-    if first:
-        for trigger in triggers:
-            if " " in trigger:
-                continue
-            if abs(len(first) - len(trigger)) <= 2:
-                distance = fast_damerau_levenshtein(first, trigger, max_dist=2)
-                if distance <= 1 or (len(trigger) >= 6 and distance <= 2):
-                    return trigger, _after(tokens[1:])
+    for trigger in triggers:
+        if sounds_like(clean_tokens[0], trigger):
+            return trigger, _after(tokens[1:])
 
     return "blank", "blank"
 

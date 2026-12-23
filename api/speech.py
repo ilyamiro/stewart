@@ -11,8 +11,12 @@ import threading
 from audio.input.loudness import STEP, envelope
 from audio.tts import TTS, playback
 from audio.tts.playback import play_audio
+from utils.system import free_memory
 
 log = logging.getLogger("API: speech")
+
+
+KEPT = 30  # seconds without speaking after which the voice is let go of while Stewart sleeps
 
 
 def tidy(text: str) -> str:
@@ -23,13 +27,15 @@ def tidy(text: str) -> str:
 class Speech:
     """Speaks text through the TTS engine, caching synthesized phrases on disk."""
 
-    def __init__(self, config: dict, lang: str, runtime, events, conversations):
+    def __init__(self, config: dict, lang: str, runtime, events, conversations, resting=False):
+        """`resting`: as after rest(), the voice is not loaded yet."""
         self.config = config
         self.lang = lang
         self.runtime = runtime
         self.events = events
         self.conversations = conversations
-        self.tts = TTS(config, lang)
+        self._resting = resting
+        self.tts = TTS(config, lang, load=not resting)
         self.is_speaking = False
         self.last_spoken = ""
         # While the user is still talking (commands run before the utterance ended), speech is held:
@@ -46,7 +52,18 @@ class Speech:
     def _on_setting(self, event):
         """Takes over a changed voice, engine or speed."""
         if event.type == "setting" and event.details["key"].startswith("audio.tts."):
-            self.tts = TTS(self.config, self.lang)
+            self.tts = TTS(self.config, self.lang, load=not self._resting)
+            threading.Thread(target=free_memory, daemon=True, name="TTS-Free").start()  # of the voice until now
+
+    def rest(self):
+        """Lets go of the voice once nothing was said for KEPT seconds, until wake(); if something is, it is loaded again."""
+        self._resting = True
+        self._queue.put(None)
+
+    def wake(self):
+        """Loads the voice, before it is needed."""
+        self._resting = False
+        self.tts.load()
 
     def _show_loudness(self, samples, rate):
         """Tells the desktop app how loud the sound that begins now is, all of it at once."""
@@ -154,7 +171,15 @@ class Speech:
     def _speak_queued(self):
         """Plays the sounds queued, one after another, in the order they came."""
         while True:
-            func, args, kwargs, done = self._queue.get()
+            try:
+                queued = self._queue.get(timeout=KEPT if self._resting and self.tts.loaded else None)
+            except queue.Empty:
+                if self._resting:
+                    self.tts.unload()
+                continue
+            if queued is None:  # rest(): how long to wait has changed
+                continue
+            func, args, kwargs, done = queued
             try:
                 with self._speaking():
                     func(*args, **kwargs)
