@@ -137,6 +137,8 @@ A fix that fails here is taken back, not kept in the hope that it helps.
 
 ## 5. Good to know
 
+- Speech that was lost leaves no request in a session. When the user says they were not heard, compare the times in the log:
+  "Text recognized" to "User:" is how long it was held back, and a request shown but never "answered" was still queued.
 - A word that recognisers often mishear (loanwords like "мейл") is fixed in the phrases and topics, which every
   recogniser reaches; only Whisper and Parakeet go through `audio/input/corrector.py`.
 - `try.py` does not know that the agent just asked something. In Stewart, a command said within `follow-up` seconds of an
