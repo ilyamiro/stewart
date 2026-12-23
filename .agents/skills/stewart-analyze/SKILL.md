@@ -155,6 +155,8 @@ A fix that fails here is taken back, not kept in the hope that it helps.
 - Word order does not matter to the matcher, words with the same stem stand for each other, and a word of any phrase of
   a command counts in each: phrases that differ only in these are needless. The free text of a `continues` command is
   what follows its words or stands between them.
+- When a phrase fails in one language, look at the same command in the other locale: a word one of them has ("стоп") may
+  never have been given to the other ("stop").
 - When a phrase fails, try it in another order or with one word fewer in the same `try.py` call: which variant works
   points at the cause faster than reading the code.
 - A feature added since the session may not be reached by the commands of its kind that were there before (stop, pause,
@@ -174,6 +176,7 @@ A fix that fails here is taken back, not kept in the hope that it helps.
   an entry with its own `action`. The agent is told of those with `launch_app` too.
 - `manager()` in `tests/helpers.py` has the commands of the plugins only: not "стоп" and the others of `config/langs`,
   nor the user's phrases.
+- `sealed` has an empty `/tmp`: give it a script of your own through stdin (`sealed python - < FILE`).
 - The tests print a lot: append `2>&1 | grep -aE '^(Ran|OK|FAILED|FAIL:|ERROR:)'`.
 
 ## 6. Improve this skill

@@ -176,6 +176,20 @@ class Handle(unittest.TestCase):
                 assistant.handle(request)
                 self.assertEqual([call.args[0][0].action for call in do.call_args_list], [action] if action else [])
 
+    def test_stop_is_only_about_stewart(self):
+        for lang, phrases, quits in (("en", ("stop", "stewart, stop working", "please stop"), True),
+                                     ("en", ("stop the washing machine",), False), ("ru", ("стоп",), True)):
+            manager = Manager(lang_helpers(lang).stem, lang=lang)
+            manager.add_from_config(load_yaml(str(DEFAULT_CONFIG_DIR / "commands.yaml")),
+                                    load_yaml(str(DEFAULT_CONFIG_DIR / f"langs/{lang}.yaml"))["commands"], "core")
+            for phrase in phrases:
+                with self.subTest(phrase), mock.patch("os.kill") as kill, \
+                        mock.patch("app.wake.words", return_value=["stewart"]):
+                    [(command, _)] = manager.find(phrase)
+                    self.assertEqual(command.action, "stop")
+                    assistant.stop(command=command, context=phrase)
+                    self.assertEqual(kill.called, quits)
+
     def test_other_ending(self):
         self.assertEqual(self.run_request("включи свободной режим"), [("grammar_restrict", "включи свободной режим")])
 

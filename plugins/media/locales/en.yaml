@@ -16,7 +16,7 @@ commands:
     phrases: [pause]
     responses: ['Yes, sir.', 'Done, sir.', 'Right away, sir.']
   next_track:
-    phrases: [next video, next track, skip song, next song]
+    phrases: [next video, next track, skip song, next song, another song, play another song, play some other song, play different song]
     synonyms:
       next: [following]
       video: [one, track, song]
@@ -28,7 +28,7 @@ commands:
       video: [one, track, song]
     responses: ['Yes, sir.', 'Switched it, sir.', 'Going back, sir.']
   music_stop:
-    phrases: [turn off music, stop music]
+    phrases: [turn off music, stop music, stop playing, stop it, stop that]
     synonyms:
       music: [song, track]
     responses: ['Of course, sir.', 'Stopped the music, sir.']

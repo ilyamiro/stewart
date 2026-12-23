@@ -7,6 +7,7 @@ import subprocess
 
 from api import app
 from api import shown as views
+from api.commands import filler
 from api.services import soundcloud
 from utils.levels import parse_level_change
 from utils.system import notify, sanitize_filename
@@ -16,6 +17,11 @@ log = logging.getLogger("plugin: media")
 BASS_BOOST_GAIN = 0.5
 BASS_FREQUENCIES = (30, 40, 50, 60, 70, 80)
 MAX_SONG_SIZE = 20 * 1024 * 1024
+
+# What is asked for instead of a song's name: "some rock", "something calm", "music for studying", "какую-нибудь спокойную"
+DESCRIBED = re.compile(r"(some|any|something|anything)\b.*|.*\b(music|songs|tracks)\b.*"
+                       r"|(another|other|different|new|random)( (one|song|track))?"
+                       r"|(как(ую|ой|ие)|что)[- ]?(нибудь|то)\b.*|(другую|другое|любую|любое|новую|случайную)")
 
 _ytmusic = None
 
@@ -66,6 +72,7 @@ def media_control(command, **_):
 
 @app.action
 def stream(command, **_):
+    soundcloud.stop()  # two never play at once
     app.audio.stream(command.parameters["link"])
     return app.Result("")  # the music answers
 
@@ -155,6 +162,12 @@ def normalize_sound(**_):
     app.audio.update_equalizer()
 
 
+@app.agent_knows
+def own_player() -> str:
+    return ("Songs and radio started by voice commands play inside Stewart, where playerctl does not see them and which "
+            "is not to be killed. This stops them: stewart --soundcloud stop")
+
+
 def _get_ytmusic():
     global _ytmusic
     if _ytmusic is None:
@@ -193,7 +206,20 @@ def _fetch_song(href: str, title: str):
         return max(audio, key=lambda f: f["abr"])["url"] if audio else None
 
 
-@app.action(accepts=lambda context="", **_: bool((context or "").strip()))
+def _names_song(context="", **_) -> bool:
+    """
+    Whether a song is named. With SoundCloud set up, music that is only described is left to the agent, which picks it
+    from the user's likes.
+    """
+    words = (context or "").lower().split()
+    if not words or not app.config["plugins"].get("soundcloud", {}).get("enabled"):
+        return bool(words)
+    if all(word in soundcloud.GENRES or filler(word) for word in words) and not soundcloud.GENRES.isdisjoint(words):
+        return False
+    return not DESCRIBED.fullmatch(" ".join(words))
+
+
+@app.action(accepts=_names_song)
 def play_song(context="", *, shown, **_):
     query = (context or "").strip()
     if not query:
@@ -212,6 +238,7 @@ def play_song(context="", *, shown, **_):
             continue
         if song:
             notify(title, app.locales.translate("media", "song.playing"), 8)
+            soundcloud.stop()
             if song.startswith("http"):
                 app.audio.stream(song)
             else:

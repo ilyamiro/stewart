@@ -529,11 +529,13 @@ The user's SoundCloud, by the profile in `plugins.soundcloud.profile` (its name 
 - Each track's artwork, from SoundCloud's oEmbed, is kept in `~/.cache/stewart/soundcloud` (the 300 newest) and given
   to mpv per file (`--{ --cover-art-files-append=… URL --}`): mpv-mpris shows art only from a file.
 - "Включи мой саундклауд", "мои лайки", "play my likes" (`play_likes`) play the latest 50 likes, "перемешай мои лайки"
-  shuffled; "включи на саундклауде …" (`play_soundcloud`, `continues`) the first track found. Stewart's own player
-  stops for them, and "выключи музыку" (`kill_audio` of `media`) stops both.
+  shuffled; "включи на саундклауде …" (`play_soundcloud`, `continues`) the first track found. What starts one player
+  stops the other, and "выключи музыку" (`kill_audio` of `media`) and `stewart --soundcloud stop` stop both: Stewart's
+  own is reached from outside through its IPC socket (`PLAYER_SOCKET`), as playerctl does not see it.
 - Other requests that speak of songs, music, tracks or likes go to the agent with a note on `stewart --soundcloud`, so
   that it lists the likes and picks from them ("one of my latest five songs"). So do those that name a genre
-  ("включи рок"): few tracks have one written, so the agent picks by artist and title.
+  ("включи рок"): few tracks have one written, so the agent picks by artist and title. "Play …" is a song from YouTube
+  only if it names one: "play some rock", "something calm" go to the agent too (`_names_song()` of `media`).
 
 ### The `clock` plugin — `plugins/clock/`
 

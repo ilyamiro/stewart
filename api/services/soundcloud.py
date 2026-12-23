@@ -1,7 +1,7 @@
 """
 SoundCloud: the user's likes and SoundCloud's search, read with yt-dlp without logging in, and played by an mpv of its
 own, apart from Stewart, so that it shows in the system's media controls (MPRIS) and is paused and skipped there or with
-playerctl. Starting another stops the one playing.
+playerctl. Starting another stops the one playing, and Stewart's own player, so that two never play at once.
 """
 import hashlib
 import json
@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import urlopen
 
+from api.services.audio import PLAYER_SOCKET
 from utils.constants import USER_CACHE_DIR
 
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / "stewart-soundcloud.sock"
@@ -23,6 +24,9 @@ SPARE = 10  # more asked for than wanted, for what is left out
 ART = USER_CACHE_DIR / "soundcloud"
 ART_KEPT = 300
 TRACK = ("https://soundcloud.com/", "https://api.soundcloud.com/tracks/")
+# As they are said, for the requests that name no song
+GENRES = {"рок", "рока", "рэп", "рэпа", "рэпчик", "джаз", "джаза", "метал", "металл", "фонк", "попса", "попсу", "техно",
+          "хаус", "rock", "rap", "jazz", "metal", "phonk", "pop", "techno", "house", "edm"}
 USAGE = """usage: stewart --soundcloud likes [N]
        stewart --soundcloud search 'QUERY' [N]
        stewart --soundcloud play likes [N] [--shuffle]
@@ -96,10 +100,10 @@ def search(query: str, count: int = 5) -> list:
     return _tracks(f"scsearch{count + SPARE}:{query}", count)
 
 
-def _ask(*command):
+def _ask(player, *command):
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(2)
-        s.connect(str(SOCKET))
+        s.connect(str(player))
         s.sendall(json.dumps({"command": list(command)}).encode() + b"\n")
         for line in s.makefile():
             reply = json.loads(line)
@@ -107,13 +111,28 @@ def _ask(*command):
                 return reply.get("data")
 
 
-def stop() -> bool:
-    """Stops the one playing, waiting for it to be gone so that the next has the socket. Whether one was playing."""
+def _stop_stewart() -> bool:
+    """Stops the player of the running Stewart, which may be another process. Whether it was playing."""
     try:
-        pid = _ask("get_property", "pid")
-        _ask("quit")
+        if _ask(PLAYER_SOCKET, "get_property", "idle-active") is not False:
+            return False
+        _ask(PLAYER_SOCKET, "stop")
     except (OSError, ValueError):
         return False
+    return True
+
+
+def stop() -> bool:
+    """
+    Stops the one playing, waiting for it to be gone so that the next has the socket, and what Stewart's own player
+    plays. Whether one was playing.
+    """
+    stopped = _stop_stewart()
+    try:
+        pid = _ask(SOCKET, "get_property", "pid")
+        _ask(SOCKET, "quit")
+    except (OSError, ValueError):
+        return stopped
     for _ in range(30):
         if not pid or not Path(f"/proc/{pid}").exists():
             break

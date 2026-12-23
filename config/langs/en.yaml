@@ -186,7 +186,7 @@ commands:
   repeat_answer:
     phrases: [what did you say, say that again, repeat answer, repeat last answer]
   stop:
-    phrases: [exit, stop running, kill yourself]
+    phrases: [stop, exit, stop running, stop working, kill yourself]
     synonyms:
       exit: [exits]
   language:

@@ -5,6 +5,8 @@ import os
 
 log = logging.getLogger("service: audio")
 
+PLAYER_SOCKET = "/tmp/mpv-socket"  # through which other processes, as `stewart --soundcloud`, stop the player
+
 EQUALIZER_FREQUENCIES = [
     20, 30, 40, 50, 60, 70, 80, 100, 120, 140, 160, 180, 200, 250, 300, 350, 400, 450, 500,
     600, 700, 800, 900, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 7000, 8000,
@@ -16,7 +18,6 @@ class AudioService:
     """Media playback through a lazily created mpv player."""
 
     def __init__(self):
-        self.ipc_socket_path = "/tmp/mpv-socket"
         self._player = None
         self.equalizer_values = [
             {"frequency": f, "width": 80, "gain": 0.0, "width_type": "h"} for f in EQUALIZER_FREQUENCIES
@@ -31,7 +32,7 @@ class AudioService:
                     ytdl=True,
                     input_default_bindings=True,
                     video=False,
-                    input_ipc_server=self.ipc_socket_path
+                    input_ipc_server=PLAYER_SOCKET
                 )
             except Exception as e:
                 log.error(f"Failed to initialize MPV player: {e}")

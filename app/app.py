@@ -11,6 +11,7 @@ import threading
 import time
 from pathlib import Path
 
+from api.commands import filler
 from api.shown import Failure, Result, Shown
 from app import follow_up, wake
 from app.early import EarlyCommands, Ran
@@ -542,8 +543,13 @@ class App:
         fallback = self.config.get("answers", {}).get("nothing_spoken", ["I have not said anything yet, sir."])
         return Result(random.choice(fallback))
 
-    @staticmethod
-    def stop(**kwargs):
+    def stop(self, command, context="", **kwargs):
+        if self.wake.called(context):
+            context = self.wake.remove(context)[1]
+        words = {token.clean for token in self.api.manager.tokenize(context)}
+        words -= {*command.keywords, *sum(command.synonyms.values(), [])}
+        if not all(map(filler, words)):  # "stop the washing machine" is not about Stewart
+            return Result(random.choice(self.config["answers"]["default"]))
         os.kill(os.getpid(), signal.SIGKILL)
 
     def sleep(self, **kwargs):

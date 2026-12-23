@@ -163,8 +163,22 @@ class Playing(unittest.TestCase):
                 soundcloud.play(urls)
 
     def test_nothing_to_stop(self):
-        with mock.patch.object(soundcloud, "SOCKET", Path(tempfile.gettempdir()) / "no-such-stewart.sock"):
+        nowhere = Path(tempfile.gettempdir()) / "no-such-stewart.sock"
+        with mock.patch.object(soundcloud, "SOCKET", nowhere), mock.patch.object(soundcloud, "PLAYER_SOCKET", nowhere):
             self.assertFalse(soundcloud.stop())
+
+    def test_stops_stewarts_own_player_too(self):
+        asked = []
+
+        def ask(player, *command):
+            if player == soundcloud.SOCKET:
+                raise OSError("not playing")
+            asked.append(command)
+            return False  # not idle
+
+        with mock.patch.object(soundcloud, "_ask", side_effect=ask):
+            self.assertTrue(soundcloud.stop())
+        self.assertEqual(asked[-1], ("stop",))
 
 
 class Command(unittest.TestCase):
@@ -245,9 +259,31 @@ class Phrases(unittest.TestCase):
     def test_other_songs_are_still_found_as_before(self):
         self.assertEqual(self.understood("en", en, "play daft punk"), [("play_song", False, "daft punk")])
 
+    def test_described_music_is_left_to_the_agent(self):
+        plugins = api.config["plugins"]
+        with mock.patch.dict(plugins, {"soundcloud": {**plugins.get("soundcloud", {}), "enabled": True}}):
+            for lang, helpers, phrase in (
+                    ("en", en, "can you play some rock music"), ("en", en, "play jazz"), ("en", en, "play something calm"),
+                    ("en", en, "play music for studying"), ("ru", ru, "включи какую-нибудь спокойную музыку"),
+                    ("ru", ru, "включи музыку рок")):
+                with self.subTest(phrase):
+                    self.assertIsNone(self.understood(lang, helpers, phrase))
+            for phrase in ("play rock and roll all nite", "play someone like you", "play another love"):
+                with self.subTest(phrase):
+                    self.assertEqual(self.understood("en", en, phrase), [("play_song", False, phrase[5:])])
+        with mock.patch.dict(plugins, {"soundcloud": {"enabled": False}}):
+            self.assertEqual(self.understood("en", en, "play some rock"), [("play_song", False, "some rock")])
+
+    def test_another_song_is_the_next_one(self):
+        for lang, helpers, phrase in (("en", en, "can you play some other song"), ("en", en, "play another song"),
+                                      ("ru", ru, "включи другую песню"), ("ru", ru, "следующая песня")):
+            with self.subTest(phrase):
+                self.assertEqual([a for a, *_ in self.understood(lang, helpers, phrase) or []], ["media_control"])
+
     def test_stopped_with_the_rest_of_the_music(self):
         for lang, helpers, phrase in (("ru", ru, "выключи музыку"), ("ru", ru, "выключи песню"),
-                                      ("en", en, "stop the song")):
+                                      ("en", en, "stop the song"), ("en", en, "can you stop it"),
+                                      ("en", en, "stop playing")):
             with self.subTest(phrase):
                 self.assertEqual(self.understood(lang, helpers, phrase), [("kill_audio", False, "")])
         if "plugins.media.actions" not in sys.modules:
