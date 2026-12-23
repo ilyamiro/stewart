@@ -140,6 +140,8 @@ pypkgs.buildPythonApplication rec {
   makeWrapperArgs = [
     "--set" "STEWART_BUILD" build
     "--prefix" "PATH" ":" "${lib.makeBinPath runtimeDeps}"
+    # The `stewart --<tool>` the agent runs is this build, not another one installed in the system.
+    "--prefix" "PATH" ":" "${placeholder "out"}/bin"
     "--prefix" "LD_LIBRARY_PATH" ":" "${lib.makeLibraryPath [ pkgs.mpv pkgs.portaudio pkgs.stdenv.cc.cc.lib ]}"
   ];
 
