@@ -10,7 +10,7 @@ audio:
   tts:
     enable: true
     enable-caching: true
-    engine: supertonic
+    engine: linnet
     speed: 1.0
     en:
       f: F1

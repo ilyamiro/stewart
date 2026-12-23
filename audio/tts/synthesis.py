@@ -1,4 +1,5 @@
-"""Text to speech: Supertonic for English, Silero (audio/tts/silero.py) for Russian, and the joining and writing of the audio."""
+"""Text to speech: Linnet (audio/tts/linnet.py) or Supertonic for English, Silero (audio/tts/silero.py) for Russian, and the
+joining and writing of the audio."""
 from __future__ import annotations
 
 import logging
@@ -19,6 +20,8 @@ log = logging.getLogger("tts")
 
 # Supertonic's original English-only 66M model.
 SUPERTONIC_MODEL = "supertonic"
+# Its default, one per core, makes it two to three times slower
+SUPERTONIC_THREADS = 4
 SUPERTONIC_VOICES = {"m": "M1", "f": "F1"}
 # Silence Supertonic leaves between the chunks of one text.
 SUPERTONIC_SENTENCE_GAP = 0.3
@@ -110,7 +113,7 @@ def render(chunks: Iterable[np.ndarray], rate: int, path: str, play: bool) -> Op
 
 class TTS:
     """
-    Text-to-speech for Stewart: Supertonic (ONNX) for English, Silero through voicesynth (ONNX) for Russian.
+    Text-to-speech for Stewart: Linnet or Supertonic (ONNX) for English, Silero through voicesynth (ONNX) for Russian.
     """
 
     def __init__(self, config: dict, lang: str, load: bool = True):
@@ -122,10 +125,10 @@ class TTS:
         self.config = config
         tts_config = config.get("audio", {}).get("tts", {})
         self.enabled = tts_config.get("enable", True)
-        self.engine = tts_config.get("engine", "supertonic").lower()
+        self.engine = tts_config.get("engine", "linnet").lower()
 
-        # Supertonic's model is English-only; automatically use Silero for Russian
-        if self.lang == "ru" and self.engine in ("supertonic", "auto"):
+        # The other engines only speak English
+        if self.lang == "ru":
             self.engine = "silero"
 
         lang_config = tts_config.get(lang, {})
@@ -133,10 +136,14 @@ class TTS:
         self.speed = float(tts_config.get("speed", 1.0))
         if self.engine == "silero":
             from audio.tts.silero import SileroTTS
-            self.silero = SileroTTS(config, lang, load=False)
-            self.default_voice = self.silero.default_voice
+            self._other = SileroTTS(config, lang, load=False)
+            self.default_voice = self._other.default_voice
+        elif self.engine == "linnet":
+            from audio.tts.linnet import LinnetTTS
+            self._other = LinnetTTS(config)
+            self.default_voice = self._other.default_voice
         else:
-            self.silero = None
+            self._other = None  # the engine of a class of its own, else it is Supertonic
             self.default_voice = lang_config.get("voice") or lang_config.get(sex) or SUPERTONIC_VOICES.get(sex, "M1")
 
             self._model_lock = threading.Lock()
@@ -150,15 +157,15 @@ class TTS:
         if not self.enabled:
             return
         playback.prepare()
-        if self.silero:
-            self.silero.load()
+        if self._other:
+            self._other.load()
         elif self._model is None:
             threading.Thread(target=self._init_model, daemon=True, name="Supertonic-Init").start()
 
     def unload(self):
         """Lets go of the model until it is needed again, after what is being said."""
-        if self.silero:
-            self.silero.unload()
+        if self._other:
+            self._other.unload()
         else:
             with self._model_lock:
                 self._model, self._styles = None, {}
@@ -166,7 +173,7 @@ class TTS:
 
     @property
     def loaded(self) -> bool:
-        return (self.silero or self)._model is not None
+        return (self._other or self)._model is not None
 
     @property
     def active(self) -> bool:
@@ -174,8 +181,8 @@ class TTS:
 
     def get_model(self):
         """The engine's model, waiting for it to load; None if it cannot be loaded."""
-        if self.engine == "silero":
-            return self.silero.get_model() if self.silero else None
+        if self._other:
+            return self._other.get_model()
         model = self._model
         if model is None and self.enabled:
             model = self._init_model()
@@ -194,7 +201,7 @@ class TTS:
 
             try:
                 log.info(f"Loading Supertonic TTS model '{SUPERTONIC_MODEL}'...")
-                model = Supertonic(model=SUPERTONIC_MODEL, auto_download=True)
+                model = Supertonic(model=SUPERTONIC_MODEL, auto_download=True, intra_op_num_threads=SUPERTONIC_THREADS)
                 log.info("Supertonic TTS model loaded")
             except Exception as e:
                 log.warning(f"Could not load Supertonic TTS model: {e}")
@@ -221,8 +228,8 @@ class TTS:
     def synthesize(self, text: str, path: str, voice: Optional[str] = None, speed: float = 1.0,
                    play: bool = False) -> str:
         """Synthesizes text to a wav file using the configured engine; with `play`, plays it while synthesizing."""
-        if self.engine == "silero" and self.silero:
-            return self.silero.synthesize(text, path, voice=voice, speed=speed, play=play)
+        if self._other:
+            return self._other.synthesize(text, path, voice=voice, speed=speed, play=play)
 
         model = self.get_model()
         if not model:

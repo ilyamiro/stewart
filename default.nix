@@ -48,6 +48,20 @@ let
     doCheck = false;
   };
 
+  linnet-tts = pypkgs.buildPythonPackage rec {
+    pname = "linnet-tts";
+    version = "0.4.0";
+    format = "wheel";
+    src = pkgs.fetchurl {
+      url = "https://files.pythonhosted.org/packages/7c/df/d2599e611f01248ade17e83c761db68517fe5f0d183529c37d61914396f8/linnet_tts-0.4.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl";
+      sha256 = "d581abe109c8ecbe24d5aebb0640180a45dba67c73c1f4f54401563a4f0785cb";
+    };
+    nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+    buildInputs = [ pkgs.stdenv.cc.cc.lib ];
+    propagatedBuildInputs = [ pypkgs.numpy ];
+    doCheck = false;
+  };
+
   voicesynth = pypkgs.buildPythonPackage rec {
     pname = "voicesynth";
     version = "0.8.0";
@@ -123,6 +137,7 @@ pypkgs.buildPythonApplication rec {
     ytmusicapi
     pyaudio
     soundfile
+    linnet-tts
     supertonic
     voicesynth
     onnxruntime

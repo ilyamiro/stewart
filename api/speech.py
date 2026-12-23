@@ -116,7 +116,7 @@ class Speech:
         return self.config.get("audio", {}).get("tts", {}).get("enable-caching", True)
 
     def _cache_key(self, text: str, prosody, speaker) -> str:
-        engine = getattr(self.tts, "engine", "supertonic")
+        engine = getattr(self.tts, "engine", "linnet")
         speaker = speaker or getattr(self.tts, "default_voice", "")
         speed = getattr(self.tts, "speed", 1.0)
         return (f"engine={engine}|{text.strip().lower()}|prosody={prosody}|speaker={speaker}"

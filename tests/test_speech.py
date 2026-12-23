@@ -6,7 +6,7 @@ from unittest import mock
 
 import numpy as np
 
-from audio.tts import playback
+from audio.tts import TTS, playback
 from tests.helpers import api
 
 
@@ -130,3 +130,23 @@ class Speaking(unittest.TestCase):
         loud, silent = [event.details["levels"] for event in events]
         self.assertEqual((len(loud), loud[0], loud[-1]), (25, 1.0, 0.25))
         self.assertEqual(silent, [0.0])
+
+
+class Engines(unittest.TestCase):
+    def test_chosen(self):
+        for lang, engine, sex, used in (("en", None, "m", ("linnet", "linnet-en-m1")), ("en", "linnet", "f", ("linnet", "linnet-en-f1")),
+                                        ("en", "supertonic", "m", ("supertonic", "M1")), ("ru", "linnet", "m", ("silero", "eugene"))):
+            tts = TTS({"audio": {"tts": {**({"engine": engine} if engine else {}), "en": {"sex": sex}, "ru": {"m": "eugene"}}}},
+                      lang, load=False)
+            with self.subTest(lang=lang, engine=engine):
+                self.assertEqual((tts.engine, tts.default_voice), used)
+
+    def test_linnet_plays_while_it_is_made(self):
+        tts = TTS({}, "en", load=False)
+        model = mock.Mock(sample_rate=1000)
+        model.session.return_value.primed = lambda sentence: iter([np.ones(10, np.float32)] * 2)
+        tts._other._model = model, "voice"
+        with mock.patch("audio.tts.synthesis.playback.OutputStream") as stream, mock.patch("audio.tts.synthesis.write_wav") as write:
+            tts.say("One. Two.", path="/tmp/x.wav")
+        self.assertEqual([len(call.args[0]) for call in stream.return_value.write.call_args_list], [10, 10, 150, 10, 10])
+        self.assertEqual(len(write.call_args.args[1]), 190)

@@ -199,11 +199,12 @@
         audio.tts.engine:
           title: Engine
           description: Russian is always spoken by Silero.
-          options: {supertonic: Supertonic}
+          options: {linnet: Linnet (fast), supertonic: Supertonic}
           languages: [en]
           live: true
         audio.tts.speed:
           title: Speed
+          description: Linnet always speaks at its own speed.
           unit: ×
           min: 0.5
           max: 2
@@ -219,13 +220,13 @@
           title: Male voice
           options: {M1: Male 1, M2: Male 2, M3: Male 3, M4: Male 4, M5: Male 5}
           languages: [en]
-          when: {audio.tts.en.sex: m}
+          when: {audio.tts.en.sex: m, audio.tts.engine: supertonic}
           live: true
         audio.tts.en.f:
           title: Female voice
           options: {F1: Female 1, F2: Female 2, F3: Female 3, F4: Female 4, F5: Female 5}
           languages: [en]
-          when: {audio.tts.en.sex: f}
+          when: {audio.tts.en.sex: f, audio.tts.engine: supertonic}
           live: true
         audio.tts.ru.m:
           title: Male voice

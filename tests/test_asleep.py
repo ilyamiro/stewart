@@ -177,7 +177,7 @@ class Voice(unittest.TestCase):
 
     def test_let_go_of_asleep(self):
         speech, *_ = self.speech(resting=False)
-        speech.tts.silero._model = "model"
+        speech.tts._other._model = "model"
         with mock.patch("api.speech.KEPT", 0.05):
             time.sleep(0.1)
             self.assertTrue(speech.tts.loaded)  # awake

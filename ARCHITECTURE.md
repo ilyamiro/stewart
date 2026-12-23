@@ -41,7 +41,7 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 │  - Plugins (api/plugins.py): loads plugins/*, their actions and commands    │
 │  - Services: desktop (api/services/desktop.py), mpv audio (.../audio.py)    │
 │  - Speech (api/speech.py) → audio/tts/:                                     │
-│      • English (en)           -> Supertonic 66M, ONNX (audio/tts/synthesis.py)
+│      • English (en)           -> Linnet 35M (audio/tts/linnet.py)
 │      • Russian (ru)           -> Silero v5_6_ru via voicesynth ONNX (silero.py)
 │  - Audio Cache: ~/.cache/stewart/tts/<engine>|<hash>.wav                    │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -151,7 +151,10 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 
 ### B. Text-to-Speech (TTS) — `audio/tts/`
 - **Dual Engine Architecture**:
-  - `audio/tts/synthesis.py`: Core `TTS` class. English uses Supertonic's original English-only 66M model (`supertonic` package, voices `M1`–`M5`, `F1`–`F5`; downloaded to `~/.cache/supertonic/`). Auto-routes Russian speech to `SileroTTS`.
+  - `audio/tts/synthesis.py`: Core `TTS` class. With `engine: supertonic`, English uses Supertonic's original English-only 66M model (`supertonic` package, voices `M1`–`M5`, `F1`–`F5`; downloaded to `~/.cache/supertonic/`). Auto-routes Russian speech to `SileroTTS`.
+  - `audio/tts/linnet.py`: `LinnetTTS`, the default for English, a voice per `sex`, downloaded to `~/.cache/huggingface/`.
+    It streams: measured 2026-12-23 on the processor, the first sound came after 20-50 ms, where Supertonic took 0.6 s for
+    "Done, sir." (0.24 s with 4 threads instead of one per core), and seconds beside the speech recognition. It has no speed.
   - `audio/tts/silero.py`: `SileroTTS` engine using Silero `v5_6_ru` through `voicesynth`'s ONNX backend (48 kHz). Auto-downloads to `~/.cache/voicesynth/onnx/`.
 - **Russian Speakers**: `aidar`, `baya`, `kseniya`, `xenia`, `eugene`. Default user voice is `eugene`.
 - **Speaker Fallback**: If an invalid or foreign voice name is supplied, `SileroTTS` automatically falls back to a valid Russian speaker, preventing `ValueError` crashes.
@@ -235,7 +238,7 @@ api/                 AppAPI (`from api import app`, built when first asked for) 
                      their own, used by the soundcloud and media plugins and `stewart --soundcloud`)
 audio/input/         speech recognition (Vosk / GigaAM / Parakeet / Whisper), asleep.py for the wake word alone, VAD,
                      corrector
-audio/tts/           Supertonic / Silero synthesis, Russian text normalization
+audio/tts/           Linnet / Supertonic / Silero synthesis, Russian text normalization
 plugins/<name>/      one directory per plugin (see below)
 utils/               what also runs without the assistant: constants (paths, version), logging, system helpers,
                      config.py (config loading and language overlay), settings.py (the settings in the desktop app),

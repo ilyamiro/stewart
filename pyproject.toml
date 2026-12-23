@@ -28,7 +28,7 @@ dependencies = [
 
 [project.optional-dependencies]
 stt = ["vosk", "pyaudio", "faster-whisper", "onnxruntime", "onnx-asr[hub]"]
-tts = ["supertonic>=1.3", "voicesynth[onnx]>=0.7", "soundfile", "scipy"]
+tts = ["linnet-tts>=0.4", "supertonic>=1.3", "voicesynth[onnx]>=0.7", "soundfile", "scipy"]
 all = ["stewart[stt,tts]"]
 
 [project.scripts]
