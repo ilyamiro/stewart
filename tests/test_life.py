@@ -31,6 +31,27 @@ class Phrases(unittest.TestCase):
                 ("ru", ru, "кто мне написал", ("unread_messages",)),
                 ("ru", ru, "какие у меня завтра уроки", ("lessons", "tomorrow")),
                 ("ru", ru, "что у меня в календаре на сегодня", ("events", "today")),
+                ("ru", ru, "какой у меня план на сегодня", ("plan", "today")),
+                ("ru", ru, "какие у меня планы на завтра", ("plan", "tomorrow")),
+                ("ru", ru, "добавь в план позвонить в банк", ("plan_add",)),
+                ("ru", ru, "отметь первый и третий пункт сделанными", ("plan_done",)),
+                ("ru", ru, "что мне учить сегодня", ("study_next",)),
+                ("ru", ru, "сколько я занимался", ("study_time", "today")),
+                ("ru", ru, "сколько я занимался на этой неделе", ("study_time", "week")),
+                ("ru", ru, "открой сайт для учёбы", ("open_study",)),
+                ("ru", ru, "сколько я вешу", ("weight",)),
+                ("ru", ru, "я вешу семьдесят пять с половиной килограммов", ("weight_log",)),
+                ("ru", ru, "какие у меня напоминания", ("reminders",)),
+                ("en", en, "what's my plan", ("plan", "today")),
+                ("en", en, "what plans do i have tomorrow", ("plan", "tomorrow")),
+                ("en", en, "add to my plan finish the essay", ("plan_add",)),
+                ("en", en, "mark the second item as done", ("plan_done",)),
+                ("en", en, "what should i study next", ("study_next",)),
+                ("en", en, "how long did i study this week", ("study_time", "week")),
+                ("en", en, "open the study site", ("open_study",)),
+                ("en", en, "how much do i weigh", ("weight",)),
+                ("en", en, "i weigh seventy five", ("weight_log",)),
+                ("en", en, "do i have any reminders", ("reminders",)),
                 ("en", en, "how many new emails do i have", ("unread_mail",)),
                 ("en", en, "what classes do i have tomorrow", ("lessons", "tomorrow")),
                 ("en", en, "what is on my calendar today", ("events", "today"))):
@@ -41,7 +62,12 @@ class Phrases(unittest.TestCase):
         for lang, helpers, phrase in (
                 ("ru", ru, "о чём моё последнее письмо"), ("ru", ru, "сколько писем от банка"),
                 ("ru", ru, "кто мне написал про каток"), ("ru", ru, "проверь телеграм и ответь маме"),
-                ("ru", ru, "какие уроки в четверг"), ("en", en, "summarize my emails"),
+                ("ru", ru, "какие уроки в четверг"), ("ru", ru, "какой план на четверг"),
+                ("ru", ru, "добавь в план позвонить маме завтра в пять"), ("ru", ru, "добавь в календарь план встречи"),
+                ("ru", ru, "добавь это в план"), ("ru", ru, "добавь позвонить в банк в план"),
+                ("ru", ru, "вычеркни второй пункт из плана"), ("ru", ru, "что ты повторил"),
+                ("ru", ru, "сколько я занимался математикой"), ("ru", ru, "я вешу больше чем вчера"),
+                ("en", en, "add to my plan call the bank tomorrow"), ("en", en, "i weigh more than you"), ("en", en, "summarize my emails"),
                 ("en", en, "what is my latest email about")):
             with self.subTest(phrase):
                 self.assertIsNone(self.understood(lang, helpers, phrase))
@@ -83,6 +109,89 @@ class Answers(unittest.TestCase):
         self.assertEqual(self.said(actions.unread_mail, {"error": "logged out"}), "unavailable")
 
 
+class PlanAndStudy(unittest.TestCase):
+    """The actions that read or change what `life plan` and `life study` keep."""
+    PLAN = [{"num": 1, "kind": "task", "text": "Essay", "start": None, "status": "open"},
+            {"num": 2, "kind": "task", "text": "Gym", "start": "17:00", "status": "open"},
+            {"num": 3, "kind": "task", "text": "Laundry", "start": None, "status": "done"},
+            {"num": 4, "kind": "note", "text": "Keys", "start": None, "status": "open"}]
+
+    def run_action(self, action, context="", failing=(), events=(), items=None, printed="", result=None, **parameters):
+        """What `action` says, and the commands of `life` it ran; those that begin with `failing` fail."""
+        ran = []
+
+        def run(command, **_):
+            ran.append(command[1:])
+            if failing and command[1:len(failing) + 1] == list(failing):
+                return SimpleNamespace(stdout="", stderr="no", returncode=1)
+            out = (json.dumps({"events": list(events)}) if command[1] == "calendar"
+                   else json.dumps({"items": self.PLAN if items is None else items}) if command[2:3] == ["show"]
+                   else json.dumps(result) if result is not None else printed)
+            return SimpleNamespace(stdout=out, stderr="", returncode=0)
+
+        with mock.patch.object(client.subprocess, "run", run), \
+                mock.patch.object(actions, "_t", lambda key, **kwargs: " ".join([key, *map(str, kwargs.values())])):
+            try:
+                said = action(command=SimpleNamespace(parameters=parameters), context=context).say
+            except api.Failure as failure:
+                said = str(failure)
+        return said, ran
+
+    def test_plan_with_the_calendar(self):
+        events = [{"summary": "Dentist", "start": "2026-12-15T10:00:00+01:00"}, {"summary": "Gym", "start": "2026-12-15"}]
+        self.assertEqual(self.run_action(actions.plan, events=events, day="today")[0],
+                         "plan.items.today Essay; events.at 17:00 Gym plan.notes Keys plan.events events.at 10:00 Dentist")
+
+    def test_nothing_planned(self):
+        self.assertEqual(self.run_action(actions.plan, items=[], day="tomorrow")[0], "events.none.tomorrow")
+        self.assertEqual(self.run_action(actions.plan, items=self.PLAN[2:3], day="today")[0], "plan.all_done")
+
+    def test_plan_without_the_calendar(self):
+        said, _ = self.run_action(actions.plan, failing=("calendar",), items=self.PLAN[:1], day="today")
+        self.assertEqual(said, "plan.items.today Essay plan.no_calendar")
+
+    def test_add(self):
+        said, ran = self.run_action(actions.plan_add, "дописать эссе")
+        self.assertEqual((said, ran), ("plan.added Дописать эссе", [["plan", "add", "--", "Дописать эссе"]]))
+        self.assertEqual(self.run_action(actions.plan_add, "x", failing=("plan", "add"))[0], "plan.failed")
+
+    def test_done(self):
+        with mock.patch.object(api, "lang_utils", ru):
+            said, ran = self.run_action(actions.plan_done, "первый второй сделанными")
+            self.assertEqual((said, ran[-1]), ("plan.done Essay; Gym", ["plan", "done", "1", "2"]))
+            said, ran = self.run_action(actions.plan_done, "девятый")
+        self.assertEqual((said, len(ran)), ("plan.no_item", 1))
+
+    def test_study_next(self):
+        feed = "Today 2026-12-15: 0% of the 60 min goal\n  [block     ] {}   Maths / {}  (maths/vectors/lines)\n"
+        for line, expected in ((("review", "Vectors: Vectors"), "study.review Maths Vectors"),
+                               (("new   ", "Vectors: Lines"), "study.new Maths Vectors: Lines")):
+            self.assertEqual(self.run_action(actions.study_next, printed=feed.format(*line))[0], expected)
+        self.assertEqual(self.run_action(actions.study_next, printed="Today: 100%\n")[0], "study.nothing")
+
+    def test_study_time(self):
+        logged = {"by_kind": {"study": {"count": 2, "totals": {"minutes": 60}}}}
+        self.assertTrue(self.run_action(actions.study_time, result=logged, span="week")[0].startswith("study.time.week "))
+        self.assertEqual(self.run_action(actions.study_time, result={"by_kind": {}}, span="yesterday")[0], "study.none.yesterday")
+
+    def test_weight(self):
+        for lang, context, expected in (("ru", "пятьдесят с половиной", 50.5), ("ru", "50 5", 50.5), ("ru", "пять", None),
+                                        ("ru", "восемьдесят один и четыре килограмма", 81.4), ("en", "seventy five", 75),
+                                        ("en", "50 and a half", 50.5), ("en", "seventy five apples", None)):
+            with self.subTest(context):
+                self.assertEqual(actions._weight(context, lang=lang), expected)
+        with mock.patch.object(api, "lang_utils", en):
+            said, ran = self.run_action(actions.weight_log, "seventy five")
+        self.assertEqual((said, ran), ("weight.logged seventy-five kilograms", [["plan", "weight", "75"]]))
+
+    def test_reminders(self):
+        at = client.date.today() + client.timedelta(days=1)
+        result = {"scheduled": [{"message_id": 1, "send_at": f"{at} 09:00", "text": "Water the plants"}]}
+        self.assertEqual(self.run_action(actions.reminders, result=result)[0],
+                         "reminders.some reminders.at day.tomorrow 09:00 Water the plants")
+        self.assertEqual(self.run_action(actions.reminders, result={"scheduled": []})[0], "reminders.none")
+
+
 class Notes(unittest.TestCase):
     def notes(self, request, life=None, facts=""):
         with mock.patch.object(client, "life", life or mock.Mock(side_effect=client.LifeError("x"))) as called, \
@@ -95,6 +204,27 @@ class Notes(unittest.TestCase):
             notes, _ = self.notes("о чём моё последнее письмо")
         self.assertIn("life gmail get-email", notes)
         self.assertNotIn("calendar", notes)
+
+    def test_the_plan_comes_along(self):
+        with mock.patch.object(client, "life_text", return_value="  1  Essay\n"):
+            for request in ("я закончил эссе", "вычеркни второй пункт", "добавь в план эссе завтра", "i finished the essay"):
+                with self.subTest(request):
+                    notes, _ = self.notes(request)
+                    self.assertIn("1  Essay", notes)
+                    self.assertIn("life plan done", notes)
+
+    def test_topics(self):
+        with mock.patch.object(client, "overviews", return_value=[]), mock.patch.object(actions, "overviews", return_value=[]):
+            for request, command in (
+                    ("что нового на гитхабе", "life issues"), ("найди файл на гугл диске", "life drive"),
+                    ("как доехать до вокзала", "life maps get-directions"), ("сколько у меня подписчиков", "life stats"),
+                    ("включи компьютер", "life pc wake"), ("какие у меня рекорды в жиме, жал", "life log gym-query"),
+                    ("отмени напоминание", "life telegram delete-scheduled"), ("открой пейпер по физике", "study-get-ib-resources"),
+                    ("напиши учителю", "life studieplus send-message"), ("find a video about cats", "life youtube search"),
+                    ("convert this file to pdf", "life system convert-file"), ("что лайкнуто в тикток", "life tiktok")):
+                with self.subTest(request):
+                    self.assertIn(command, self.notes(request)[0])
+            self.assertNotIn("life drive", self.notes("открой дискорд")[0])
 
     def test_nothing_is_looked_up_to_add(self):
         notes, life = self.notes("добавь в календарь стоматолога")

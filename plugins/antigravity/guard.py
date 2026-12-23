@@ -8,13 +8,16 @@ import re
 import sys
 
 DELETES = re.compile(r"""
-    (?<![\w.-])rm(?![\w.-])                         # also "/bin/rm" and "git rm", but not "docker run --rm"
+    (?<![\w.-])(?<!\blife\ plan\ )rm(?![\w.-])       # also "/bin/rm" and "git rm", but not "docker run --rm" and
+                                                    # "life plan rm", which takes an item off the plan for the day
     | \b(unlink|shred|rmtree|rmSync|unlinkSync)\b | \bos\.(remove|removedirs)\b
     | (?<!\w)--?delete\b                            # find, rsync
     | \bgit\s+clean\b | \bgio\s+remove\b | \bgio\s+trash\s+--empty\b | \btrash-empty\b
 """, re.VERBOSE)
 REASON = ("Deleting files for good is forbidden here, in any way. Do not try another one: "
           "if the user agreed to the deletion, use gio trash FILE, otherwise ask.")
+DRIVE = re.compile(r"\b(delete-file|gdrive_delete_file)\b[^;&|\n]*(?<!no-)permanent")
+DRIVE_REASON = "Deleting from Google Drive for good is forbidden here: without --permanent it goes to the trash of Drive."
 POWER = re.compile(r"""
     \b(systemctl|loginctl|serpantinum)\s+(suspend|hibernate|hybrid-sleep|suspend-then-hibernate|poweroff|reboot|halt|kexec)\b
     | (^|[;&|`(]|\bsudo|\bexec)\s*(/\S*/)?(shutdown|poweroff|reboot|halt)(?![\w.-])   # as a command, not a word searched for
@@ -28,6 +31,8 @@ POWER_REASON = ("Suspending, shutting down or restarting the computer is not for
 def decide(call: str) -> dict:
     if DELETES.search(call):
         return {"decision": "deny", "reason": REASON}
+    if DRIVE.search(call):
+        return {"decision": "deny", "reason": DRIVE_REASON}
     if POWER.search(call):
         return {"decision": "deny", "reason": POWER_REASON}
     return {"decision": "allow"}

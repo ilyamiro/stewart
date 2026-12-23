@@ -415,10 +415,20 @@ plugins:
 
 ### The `life` plugin — `plugins/life/`
 
-Mail, Telegram, calendar, tasks, school and the life log, through `life`, the command of the user's own hub. Opt-in, like
+Everything `life`, the command of the user's own hub, does: mail, Telegram, calendar, tasks, the plan for the day, school,
+studying, the life log, GitHub, Drive, YouTube, maps, the desktop PC and more. Opt-in, like
 the agent (`plugins.life.enabled: true`).
 
-- What takes no understanding ("how many new emails") is a voice command in `actions.py` and never reaches the agent.
+- What takes no understanding ("how many new emails", "какой у меня план", "я вешу 75") is a voice command in `actions.py`
+  and never reaches the agent.
+- "План" and "планы" have one stem, so both are answered with the plan of `life plan` and what the calendar has besides.
+  "Добавь в план …" adds what follows as said; with a day, a time or a number in it (`NOT_AS_SAID`), or said before "в
+  план", it goes to the agent. "Отметь второй пункт" takes numbers only: the items may be in another language than the
+  request, which the agent matches from the plan that comes along ("я закончил эссе").
+- `life()` in `client.py` is for the services, which print JSON, `life_text()` for the programs (`plan`, `study`), which
+  print text and tell by their exit code whether they failed.
+- What `life` also does but Stewart has its own for is not in the notes: volume, windows, weather, timers, the diary, food.
+  Logging in is left to the terminal (`life doctor auth fix`).
 - For the rest the agent's prompt says nothing about `life`. Words in the request choose topics of `notes.yaml`, and
   only those topics' commands go along with it, with an overview from `client.py`, shown in the desktop app as it is
   looked up (the newest mails, with the texts that came within the wait, each being a login of its own; the week's events with their ids, the homework written at each lesson, ...), so that most

@@ -23,6 +23,48 @@ strings:
     some:
       today: 'Today: {events}.'
       tomorrow: 'Tomorrow: {events}.'
+  plan:
+    items:
+      today: 'The plan for today: {items}.'
+      tomorrow: 'The plan for tomorrow: {items}.'
+    all_done: Everything in the plan is done, sir.
+    notes: 'To remember: {notes}.'
+    events: 'In the calendar: {events}.'
+    no_calendar: I could not check the calendar.
+    added: 'Added to the plan: {item}.'
+    done: 'Ticked off: {items}.'
+    no_item: There is no such item in the plan for today, sir.
+    failed: I could not change the plan, sir.
+  study:
+    review: 'To review: {topic}. {subject}.'
+    new: 'A new topic: {topic}. {subject}.'
+    nothing: There is nothing to study right now, sir.
+    time:
+      today: 'Study time logged today: {time}.'
+      yesterday: 'Study time logged yesterday: {time}.'
+      week: 'Study time logged this week: {time}.'
+    none:
+      today: No study time is logged for today, sir.
+      yesterday: No study time is logged for yesterday, sir.
+      week: No study time is logged for this week, sir.
+    failed: The study site did not open, sir.
+  weight:
+    last: '{weight}, logged {day}, sir.'
+    none: No weight is logged for the last year, sir.
+    logged: 'Logged {weight}, sir.'
+    unclear: I did not catch the weight, sir.
+    failed: I could not log the weight, sir.
+  reminders:
+    none: You have no reminders, sir.
+    at: '{day} at {time}, {text}'
+    some: 'Your reminders: {reminders}.'
+    many: 'Your next reminders: {reminders}. There are more.'
+  day:
+    today: today
+    tomorrow: tomorrow
+    yesterday: yesterday
+    'on': 'on {month} {day}'
+  month: {1: January, 2: February, 3: March, 4: April, 5: May, 6: June, 7: July, 8: August, 9: September, 10: October, 11: November, 12: December}
 commands:
   unread_mail:
     phrases: [how many new emails, how many new emails do i have, do i have any new emails, any new emails, check mail, new mail]
@@ -42,7 +84,43 @@ commands:
       today: [today]
       tomorrow: [tomorrow]
   events:
-    phrases: [what plans, what plans do i have, what is calendar, what events]
+    phrases: [what is calendar, what events]
     links:
       today: [today]
       tomorrow: [tomorrow]
+  plan:
+    phrases: [what plan, what plans, what my plan, what plans do i have, what is in plan, my plan, show plan]
+  plan_of:
+    phrases: [what plan, what plans, what my plan, what plans do i have, what is in plan, plan]
+    links:
+      today: [today]
+      tomorrow: [tomorrow]
+  plan_add:
+    phrases: [add to plan, add to my plan, add to the plan]
+    synonyms:
+      add: [put]
+      plan: [plans]
+  plan_done:
+    phrases: [mark item, tick off item, check off item]
+    synonyms:
+      item: [items]
+  study_next:
+    phrases: [what should i study, what should i study next, what should i study today, what to study, what should i revise, what should i review]
+  study_time:
+    phrases: [how long did i study, how much did i study, how long have i studied, how much have i studied]
+  study_time_of:
+    phrases: [how long did i study, how much did i study, how long have i studied, how much have i studied]
+    links:
+      today: [today]
+      yesterday: [yesterday]
+      week: [this week]
+  open_study:
+    phrases: [open study site, open study website, open site for studying]
+    synonyms:
+      open: [launch, start]
+  weight:
+    phrases: [how much do i weigh, what is my weight, my last weight]
+  weight_log:
+    phrases: [i weigh, my weight is, log my weight]
+  reminders:
+    phrases: [what reminders, my reminders, show reminders, list reminders, any reminders, have any reminders, what reminders do i have]

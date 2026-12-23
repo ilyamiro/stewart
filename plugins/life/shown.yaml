@@ -1,4 +1,21 @@
 # How the desktop app shows the commands of this plugin that the agent runs, see plugins/antigravity/shown.yaml.
+life plan: {show: [tasks, Checking the plan, Checked the plan]}
+life plan add: {show: [tasks, Adding to the plan, Added to the plan], with: rest}
+life plan remember: {show: [tasks, Adding to the plan, Added to the plan], with: rest}
+life plan done: {show: [check, Ticking off, Ticked off]}
+life plan undo: {show: [tasks, Changing the plan, Changed the plan]}
+life plan rm: {show: [tasks, Removing from the plan, Removed from the plan]}
+life plan edit: {show: [tasks, Changing the plan, Changed the plan], with: [--text]}
+life plan order: {show: [tasks, Reordering the plan, Reordered the plan]}
+life plan move: {show: [tasks, Moving to another day, Moved to another day], with: [--to]}
+life plan carryover: {show: [tasks, Bringing over unfinished tasks, Brought over unfinished tasks]}
+life plan log: {show: [note, Using the log, Used the log], with: [--search]}
+life plan weight: {show: [chart, Using the weight log, Used the weight log]}
+life plan post: {show: [telegram, Sending the plan, Sent the plan]}
+life study: {show: [book, Opening the study site, Opened the study site]}
+life study stop: {show: [book, Stopping the study site, Stopped the study site]}
+life study plan: {show: [book, Using the study plan, Used the study plan]}
+life study tracker: {show: [book, Using the question tracker, Used the question tracker]}
 life gmail: {show: [email, Using Gmail, Used Gmail]}
 life gmail search-emails: {show: [email, Looking for emails, Looked for emails], with: [--query, --sender, --subject], count: true}
 life gmail get-email: {show: [email, Reading an email, Read an email], result: subject}
@@ -10,6 +27,10 @@ life telegram get-messages: {show: [telegram, Reading messages, Read messages]}
 life telegram send-message: {show: [telegram, Sending a message, Sent a message], with: [--text]}
 life telegram schedule-message: {show: [bell, Setting a reminder, Set a reminder], with: [--text]}
 life telegram delete-scheduled: {show: [bell, Removing a reminder, Removed a reminder]}
+life telegram list-scheduled: {show: [bell, Looking for reminders, Looked for reminders]}
+life telegram send-file: {show: [telegram, Sending a file, Sent a file], with: [--file-path]}
+life telegram send-voice-message: {show: [microphone, Sending a voice message, Sent a voice message], with: [--text]}
+life telegram forward-messages: {show: [telegram, Forwarding messages, Forwarded messages]}
 life calendar: {show: [calendar, Using the calendar, Used the calendar]}
 life calendar list-events: {show: [calendar, Looking for events, Looked for events], with: [--query], count: true}
 life calendar create-event: {show: [calendar-add, Adding an event, Added an event], with: [--summary]}
@@ -24,15 +45,24 @@ life studieplus: {show: [school, Using Studie+, Used Studie+]}
 life studieplus get-schedule: {show: [school, Checking the timetable, Checked the timetable], with: [--date]}
 life studieplus get-assignments: {show: [book, Looking for assignments, Looked for assignments], with: [--subject], count: true}
 life studieplus get-conversations: {show: [school, Reading school messages, Read school messages]}
+life studieplus send-message: {show: [send, Writing in Studie+, Wrote in Studie+], with: [--recipients]}
+life studieplus reply-conversation: {show: [send, Answering in Studie+, Answered in Studie+]}
+life studieplus download-lesson-files: {show: [folder, Downloading files of lessons, Downloaded files of lessons], with: [--subject]}
+life studieplus study-get-ib-resources: {show: [file, Looking for past papers, Looked for past papers], with: [--subject, --year]}
+life studieplus study-prepare-test: {show: [book, Preparing for a test, Prepared for a test], with: [--subject]}
 life youtube: {show: [youtube, Using YouTube, Used YouTube]}
 life youtube search: {show: [youtube, Searching YouTube, Searched YouTube], with: [--query]}
 life youtube get-transcript: {show: [youtube, Reading a transcript, Read a transcript]}
 life streaming: {show: [film, Looking for a film, Looked for a film], with: [--query]}
 life streaming open: {show: [film, Opening film, Opened film], with: [--query], result: title}
+life tiktok: {show: [play, Using TikTok, Used TikTok], with: [--username]}
+life tiktok download-video: {show: [play, Downloading a TikTok, Downloaded a TikTok]}
+life stats: {show: [chart, Checking the statistics, Checked the statistics]}
 life news: {show: [news, Reading the news, Read the news], with: [--query, --category]}
 life maps: {show: [map, Looking at the map, Looked at the map], with: [--query, --destination]}
 life maps get-bus-schedule: {show: [bus, Looking for buses, Looked for buses], with: [--destination]}
 life maps get-directions: {show: [map, Looking for a route, Looked for a route], with: [--destination]}
+life maps search-places: {show: [map, Looking for places, Looked for places], with: [--query], count: true}
 life memory: {show: [memory, Using the memory, Used the memory]}
 life memory recall: {show: [memory, Remembering, Remembered], with: [--query], count: true}
 life memory remember: {show: [memory, Saving to the memory, Saved to the memory], with: [--name, --value]}
@@ -42,9 +72,34 @@ life memory save: {show: [memory, Remembering, Remembered], with: [--content]}
 life log: {show: [note, Using the log, Used the log]}
 life log add: {show: [note, Logging, Logged], with: [--text]}
 life log gym-log: {show: [dumbbell, Logging a workout, Logged a workout], with: [--exercise]}
+life log gym-query: {show: [dumbbell, Looking up workouts, Looked up workouts], with: [--exercise]}
 life log query: {show: [note, Reading the log, Read the log]}
 life drive: {show: [google-drive, Using Google Drive, Used Google Drive], with: [--query]}
+life drive search-files: {show: [google-drive, Looking in Google Drive, Looked in Google Drive], with: [--name-contains], count: true}
+life drive upload-file: {show: [google-drive, Uploading to Google Drive, Uploaded to Google Drive], with: [--file-path]}
+life drive download-file: {show: [google-drive, Downloading from Google Drive, Downloaded from Google Drive]}
+life drive delete-file: {show: [trash, Moving to the trash of Google Drive, Moved to the trash of Google Drive]}
+life drive share-file: {show: [google-drive, Sharing a file, Shared a file], with: [--email]}
 life github: {show: [github, Using GitHub, Used GitHub]}
+life github create-issue: {show: [github, Creating an issue, Created an issue], with: [--title]}
+life issues: {show: [github, Looking at issues, Looked at issues]}
+life issues search: {show: [github, Searching the issues, Searched the issues]}
+life pc: {show: [monitor, Using the desktop PC, Used the desktop PC]}
+life pc status: {show: [monitor, Checking the desktop PC, Checked the desktop PC]}
+life pc wake: {show: [power, Turning on the desktop PC, Turned on the desktop PC]}
+life pc off: {show: [power, Turning off the desktop PC, Turned off the desktop PC]}
+life pc reboot: {show: [restart, Restarting the desktop PC, Restarted the desktop PC]}
+life pc backup: {show: [refresh, Backing up to the desktop PC, Backed up to the desktop PC]}
+life nspire: {show: [keyboard, Using the calculator, Used the calculator]}
+life typing: {show: [keyboard, Typing, Typed], with: rest}
+life deals: {show: [search, Looking for deals, Looked for deals]}
+life market: {show: [chart, Using the market research, Used the market research], with: [--query, --industry]}
+life doctor: {show: [lock, Checking the logins, Checked the logins]}
+life logs: {show: [note, Looking for errors, Looked for errors]}
+life sync: {show: [refresh, Refreshing Obsidian, Refreshed Obsidian]}
 life system weather-get-forecast: {show: [weather, Checking the weather, Checked the weather], with: [--location]}
+life system convert-file: {show: [file-edit, Converting a file, Converted a file], with: [--file-path, --target-format]}
+life system vision-extract-text: {show: [image, Reading a picture, Read a picture], with: [--image-path]}
+life system vision-analyze-image: {show: [image, Looking at a picture, Looked at a picture], with: [--image-path]}
 life system: {show: [gear, Using the system, Used the system]}
 life: {show: [application, Using life, Used life], with: rest}

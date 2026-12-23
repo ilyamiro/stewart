@@ -14,6 +14,7 @@ log = logging.getLogger("plugin: life")
 MAILS = 5
 MAX_TEXT = 1200  # characters of a mail
 MAX_HOMEWORK = 500  # characters of the homework for a lesson
+MAX_DUE = 8  # topics due for review
 MAX_WAIT = 8  # seconds
 MAILS_MARGIN = 1  # seconds of MAX_WAIT left for the list of mails when their texts are late
 MAX_REMEMBERING = 2  # seconds; it takes less than a tenth of one
@@ -24,11 +25,26 @@ class LifeError(Exception):
     pass
 
 
+def _run(args, timeout: float):
+    return subprocess.run(["life", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                          text=True, timeout=timeout)
+
+
+def life_text(*args, timeout: float = 30) -> str:
+    """What `life <args>` prints, for its programs whose output is not JSON (plan, study)."""
+    try:
+        ended = _run(args, timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise LifeError(f"life {' '.join(args)}: {e}") from e
+    if ended.returncode:
+        raise LifeError(f"life {' '.join(args)}: {(ended.stderr or ended.stdout).strip()}")
+    return ended.stdout
+
+
 def life(*args, timeout: float = 30):
     """The result of `life <args>`."""
     try:
-        result = json.loads(subprocess.run(["life", *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                           stdin=subprocess.DEVNULL, text=True, timeout=timeout).stdout)
+        result = json.loads(_run(args, timeout).stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         raise LifeError(f"life {' '.join(args)}: {e}") from e
     if isinstance(result, dict) and result.get("error"):
@@ -113,12 +129,24 @@ def _homework() -> str:
             *(f"{task['subject']}: {task['title']}, due {task['due_date']}" for task in tasks.result())])
 
 
-OVERVIEWS = {"mail": _mail, "telegram": _telegram, "calendar": _calendar, "tasks": _tasks, "lessons": _lessons,
-             "homework": _homework}
+def _plan() -> str:
+    return "The plan for the day (life plan), each item with its number:\n" + life_text("plan").strip()
+
+
+def _study() -> str:
+    due = life_text("study", "plan", "due").strip().splitlines()
+    return "\n".join(["The study feed, what is best studied next first:", life_text("study", "plan", "feed", "3").strip(),
+                      *due[:MAX_DUE + 1]])
+
+
+OVERVIEWS = {"plan": _plan, "study": _study, "mail": _mail, "telegram": _telegram, "calendar": _calendar, "tasks": _tasks,
+             "lessons": _lessons, "homework": _homework}
 # For requests that only add something there is less to know.
-OVERVIEWS_TO_ADD = {"telegram": _chats}
+OVERVIEWS_TO_ADD = {"plan": _plan, "telegram": _chats}
 # How the desktop app shows that they are looked up
 VIEWS = {
+    "plan": shown.view("tasks", "Checking the plan", "Checked the plan"),
+    "study": shown.view("book", "Checking what to study", "Checked what to study"),
     "mail": shown.view("email", "Looking through the newest emails", "Looked through the newest emails"),
     "telegram": shown.view("telegram", "Looking through Telegram", "Looked through Telegram"),
     "calendar": shown.view("calendar", "Checking the calendar", "Checked the calendar"),

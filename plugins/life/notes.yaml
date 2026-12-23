@@ -3,6 +3,31 @@
 # replaces these.
 # `whole` lists words that count only as they are, not as the beginning of others.
 # Every word costs the agent time: name the command and its options, nothing else.
+plan:
+  words: [план, запланир, пункт, закончил, доделал, сделал, выполнил, дописал, дочитал, прочитал, перенес, plan, finished, completed]
+  whole: [успел, успела, дела, дел, done]
+  notes: |
+    The plan for the day: what the user wants to do. Items go by their numbers; leave the days out for today, or write today, tomorrow, friday, +3 or YYYY-MM-DD.
+    Add, in their words, no times or tasks they did not say: life plan add [--day DAY] [--at 15:00] [--for 1h] [--important] [--detail X] 'TEXT' ['TEXT' ...]
+    To keep in mind: life plan remember [--day DAY] 'TEXT'
+    Did it: life plan done [--at 14:00] N ... (this logs it too), back: life plan undo N. Did something that is not in the plan: life plan log [--at 14:00] [--day yesterday] 'TEXT'
+    Remove: life plan rm N. Change: life plan edit N [--text X] [--at X] [--for X]. First in the list: life plan order N ... Other day: life plan move N --to DAY
+    One day: life plan show --day DAY. Unfinished ones of earlier days to today, only if asked: life plan carryover. Send it to Telegram and pin it, only if asked: life plan post
+study:
+  words: [учить, учу, учим, учёб, учеб, выучи, поучи, подучи, занима, позанима, повторени, карточк, конспект, study, studied, revis, flashcard]
+  whole: [экзамен, экзамену, экзамены, экзаменам, экзаменов, feed, exam, exams]
+  notes: |
+    What to study next: life study plan feed 3. Due for review: life study plan due [SUBJECT]. One subject, its sessions and mistakes: life study plan status SUBJECT
+    Studied: life study plan session SUBJECT MINUTES 'NOTE'. A past paper: life study plan paper SUBJECT 'PAPER' MARKS/OUT-OF 'WHY MARKS WERE LOST'. A mistake: life study plan error SUBJECT TYPE 'MISTAKE'
+    Find the KEY of a topic: life study plan subs WORDS. How it went: life study plan rate KEY again|hard|good|easy. Knows it already: life study plan known KEY. Recall card: life study plan card KEY 'FRONT' 'BACK'
+    A practice question: life study tracker SUBJECT next --open. Progress: life study tracker SUBJECT status
+    Study site: life study (stop: life study stop). What was logged: life log query --kind study --start YYYY-MM-DD --end today
+papers:
+  words: [пейпер, марксхем, контрольн, paper, markscheme]
+  whole: [тест, тесту, теста, тесты, test, tests]
+  notes: |
+    Past papers and markschemes: life studieplus study-get-ib-resources --subject X --paper-num N --year YYYY --component paper|markscheme|all --open-after-download
+    Prepare for a test: life studieplus study-prepare-test --subject X --test-date YYYY-MM-DD
 mail:
   words: [почт, письм, писем, имейл, имэйл, емейл, емэйл, мейл, мэйл, мэл, эмейл, эмел, имелам, имилам, емелам, email, mail, inbox, gmail]
   whole: [мил, милы, милов, милам]  # "мейлы" misheard: as beginnings they would catch "милый"
@@ -16,7 +41,9 @@ telegram:
     Telegram chats with ids: life telegram get-dialogs --limit 50
     Read: life telegram get-messages --chat-id ID --limit 10 (what the user sent to themselves: --chat-id me)
     Download a message's picture or file: life telegram download-media --chat-id ID --message-id ID --output-path FOLDER/
-    Send (confirm first): life telegram send-message --chat-id ID --text X
+    Send (confirm first): life telegram send-message --chat-id ID --text X (to the user: --chat-id me, without asking)
+    A file: life telegram send-file --chat-id ID --file-path X [--caption X]. A voice message: life telegram send-voice-message --chat-id ID --text X (one line, in letters of one language)
+    Forward (confirm first): life telegram forward-messages --from-chat-id ID --to-chat-id ID --message-ids ID
 calendar:
   words: [календар, событи, встреч, запланир, планы, планов, успею, тренировк, calendar, event,
           meeting, appointment, plans, workout]
@@ -28,39 +55,128 @@ calendar:
 reminder:
   words: [напомни, напоминани, remind]
   notes: |
-    Remind: life telegram schedule-message --send-at 'YYYY-MM-DD HH:MM' --text X
+    Remind: life telegram schedule-message --send-at 'YYYY-MM-DD HH:MM' [--repeat daily|weekly|monthly] --text X
+    What is set, with ids: life telegram list-scheduled. Cancel: life telegram delete-scheduled --message-ids ID
 tasks:
   words: [задач, todo, task]
   notes: |
     Tasks: life calendar tasks-list
     Add: life calendar tasks-create --title X --due YYYY-MM-DD
-    Done: life calendar tasks-complete --task-id ID
+    Done: life calendar tasks-complete --task-id ID. Delete (confirm first): life calendar tasks-delete --task-id ID
+    These are Google Tasks; what the user wants to do on a day is in life plan show, add with life plan add 'TEXT'
 lessons:
   words: [школ, урок, расписани, студи, studie, school, lesson, timetable]
   notes: |
     Lessons: life studieplus get-schedule --date YYYY-MM-DD [--mode week]
     School messages: life studieplus get-conversations --limit 5 --with-content
+school:
+  words: [учител, преподавател, студи, studie, teacher]
+  notes: |
+    Write in Studie+ (confirm first): life studieplus send-message --recipients 'NAME' --subject X --body X --send
+    Answer (confirm first): life studieplus reply-conversation --conversation-id ID --text X --send
+    Files of lessons: life studieplus download-lesson-files --subject X --from-date YYYY-MM-DD
 homework:
   words: [домашк, домашн, задали, homework, assignment]
   notes: |
     Assignments: life studieplus get-assignments --status open --days-ahead 14 [--subject X] [--with-details]
 log:
-  words: [тренировк, запиши, workout]
+  words: [тренировк, трениров, запиши, спортзал, присед, подтягив, отжим, взвес, вешу, похуде, набрал, привычк, настроени,
+          выспал, занимал, workout, bench, squat, weigh, habit, slept]
+  whole: [вес, веса, жал, жим, жима, спал, спала, делал, делала, gym, did, log]
   notes: |
+    What was done, and when: life plan log --days 7 (or --day yesterday, --from YYYY-MM-DD --to YYYY-MM-DD, --search WORDS)
+    Weight: life plan weight [KG] [--days 90]. Gym history and records: life log gym-query --start YYYY-MM-DD --end YYYY-MM-DD [--exercise 'bench press']
     Log gym: life log gym-log --exercise 'bench press' --sets '[{"reps": N, "weight_kg": N}, ...]'
-    Other kinds: study, habit, sleep, mood. Logged: life log query --start YYYY-MM-DD --summary
+    Other kinds: life log add --kind study|habit|sleep|mood --text X. Logged: life log query --start YYYY-MM-DD --end today --summary
+    Delete a wrong entry: life log delete --id ID, gym: life log gym-delete --ids ID
 bus:
   words: [автобус, bus, buses]
   notes: |
     Departures (the times it prints are UTC): life maps get-bus-schedule --origin X --destination X [--departure-time 'YYYY-MM-DD HH:MM']
+places:
+  words: [маршрут, доехать, доеду, добраться, доберусь, дойти, дойду, ближайш, рядом, расстояни, directions, route, nearest, nearby, distance]
+  notes: |
+    The way: life maps get-directions --origin X --destination X --mode transit|walking|bicycling|driving [--arrival-time 'YYYY-MM-DD HH:MM']
+    Places: life maps search-places --query X --location X, opening hours: life maps get-place-details --place-id ID
+    If it starts from home or school and the address is not here: life memory recall --query address
 news:
   words: [новост, news, headlines]
   notes: |
-    News: life news get-top-stories --limit 8 [--category world|tech|denmark]
+    News: life news get-top-stories --limit 8 [--category world|tech|denmark]. About something: life news search --query X --limit 8
 film:
   words: [фильм, сериал, кино, film, movie, series]
   notes: |
     Play: life streaming open --query 'NAME' (series: 'NAME s01e01')
+youtube:
+  words: [ютуб, ютюб, видео, видос, ролик, youtube, video]
+  notes: |
+    Find: life youtube search --query X --max-results 5 [--order date|viewCount]. Open it: setsid -f xdg-open URL >/dev/null 2>&1
+    What is said in it: life youtube get-transcript --video-id-or-url X. About it: life youtube get-video-details --video-id-or-url X
+    The user's own: life youtube get-my-channel, list-my-videos, list-my-playlists, list-my-subscriptions
+tiktok:
+  words: [тикток, tiktok]
+  whole: [тик]
+  notes: |
+    TikTok: life tiktok get-notifications, get-my-profile, get-likes --count 10, get-saved-videos --count 10, get-feed --count 10 [--feed-type following]
+    Someone's videos: life tiktok get-user-videos --username X --count 10. Download: life tiktok download-video --video-id-or-url X
+stats:
+  words: [статистик, подписчик, просмотр, statistic, subscriber, follower]
+  whole: [stats]
+  notes: |
+    The user's projects and channels, as of the last check: life stats show (check now: life stats fetch)
+github:
+  words: [гитхаб, гитхап, ишью, репозитор, реквест, github, issue, repositor]
+  whole: [repo, repos, pull, issues]
+  notes: |
+    Open issues and pull requests, counted by repository: life issues status. Listed: life issues list [--repo OWNER/NAME] [--prs] --limit 10. Find: life issues search 'WORDS' --limit 5
+    Live: life github get-notifications, life github list-issues --repo OWNER/NAME, life github list-pull-requests --repo OWNER/NAME, life github list-repos
+    New issue (confirm first): life github create-issue --repo OWNER/NAME --title X --body X
+drive:
+  whole: [диск, диске, диска, диску, драйв, драйве, drive]
+  words: [гуглдиск, гугл-диск]
+  notes: |
+    Google Drive: life drive search-files --name-contains X [--file-type pdf|doc|sheet|slide|image|folder], newest: life drive list-files --page-size 10
+    Download: life drive download-file --file-id ID --destination-path X. Upload: life drive upload-file --file-path X [--folder-id ID]
+    Move: life drive move-file --file-id ID --target-folder-id ID. New folder: life drive create-folder --folder-name X
+    To its trash (confirm first): life drive delete-file --file-id ID. Share (confirm first): life drive share-file --file-id ID --email X --role reader
+pc:
+  words: [компьютер, стационар, бэкап, бекап, backup]
+  whole: [пк, pc]
+  notes: |
+    The desktop PC is another computer than this one, which is on: life pc status
+    Turn it on: life pc wake. Off or restart (confirm first): life pc off, life pc reboot. Run something there: life pc run 'COMMAND'
+    Files: life pc push FILE -t FOLDER, life pc pull FILE FOLDER. Back up to it: setsid -f life pc backup >/dev/null 2>&1
+calculator:
+  words: [калькулятор, calculator, nspire]
+  notes: |
+    The calculator TI-Nspire, on USB: life nspire ls [PATH], write a note on it: life nspire note 'TEXT' /FOLDER/NAME.tns, files: life nspire put FILE /PATH, life nspire get /PATH FILE
+files:
+  words: [конвертир, сконверт, преобразуй, распозна, convert, recogni]
+  whole: [ocr]
+  notes: |
+    Another format (documents, pictures, sound, video): life system convert-file --file-path X --target-format pdf
+    The text of a picture: life system vision-extract-text --image-path X. What is in it: life system vision-analyze-image --image-path X --prompt X
+typing:
+  words: [напечата, впечата]
+  whole: [type]
+  notes: |
+    Type into the focused window, Latin letters only: life typing 'TEXT'
+deals:
+  words: [скидк, наушник, deals, discount, headphone]
+  notes: |
+    Headphones on sale in the shops: life deals --deals-only [--max-price N]
+market:
+  words: [рынк, рынок, market]
+  notes: |
+    Market research, collected: life market get-signals [--query X] [--industry X] --limit 10, life market get-stats, life market export-digest --industry X
+    Search again: life market scan-hn --query X (also scan-stackexchange, scan-jobs, scan-discourse, scan-github)
+tools:
+  words: [лайф, залогин, логин, синхрониз, обсидиан, login, obsidian]
+  whole: [life, hub, хаб, sync]
+  notes: |
+    Everything life can do: life; the tools of a service: life SERVICE; the options of one: life SERVICE TOOL --help
+    What failed: life logs -e. Which logins work: life doctor auth; to log in again the user runs in a terminal: life doctor auth fix
+    New school data and logs into Obsidian: life sync (at once, without the school: life sync --offline)
 # What is saved and named in the request comes along by itself (client.py). Telling this with every request made all
 # answers slower, so it goes with those that speak of the user.
 memory:

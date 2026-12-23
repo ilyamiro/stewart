@@ -351,14 +351,15 @@ class Guard(unittest.TestCase):
                         "git clean -fd", "rsync -a --delete a/ b/", "gio remove a", "gio trash --empty",
                         "python3 -c 'import os; os.remove(\"a\")'", "python3 -c 'import shutil; shutil.rmtree(\"a\")'",
                         "systemctl suspend", "sleep 1 && systemctl poweroff", "sudo shutdown now", "ls; reboot",
-                        "loginctl suspend", "serpantinum suspend", "systemctl hibernate"):
+                        "loginctl suspend", "serpantinum suspend", "systemctl hibernate",
+                        "life plan rm 2 && rm a", "life drive delete-file --file-id a --permanent"):
             with self.subTest(command):
                 self.assertEqual(self.decision(command), "deny")
 
     def test_allowed(self):
         for command in ("gio trash a", "docker run --rm a", "ls ~/farm/alarm", "cat a.rm", "mv a b",
                         "life calendar delete-event --event-id a", "playerctl next", "grep -rn reboot src",
-                        "systemctl --user status a", "cat shutdown.md"):
+                        "systemctl --user status a", "cat shutdown.md", "life plan rm 2", "life drive delete-file --file-id a"):
             with self.subTest(command):
                 self.assertEqual(self.decision(command), "allow")
 

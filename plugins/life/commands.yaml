@@ -18,3 +18,53 @@ events:
   answers: true
   parameter: day
   links: {today: today, tomorrow: tomorrow}
+plan:
+  action: plan
+  show: {icon: tasks, doing: Checking the plan, done: Checked the plan}
+  answers: true
+  parameters: {day: today}
+plan_of:
+  action: plan
+  show: {icon: tasks, doing: Checking the plan, done: Checked the plan}
+  answers: true
+  parameter: day
+  links: {today: today, tomorrow: tomorrow}
+plan_add:
+  action: plan_add
+  show: {icon: tasks, doing: Adding to the plan, done: Added to the plan}
+  continues: true
+plan_done:
+  action: plan_done
+  show: {icon: check, doing: Ticking off, done: Ticked off}
+  continues: true
+study_next:
+  action: study_next
+  show: {icon: book, doing: Checking what to study, done: Checked what to study}
+  answers: true
+study_time:
+  action: study_time
+  show: {icon: book, doing: Adding up the study time, done: Added up the study time}
+  answers: true
+  parameters: {span: today}
+study_time_of:
+  action: study_time
+  show: {icon: book, doing: Adding up the study time, done: Added up the study time}
+  answers: true
+  parameter: span
+  links: {today: today, yesterday: yesterday, week: week}
+open_study:
+  action: open_study
+  show: {icon: book, doing: Opening the study site, done: Opened the study site}
+weight:
+  action: weight
+  show: {icon: chart, doing: Looking up the weight, done: Looked up the weight}
+  answers: true
+weight_log:
+  action: weight_log
+  show: {icon: chart, doing: Logging the weight, done: Logged the weight}
+  continues: true
+  exact: true
+reminders:
+  action: reminders
+  show: {icon: bell, doing: Looking for reminders, done: Looked for reminders}
+  answers: true

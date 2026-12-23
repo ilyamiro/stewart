@@ -6,7 +6,7 @@ from num2words import num2words
 UNITS = {
     "day": "day", "hour": "hour", "minute": "minute", "second": "second", "percent": None,
     "degree": "degree", "cycle": "charge cycle", "volt": "volt", "watt": "watt",
-    "meters_per_second": None, "gigabyte": "gigabyte",
+    "meters_per_second": None, "gigabyte": "gigabyte", "kilogram": "kilogram",
 }
 _IRREGULAR = {"percent": ("percent", "percent"), "meters_per_second": ("meter per second", "meters per second")}
 
