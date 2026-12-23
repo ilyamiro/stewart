@@ -15,6 +15,8 @@ MAILS = 5
 MAX_TEXT = 1200  # characters of a mail
 MAX_HOMEWORK = 500  # characters of the homework for a lesson
 MAX_DUE = 8  # topics due for review
+LAST_SESSIONS = 4  # lines of the study journal on how the last sessions went
+MAX_SESSION = 400  # characters of one
 MAX_WAIT = 8  # seconds
 MAILS_MARGIN = 1  # seconds of MAX_WAIT left for the list of mails when their texts are late
 MAX_REMEMBERING = 2  # seconds; it takes less than a tenth of one
@@ -133,10 +135,21 @@ def _plan() -> str:
     return "The plan for the day (life plan), each item with its number:\n" + life_text("plan").strip()
 
 
+def _last_sessions() -> list:
+    """What was studied last and what comes next, from the journal: a line with the date, then those of that day."""
+    day, found = "", []
+    for line in life_text("study", "plan", "journal", "days", "7").splitlines():
+        if not line.startswith("- "):
+            day = line
+        elif re.match(r"- \S+ \[[^\]]*\] (session \d|Summary:)", line):
+            found.append(f"{day} {line[2:MAX_SESSION]}")
+    return found[-LAST_SESSIONS:]
+
+
 def _study() -> str:
     due = life_text("study", "plan", "due").strip().splitlines()
     return "\n".join(["The study feed, what is best studied next first:", life_text("study", "plan", "feed", "3").strip(),
-                      *due[:MAX_DUE + 1]])
+                      *due[:MAX_DUE + 1], "The last study sessions:", *_last_sessions()])
 
 
 OVERVIEWS = {"plan": _plan, "study": _study, "mail": _mail, "telegram": _telegram, "calendar": _calendar, "tasks": _tasks,

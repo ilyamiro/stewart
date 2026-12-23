@@ -454,6 +454,12 @@ the agent (`plugins.life.enabled: true`).
   "Добавь в план …" adds what follows as said; with a day, a time or a number in it (`NOT_AS_SAID`), or said before "в
   план", it goes to the agent. "Отметь второй пункт" takes numbers only: the items may be in another language than the
   request, which the agent matches from the plan that comes along ("я закончил эссе").
+- Studying is a session of one subject, which the agent keeps with `stewart --study start|break|resume|stop`
+  (`studying.py`, in `~/.local/state/stewart/study.json`), breaks left out. "Давай учиться" brings along the plan, the feed and
+  how the last sessions went, so that the agent opens the site and the paper where the user stopped. While a session
+  runs, its state and commands (the topic `session`) go with every request, as "я вернулся" and "теперь физику" have no
+  word to know them by. It is logged in the hub when it ends or the subject changes, less what another agent logged
+  for that subject meanwhile. One running for over 5 hours was forgotten: the agent asks when it ended.
 - `life()` in `client.py` is for the services, which print JSON, `life_text()` for the programs (`plan`, `study`), which
   print text and tell by their exit code whether they failed.
 - What `life` also does but Stewart has its own for is not in the notes: volume, windows, weather, timers, the diary, food.

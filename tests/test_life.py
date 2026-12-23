@@ -2,6 +2,7 @@
 import json
 import sys
 import unittest
+from datetime import datetime
 from types import SimpleNamespace
 from unittest import mock
 
@@ -15,6 +16,7 @@ with mock.patch.dict(api.config["plugins"], {"life": {"enabled": True}}), mock.p
     load_plugin(api, DEFAULT_PLUGINS_DIR / "life")
 actions = sys.modules["plugins.life.actions"]
 client = sys.modules["plugins.life.client"]
+studying = sys.modules["plugins.life.studying"]
 
 
 class Phrases(unittest.TestCase):
@@ -190,6 +192,102 @@ class PlanAndStudy(unittest.TestCase):
         self.assertEqual(self.run_action(actions.reminders, result=result)[0],
                          "reminders.some reminders.at day.tomorrow 09:00 Water the plants")
         self.assertEqual(self.run_action(actions.reminders, result={"scheduled": []})[0], "reminders.none")
+
+
+class StudySession(unittest.TestCase):
+    """`stewart --study`, and what the agent and "how long did I study" know of it."""
+
+    def setUp(self):
+        studying.FILE.unlink(missing_ok=True)
+        self.addCleanup(studying.FILE.unlink, missing_ok=True)
+        self.logged, self.ran = [], []
+
+    def hub(self, *args):
+        self.ran.append(args)
+        if args[:2] == ("log", "query"):
+            return json.dumps({"entries": self.logged})
+        if args[:3] == ("study", "plan", "status"):
+            return "Commands:" if args[3] == "cooking" else "Maths"
+        return "Logged"
+
+    def study(self, at, *args):
+        """What `stewart --study ARGS` prints at the time `at`."""
+        with mock.patch.object(studying, "_now", return_value=datetime.fromisoformat(f"2026-12-{at}")), \
+                mock.patch.object(studying, "_hub", self.hub):
+            return studying.run(list(args))
+
+    def test_breaks_do_not_count(self):
+        self.study("23 14:00", "start", "maths", "Paper 1")
+        self.assertIn("30 min without breaks since 14:00, on a break since 14:30", self.study("23 14:30", "break"))
+        self.study("23 14:45", "resume")
+        self.assertIn("40 min", self.study("23 14:55", "status"))
+        self.assertEqual(self.study("23 15:15", "stop", "Paper 1 done"), "Ended maths: studied 60 min, logged.")
+        self.assertEqual(self.ran[-1], ("study", "plan", "session", "maths", "60", "Paper 1 done (14:00-15:15)"))
+        self.assertIsNone(studying.current())
+
+    def test_another_subject(self):
+        self.study("23 14:00", "start", "maths")
+        said = self.study("23 14:50", "start", "economics", "Essay")
+        self.assertTrue(said.startswith("Ended maths: studied 50 min, logged. Study session: economics (Essay), 0 min"), said)
+        with self.assertRaisesRegex(ValueError, "no subject"):
+            self.study("23 15:00", "start", "cooking")
+        self.assertEqual(studying.current()["subject"], "economics")
+
+    def test_said_later(self):
+        self.study("23 14:10", "start", "maths", "--at", "14:00")
+        self.study("23 14:11", "start", "maths", "--at", "13:50")
+        self.study("23 15:00", "break")
+        self.assertIn("40 min", self.study("23 15:00", "break", "--at", "14:30"))
+        with self.assertRaises(ValueError):
+            self.study("23 15:00", "resume", "--at", "14:20")
+
+    def test_forgotten_end(self):
+        self.study("22 20:00", "start", "maths")
+        for asked in (["stop"], ["break"], ["start", "maths"], ["start", "physics"]):
+            with self.subTest(asked), self.assertRaisesRegex(ValueError, "Ask the user"):
+                self.study("23 10:00", *asked)
+        self.assertEqual(self.study("23 10:00", "stop", "--at", "21:30"), "Ended maths: studied 90 min, logged.")
+        self.assertEqual((self.ran[-1][:2], self.ran[-1][-1]), (("log", "add"), "2026-12-22 21:30"))
+
+    def test_the_next_day_after_a_break_is_another_session(self):
+        self.study("22 20:00", "start", "maths", "Paper 1")
+        self.study("22 21:00", "break")
+        self.assertTrue(self.study("23 10:00", "resume").startswith(
+            "Ended maths: studied 60 min, logged. Study session: maths (Paper 1), 0 min"))
+
+    def test_logged_by_another_agent_meanwhile(self):
+        self.logged = [{"data": {"subjects": ["maths"], "minutes": 45}}, {"data": {"subjects": ["physics"], "minutes": 9}}]
+        self.study("23 14:00", "start", "maths")
+        self.assertIn("45 of them were logged already", self.study("23 15:00", "stop"))
+        self.assertEqual(self.ran[-1][3:5], ("maths", "15"))
+
+    def test_kept_if_it_cannot_be_logged(self):
+        self.study("23 14:00", "start", "maths")
+        with mock.patch.object(self, "hub", side_effect=ValueError("no")), self.assertRaises(ValueError):
+            self.study("23 15:00", "stop")
+        self.assertEqual(studying.current()["subject"], "maths")
+
+    def test_nothing_runs(self):
+        with self.assertRaisesRegex(ValueError, "No study session"):
+            self.study("23 15:00", "break")
+
+    def test_the_agent_knows_while_it_runs(self):
+        with mock.patch.object(actions, "facts", return_value=""), \
+                mock.patch.object(actions, "overviews", return_value=[]) as overviews:
+            self.assertEqual(actions.notes("вернулся продолжаем"), "")
+            self.assertIn("stewart --study start", actions.notes("давай сейчас учиться"))
+            self.assertEqual(overviews.call_args[0][0][0], "plan")
+            self.study("23 14:00", "start", "maths")
+            notes = actions.notes("вернулся продолжаем")
+        self.assertIn("stewart --study resume", notes)
+        self.assertIn("Study session: maths", notes)
+
+    def test_study_time_with_what_runs(self):
+        self.study("23 14:00", "start", "maths")
+        self.study("23 14:20", "break")
+        command = SimpleNamespace(parameters={"span": "today"})
+        with mock.patch.object(studying, "_hub", self.hub), mock.patch.object(actions, "life", return_value={"by_kind": {}}):
+            self.assertEqual(actions.study_time(command=command).view["detail"], "20 min")
 
 
 class Notes(unittest.TestCase):

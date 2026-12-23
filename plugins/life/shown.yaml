@@ -16,6 +16,11 @@ life study: {show: [book, Opening the study site, Opened the study site]}
 life study stop: {show: [book, Stopping the study site, Stopped the study site]}
 life study plan: {show: [book, Using the study plan, Used the study plan]}
 life study tracker: {show: [book, Using the question tracker, Used the question tracker]}
+stewart --study start: {show: [book, Starting to study, Started to study], with: rest}
+stewart --study break: {show: [timer, Starting a break, Started a break]}
+stewart --study resume: {show: [book, Going on studying, Went on studying]}
+stewart --study stop: {show: [check, Ending the study session, Ended the study session]}
+stewart --study: {show: [book, Checking the study session, Checked the study session]}
 life gmail: {show: [email, Using Gmail, Used Gmail]}
 life gmail search-emails: {show: [email, Looking for emails, Looked for emails], with: [--query, --sender, --subject], count: true}
 life gmail get-email: {show: [email, Reading an email, Read an email], result: subject}

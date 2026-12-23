@@ -13,6 +13,7 @@ from utils.constants import USER_CONFIG_DIR
 from utils.lang import lang_helpers
 from utils.system import load_yaml
 
+from . import studying
 from .client import LifeError, facts, life, life_text, overviews
 
 MOST_MAILS = 100  # each one counted takes a request
@@ -220,6 +221,9 @@ def study_time(command, **_):
     last = first if span == "yesterday" else today
     logged = _life("log", "query", "--kind", "study", "--start", str(first), "--end", str(last), "--summary")
     minutes = logged["by_kind"].get("study", {}).get("totals", {}).get("minutes", 0)
+    session = span != "yesterday" and studying.current()
+    if session:  # it is logged when it ends
+        minutes += studying.unlogged(session)
     if not minutes:
         return app.Result(_t(f"study.none.{span}"), detail="none logged")
     return app.Result(_t(f"study.time.{span}", time=app.lang_utils.seconds_readable(minutes * 60)),
@@ -280,10 +284,17 @@ def reminders(**_):
 def notes(request: str) -> str:
     remembered = facts(request)
     words = re.findall(r"\w+", request.lower())
-    topics = [name for name, topic in _notes.items()
-              if any(word.startswith(tuple(topic["words"])) or word in topic.get("whole", ()) for word in words)]
+    session = studying.current()
+    topics = []
+    for name, topic in _notes.items():
+        if (name == "session" and session or not set(topics).isdisjoint(topic.get("with", ()))
+                or any(word.startswith(tuple(topic.get("words", ()))) or word in topic.get("whole", ()) for word in words)):
+            topics.append(name)
     if not topics:
         return remembered
     adding = any(word.startswith(ADDING) for word in words)
+    # What to study is in the plan for the day too.
+    looked_up = ["plan", *topics] if "study" in topics and "plan" not in topics else topics
     return "\n".join([f"Now: {datetime.now():%A %Y-%m-%d %H:%M}", *(_notes[name]["notes"].strip() for name in topics),
-                      *overviews(topics, adding), *([remembered] if remembered else [])])
+                      *([studying.status()] if "session" in topics else []), *overviews(looked_up, adding),
+                      *([remembered] if remembered else [])])

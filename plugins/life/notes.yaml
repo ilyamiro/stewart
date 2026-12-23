@@ -1,7 +1,8 @@
 # What the agent is told along with a request in which a word begins with one of a topic's `words`: the commands
 # for it. client.py adds an overview of some topics. ~/.config/stewart/life.yaml adds topics or
 # replaces these.
-# `whole` lists words that count only as they are, not as the beginning of others.
+# `whole` lists words that count only as they are, not as the beginning of others. `with` lists topics above it that it
+# goes along with.
 # Every word costs the agent time: name the command and its options, nothing else.
 plan:
   words: [план, запланир, пункт, закончил, доделал, сделал, выполнил, дописал, дочитал, прочитал, перенес, plan, finished, completed]
@@ -14,14 +15,25 @@ plan:
     Remove: life plan rm N. Change: life plan edit N [--text X] [--at X] [--for X]. First in the list: life plan order N ... Other day: life plan move N --to DAY
     One day: life plan show --day DAY. Unfinished ones of earlier days to today, only if asked: life plan carryover. Send it to Telegram and pin it, only if asked: life plan post
 study:
-  words: [учить, учу, учим, учёб, учеб, выучи, поучи, подучи, занима, позанима, повторени, карточк, конспект, study, studied, revis, flashcard]
-  whole: [экзамен, экзамену, экзамены, экзаменам, экзаменов, feed, exam, exams]
+  words: [учить, учу, учим, учёб, учеб, выучи, поучи, подучи, занима, позанима, повторени, карточк, конспект, займемся, займёмся, математ,
+          матан, физик, экономик, study, studied, revis, flashcard, math, physics, econom]
+  whole: [экзамен, экзамену, экзамены, экзаменам, экзаменов, feed, exam, exams, history]
   notes: |
     What to study next: life study plan feed 3. Due for review: life study plan due [SUBJECT]. One subject, its sessions and mistakes: life study plan status SUBJECT
-    Studied: life study plan session SUBJECT MINUTES 'NOTE'. A past paper: life study plan paper SUBJECT 'PAPER' MARKS/OUT-OF 'WHY MARKS WERE LOST'. A mistake: life study plan error SUBJECT TYPE 'MISTAKE'
+    Studied earlier, without a study session: life study plan session SUBJECT MINUTES 'NOTE'. A past paper: life study plan paper SUBJECT 'PAPER' MARKS/OUT-OF 'WHY MARKS WERE LOST'. A mistake: life study plan error SUBJECT TYPE 'MISTAKE'
     Find the KEY of a topic: life study plan subs WORDS. How it went: life study plan rate KEY again|hard|good|easy. Knows it already: life study plan known KEY. Recall card: life study plan card KEY 'FRONT' 'BACK'
     A practice question: life study tracker SUBJECT next --open. Progress: life study tracker SUBJECT status
     Study site: life study (stop: life study stop). What was logged: life log query --kind study --start YYYY-MM-DD --end today
+# While a study session runs, it goes along with every request: "I'm back" and "now physics" speak of it too.
+session:
+  with: [study]
+  notes: |
+    A study session keeps the time of each subject. They may speak of it in any words, but change it only if they do:
+    They sit down to study now, or go over to another subject: stewart --study start SUBJECT 'WHAT', and in the same command open what they need for it. If they do not say what, take the first item of the plan that is studying and not done, else the first of the study feed. Then say in a sentence or two what is planned and what you opened.
+    - the study site, always: life study, or at a topic of the feed: life study start && setsid -f xdg-open 'http://localhost:8766/#sub=KEY' >/dev/null 2>&1
+    - the past paper, if it is one: life studieplus study-get-ib-resources --subject X --paper-num N --year YYYY --session May|November --query TZ2 --component paper --open-after-download. Which one the last sessions say; if nothing does, open only the site and ask which. Never the markscheme by yourself.
+    A break: stewart --study break. Back from it: stewart --study resume. Enough: stewart --study stop 'WHAT WAS DONE', and if they finished an item of the plan: life plan done N
+    It was at another time than now: --at HH:MM. How it stands: stewart --study status
 papers:
   words: [пейпер, марксхем, контрольн, paper, markscheme]
   whole: [тест, тесту, теста, тесты, test, tests]
