@@ -165,6 +165,19 @@ class Handle(unittest.TestCase):
         do.assert_called_once()
         self.assertEqual(do.call_args.kwargs["request"], "сделай громче и")
 
+    def test_words_of_commands_in_a_sentence_do_not_run_early(self):
+        with mock.patch.object(assistant, "do") as do, \
+                mock.patch.dict(assistant.config["settings"]["trigger"], {"trigger-mode": "disabled"}):
+            for partial in ("мне кажется соседи вчера сделай громче и поставь таймер",
+                            "мне кажется соседи вчера сделай громче и поставь таймер на двадцать"):
+                assistant.early.update(partial)
+            assistant.early.finish()
+            do.assert_not_called()
+            for partial in ("стюарт сделай громче и поставь таймер", "стюарт сделай громче и поставь таймер на двадцать"):
+                assistant.early.update(partial)
+            assistant.early.finish()
+            do.assert_called_once()
+
     def test_reboot_answers_once(self):
         self.run_request("перезагрузи компьютер")
         self.say.assert_not_called()  # its answer is said once its action has ended
@@ -379,10 +392,10 @@ class FakeSTT:
 
     def __init__(self, chunks):
         self.stream = FakeStream(chunks)
-        self.flush, self.rest, self.wake = mock.Mock(), mock.Mock(), mock.Mock()
+        self.flush, self.drain, self.rest, self.wake = (mock.Mock() for _ in range(4))
 
     def listen(self, data):
-        return [data] if data else []
+        return [data] if data and isinstance(data, str) else []  # not the silence in place of Stewart's own voice
 
 
 class Patience(unittest.TestCase):
@@ -575,9 +588,13 @@ class Wake(unittest.TestCase):
             self.assertEqual(assistant.wake.heard("стюарт открой ютуб"), ("стюарт открой ютуб", True))
 
     def test_does_not_hear_itself(self):
-        with mock.patch.object(type(api), "is_speaking", new_callable=mock.PropertyMock) as speaking:
-            speaking.side_effect = [True, False, False]
+        with mock.patch.object(type(api), "deaf", new_callable=mock.PropertyMock) as deaf:
+            deaf.side_effect = [True, False, False]
             self.assertEqual(self.wake("enabled", ["стюарт время вышло", "", "стюарт"]), "стюарт")
+
+    def test_hears_the_user_while_it_speaks_in_headphones(self):
+        with mock.patch.object(api.speech, "is_speaking", True):
+            self.assertEqual(self.wake("enabled", ["стюарт открой ютуб"]), "стюарт открой ютуб")
 
 
 class Language(unittest.TestCase):

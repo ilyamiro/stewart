@@ -340,6 +340,8 @@ class VoskRecognizer:
         for text in results:
             yield text
 
+    transcribing = False  # it transcribes while it hears
+
     @property
     def hearing(self) -> bool:
         return self._gate_open
@@ -487,6 +489,10 @@ class UtteranceRecognizer:
     @property
     def hearing(self) -> bool:
         return self.utterances.hearing
+
+    @property
+    def transcribing(self) -> bool:
+        return self.utterances.transcribing
 
     def reset(self):
         self.utterances.reset()
@@ -730,6 +736,11 @@ class STT:
         """Whether someone was speaking in the latest chunk given to listen()."""
         return self.recognizer.hearing
 
+    @property
+    def transcribing(self) -> bool:
+        """Whether something said is over but not given by listen() yet."""
+        return self.recognizer.transcribing
+
     def partial(self):
         """
         The transcript so far of the utterance in progress ("" between utterances), or None without partial
@@ -743,17 +754,21 @@ class STT:
     def switch_to_unrestricted(self):
         return self.recognizer.switch_to_unrestricted() if self.recognizer is not None else None
 
-    def flush(self):
-        """
-        Drains all pending audio frames from the hardware microphone stream and forgets the utterance in progress and
-        the VAD's state, so that recognition starts with clean, current audio.
-        """
+    def drain(self):
+        """Drops what the microphone has recorded and nobody has read yet."""
         try:
             available = self.stream.get_read_available()
             if available > 0:
                 self.stream.read(available, exception_on_overflow=False)
         except Exception as e:
             log.debug(f"Audio stream flush warning: {e}")
+
+    def flush(self):
+        """
+        Drains the microphone and forgets the utterance in progress and the VAD's state, so that recognition starts with
+        clean, current audio.
+        """
+        self.drain()
         self.recognizer.reset()
         if self._vad_model is not None:
             try:

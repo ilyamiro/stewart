@@ -69,6 +69,7 @@ class App:
         self._action_executor = concurrent.futures.ThreadPoolExecutor(max_workers=8, thread_name_prefix="stewart-action")
         self.early = EarlyCommands(self)
         self._voice_shown = False
+        self._deaf = False  # whether the microphone heard Stewart itself at the last look
         self._last_command = None  # (Command, monotonic timestamp) for short follow-ups
         self.wake = wake.Wake(self.config, self._understood)
         self.last_time = time.time()  # of the last request or answer
@@ -171,15 +172,23 @@ class App:
         return (time.time() - self.last_time > self.config["settings"]["inactivity-threshold"]
                 and not (self._thinking and self._waiting))
 
+    def _read_microphone(self) -> bytes:
+        """
+        The next CHUNK of the microphone, but silence while it hears Stewart itself: what the user had said before that
+        ends there, and is handled.
+        """
+        audio = self.stt.stream.read(CHUNK, exception_on_overflow=False)
+        was_deaf, self._deaf = self._deaf, self.api.deaf
+        if was_deaf and not self._deaf:
+            self.stt.drain()
+        return bytes(len(audio)) if was_deaf or self._deaf else audio
+
     def listen_until_asleep(self, said=""):
         """Hears and handles requests until it _is_idle(), or "sleep". `said`: what it was woken with, perhaps not all yet."""
-        was_speaking = False
         early = self._early_execution_enabled()
         api = self.api
         stt = self.stt
-        stream_read = stt.stream.read
         stt_listen = stt.listen
-        stt_flush = getattr(stt, "flush", None)
         stt_partial = getattr(stt, "partial", None)
         early_cmds = self.early
         held = Held(self)
@@ -191,25 +200,16 @@ class App:
             while self.running:
                 if not held.text and not stt.hearing and self._is_idle():
                     self.running = False
-                audio = stream_read(CHUNK, exception_on_overflow=False)
-
                 if api.is_speaking:
-                    was_speaking = True
                     self.last_time = time.time()
-                    self._show_voice(audio, False)
-                    continue
-                elif was_speaking:
-                    was_speaking = False
-                    if stt_flush is not None:
-                        stt_flush()
-                    continue
-
+                audio = self._read_microphone()
                 for text in stt_listen(audio):
                     held.add(text)
                 self._show_voice(audio, stt.hearing)
                 words = stt_partial() if stt_partial is not None else None
                 # Whisper on a processor has no partial transcripts; it hears speech, not any sound.
-                if held.is_over(CHUNK / SAMPLE_RATE, stt.hearing if words is None else words, stt.hearing):
+                if held.is_over(CHUNK / SAMPLE_RATE, stt.transcribing or (stt.hearing if words is None else words),
+                                stt.hearing):
                     self.heard(held.take(), early=early_cmds.take())
                     early_cmds.finish()
                     partial = ""
@@ -234,16 +234,8 @@ class App:
         stt.rest(self.wake.called)
         self.api.sleep()
         stt.flush()
-        was_speaking = False
         while True:
-            audio = stt.stream.read(CHUNK, exception_on_overflow=False)
-            if self.api.is_speaking:
-                was_speaking = True
-                continue
-            if was_speaking:
-                was_speaking = False
-                stt.flush()
-                continue
+            audio = self._read_microphone()
             said = next((text for text in stt.listen(audio) if self.wake.called(text)), None)
             if said is not None:
                 self._slept = time.time() - asleep
@@ -550,6 +542,11 @@ class App:
         words -= {*command.keywords, *sum(command.synonyms.values(), [])}
         if not all(map(filler, words)):  # "stop the washing machine" is not about Stewart
             return Result(random.choice(self.config["answers"]["default"]))
+        self.quit()
+
+    @staticmethod
+    def quit():
+        """Ends Stewart at once, for good: "stop", and the button of the desktop app."""
         os.kill(os.getpid(), signal.SIGKILL)
 
     def sleep(self, **kwargs):

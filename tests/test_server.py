@@ -195,6 +195,15 @@ class ServerTest(unittest.TestCase):
             self.send(type="send", text="абракадабра")
             self.assertEqual([m["type"] for m in self.messages(2)], ["user", "unmatched"])
 
+    def test_quit(self):
+        with mock.patch("app.app.os.kill") as kill:
+            self.send(type="quit")
+            for _ in range(200):
+                if kill.called:
+                    break
+                time.sleep(0.01)
+        kill.assert_called_once()
+
     def test_status_is_merged(self):
         api.events.publish("status", speaking=True)
         status = self.receive()
@@ -258,28 +267,28 @@ class Typed(unittest.TestCase):
     def test_answer_is_shown_but_not_spoken(self):
         actions, _ = load_antigravity()
         session = mock.Mock(conversation="c1", ask=mock.Mock(return_value="**4**"))
-        with mock.patch.object(actions, "_session", session), mock.patch.object(api, "say_sync") as say_sync:
+        with mock.patch.object(actions, "_session", session), mock.patch.object(api, "say") as say:
             actions._answer(actions.Turn("2+2", api.conversations.current, typed=True))
-            say_sync.assert_not_called()
+            say.assert_not_called()
             self.assertEqual(api.conversations.messages[-1]["text"], "**4**")
             self.assertTrue(session.ask.call_args.args[0].startswith("(typed) "))
             actions._answer(actions.Turn("2+2", api.conversations.current))
-            say_sync.assert_called_once()
+            say.assert_called_once()
 
     def test_feeling_goes_to_the_face_and_is_not_said(self):
         actions, _ = load_antigravity()
         session = mock.Mock(conversation="c1")
-        with mock.patch.object(actions, "_session", session), mock.patch.object(api, "say_sync") as say_sync:
+        with mock.patch.object(actions, "_session", session), mock.patch.object(api, "say") as say:
             chat = api.conversations.current
-            for answer, said in (("<warm> Рад помочь.", mock.call("Рад помочь.", cache=False, chat=chat, feeling="warm")),
-                                 ("<br> Вот.", mock.call("<br> Вот.", cache=False, chat=chat)),
-                                 ("Готово.", mock.call("Готово.", cache=False, chat=chat))):
+            for answer, said in (("<warm> Рад помочь.", mock.call("Рад помочь.", cache=False, ended=actions._ended, chat=chat, feeling="warm")),
+                                 ("<br> Вот.", mock.call("<br> Вот.", cache=False, ended=actions._ended, chat=chat)),
+                                 ("Готово.", mock.call("Готово.", cache=False, ended=actions._ended, chat=chat))):
                 session.ask.return_value = answer
                 actions._answer(actions.Turn("спасибо", api.conversations.current))
-                self.assertEqual(say_sync.call_args, said)
+                self.assertEqual(say.call_args, said)
             session.ask.side_effect = actions.SessionError("no answer")
             actions._answer(actions.Turn("спасибо", api.conversations.current))
-            self.assertEqual(say_sync.call_args.kwargs["feeling"], "deflated")
+            self.assertEqual(say.call_args.kwargs["feeling"], "deflated")
             session.ask.side_effect, session.ask.return_value = None, "<curious> А **зачем**?"
             actions._answer(actions.Turn("спасибо", api.conversations.current, typed=True))
         message = api.conversations.messages[-1]
@@ -330,7 +339,7 @@ class Listening(unittest.TestCase):
                 return ["открой телеграм"]
             stt.partial.return_value = partial
             return []
-        stt = mock.Mock(backend="vosk", listen=listen, hearing=False)
+        stt = mock.Mock(backend="vosk", listen=listen, hearing=False, transcribing=False)
         events = []
         with mock.patch.object(api.events, "_subscribers", [events.append]), mock.patch.object(assistant, "stt", stt), \
                 mock.patch.object(assistant, "heard"), mock.patch.object(assistant, "running", True, create=True), \
@@ -339,6 +348,24 @@ class Listening(unittest.TestCase):
         self.assertEqual([e.details for e in events if e.type == "status"], [{"mic": "listening"}])
         self.assertEqual([e.details["text"] for e in events if e.type == "partial"], ["открой", "открой телеграм", ""])
 
+    def test_waits_for_what_is_being_transcribed(self):
+        """What was said next is added to the request, however long its transcript takes, instead of following it."""
+        def listen(_):
+            step = next(steps)
+            stt.transcribing = 0 < step < 100
+            if step == 110:
+                assistant.running = False
+            return {0: ["что у меня"], 100: ["на почте"]}.get(step, [])
+        steps = iter(range(200))
+        stt = mock.Mock(backend="parakeet", listen=listen, hearing=True, partial=lambda: "")
+        with mock.patch.object(assistant, "stt", stt), mock.patch.object(assistant, "heard") as heard, \
+                mock.patch.object(assistant, "running", True, create=True), \
+                mock.patch.object(assistant, "_show_voice"), \
+                mock.patch.dict(assistant.config["settings"], {"patience": 0.2}), \
+                mock.patch("app.patience.MAX_NOISE", 0), \
+                mock.patch.object(assistant, "last_time", time.time(), create=True):
+            assistant.listen_until_asleep()
+        self.assertEqual([call.args[0] for call in heard.call_args_list], ["что у меня на почте"])
 
     def test_voice_is_shown_until_it_ends(self):
         tone = (np.sin(np.arange(1024) * 2 * np.pi * 500 / 16000) * 8000).astype(np.int16)

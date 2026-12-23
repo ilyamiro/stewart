@@ -9,8 +9,9 @@ follows it can only be another command:
     "сделай громче на двадцать" must wait for "двадцать".
 Its context then ends where the next command begins, as in the final transcript. The last command always
 waits for the end of the utterance, and commands run in the order they were said: each action waits for the one
-before it to end. Commands taking free text (`continues`, e.g. a search query) never run early: Vosk keeps revising
-such text until the very end, even inserting words no partial transcript had.
+before it to end. None runs early unless commands account for all said until then. Commands taking free text
+(`continues`, e.g. a search query) never run early: Vosk keeps revising such text until the very end, even inserting
+words no partial transcript had.
 
 Vosk revises the newest words of a partial transcript (a spurious last word often appears and vanishes),
 so a decision is acted on only once a newer, different partial transcript repeats it. What actions say is
@@ -92,6 +93,10 @@ class EarlyCommands:
                 return None
             context = manager.context(match.command, tokens, match.end, start, True)
             evidence_end = start + 1
+        # In "I think something is wrong with the volume" words of commands are no orders: like the whole request at its
+        # end, what was said up to here must be commands only.
+        if not self.app._understood(request[:tokens[start - 1].end_char]):
+            return None
         # The last item, the request up to the words that justified running the command, only serves to
         # compare decisions: those words too must be repeated.
         said = manager.said(request, tokens, match.start if done else 0, start)

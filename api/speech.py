@@ -36,7 +36,9 @@ class Speech:
         self.conversations = conversations
         self._resting = resting
         self.tts = TTS(config, lang, load=not resting)
-        self.is_speaking = False
+        self.is_speaking = False  # also while the voice is still being made
+        self.deaf = False  # while the microphone hears Stewart itself
+        self._echoes = True  # whether it would hear the sound being played
         self.last_spoken = ""
         # While the user is still talking (commands run before the utterance ended), speech is held:
         # speaking would stop the listening. say() calls are queued in `_held` until release().
@@ -48,6 +50,7 @@ class Speech:
         threading.Thread(target=self._speak_queued, daemon=True, name="TTS").start()
         events.subscribe(self._on_setting)
         playback.on_sound = self._show_loudness
+        playback.on_start = self._sound_begins
 
     def _on_setting(self, event):
         """Takes over a changed voice, engine or speed."""
@@ -69,6 +72,11 @@ class Speech:
         """Tells the desktop app how loud the sound that begins now is, all of it at once."""
         if self.is_speaking:
             self.events.publish("loudness", levels=envelope(samples, rate), step=STEP)
+
+    def _sound_begins(self):
+        if self.is_speaking and self._echoes:
+            self.deaf = True
+            self.events.publish("status", deaf=True)
 
     def _show(self, text: str, **fields):
         """Shows what is being said in the desktop app and the terminal (gui/terminal.py)."""
@@ -93,14 +101,15 @@ class Speech:
 
     @contextlib.contextmanager
     def _speaking(self):
-        """`is_speaking` set while a sound plays (the assistant does not listen to itself)."""
+        """`is_speaking` set while a sound is made and plays, and `deaf` from when it is heard, if the microphone hears it."""
+        self._echoes = playback.reaches_microphone()
         self.is_speaking = True
         self.events.publish("status", speaking=True)
         try:
             yield
         finally:
-            self.is_speaking = False
-            self.events.publish("status", speaking=False)
+            self.is_speaking = self.deaf = False
+            self.events.publish("status", speaking=False, deaf=False)
 
     @property
     def _caching(self) -> bool:
@@ -138,21 +147,31 @@ class Speech:
         self._released.wait()
         self._queued(play_audio, path).wait()
 
-    def say(self, text: str, no_audio=False, prosody=94, speaker=None):
-        """Speaks `text` after what is being said, without waiting for it."""
+    def say(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True, ended=None, **fields):
+        """Speaks `text` as say_sync() does, but without waiting for it; `ended()` is called once it was said."""
         if not text:
             return
         with self._hold_lock:
             if self._held is not None:
-                self._held.append(((text,), {"no_audio": no_audio, "prosody": prosody, "speaker": speaker}))
+                self._held.append(((text,), {"no_audio": no_audio, "prosody": prosody, "speaker": speaker, "cache": cache,
+                                             "ended": ended, **fields}))
                 return
         text = tidy(text)
-        self._show(text)
+        self._show(text, **fields)
         if not self.tts.active:
             log.debug(f"No sound: {text}")
+            if ended:
+                ended()
             return
-        path = self._cache_file(self._cache_key(text, prosody, speaker)) if self._caching else None
-        self._queued(self._speak, text, path, no_audio=no_audio, prosody=prosody, speaker=speaker)
+        path = self._cache_file(self._cache_key(text, prosody, speaker)) if cache and self._caching else None
+
+        def speak():
+            try:
+                self._speak(text, path, no_audio=no_audio, prosody=prosody, speaker=speaker)
+            finally:
+                if ended:
+                    ended()
+        self._queued(speak)
 
     def _speak(self, text, path, **options):
         """Plays the phrase kept at `path`, or synthesizes it there (None: not kept) and plays it."""

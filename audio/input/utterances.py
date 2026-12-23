@@ -53,6 +53,11 @@ class Utterances:
         return self._audio is not None or bool(self._finals)
 
     @property
+    def transcribing(self) -> bool:
+        """Whether an utterance has ended whose transcript is still being made."""
+        return bool(self._finals)
+
+    @property
     def partial(self) -> str | None:
         """The transcript so far of the utterance in progress; None without partial transcripts."""
         return self._partial if self.partials else None

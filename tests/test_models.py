@@ -139,7 +139,8 @@ class Switching(unittest.TestCase):
         self.assertIn(api.locales.translate("antigravity", "names.hydrogen"), self.result.say)
 
     def test_the_agent_is_told_how(self):
-        self.assertEqual(self.actions.about_model("открой файлы про физику"), "")
+        for request in ("открой файлы про физику", "i think there is something wrong with the wifi"):
+            self.assertEqual(self.actions.about_model(request), "")
         for request in ("какая у тебя модель", "are you able to think harder about this"):
             self.assertIn("You run on Gemini 4 Hydrogen (Low)", self.actions.about_model(request))
 

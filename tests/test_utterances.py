@@ -77,7 +77,9 @@ class Hearing(unittest.TestCase):
         for char in "xxxx" + "." * 10:
             self.assertEqual(utterances.hear(CHUNK, char == "x"), [])
         self.assertTrue(utterances.hearing)
+        self.assertTrue(utterances.transcribing)
         utterances.reset()
+        self.assertFalse(utterances.transcribing)
         self.go_on.set()
         self.assertEqual(self.hear(utterances, "..."), [])
         self.assertFalse(utterances.hearing)

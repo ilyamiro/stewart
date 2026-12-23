@@ -8,6 +8,7 @@ initialized from two threads at once.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import queue
@@ -28,6 +29,7 @@ pa_lock = threading.RLock()
 _pa = None
 _pa_failed = False
 on_sound = None  # called with each chunk (samples, rate) the moment it begins to play; it must return at once
+on_start = None  # called the moment a sound begins to play; it must return at once
 
 
 def portaudio():
@@ -59,6 +61,21 @@ def prepare():
     threading.Thread(target=portaudio, daemon=True, name="PortAudio-Init").start()
 
 
+def reaches_microphone() -> bool:
+    """Whether the microphone hears what is played now: not if it goes to headphones or is muted. If unknown, it does."""
+    try:
+        sink, sinks = (subprocess.run(["pactl", *command], capture_output=True, text=True, timeout=2, check=True,
+                                      env={**os.environ, "LC_ALL": "C"}).stdout
+                       for command in (["get-default-sink"], ["-f", "json", "list", "sinks"]))
+        output = next(output for output in json.loads(sinks) if output["name"] == sink.strip())
+    except (OSError, subprocess.SubprocessError, ValueError, StopIteration) as e:
+        log.debug(f"Unknown where the sound goes: {e!r}")
+        return True
+    port = next((port.get("type") for port in output["ports"] if port["name"] == output["active_port"]), None)
+    return not (output["mute"] or port in ("Headphones", "Headset")
+                or output["properties"].get("device.form_factor") in ("headphone", "headset"))
+
+
 class OutputStream:
     """
     Plays float32 PCM chunks (shape (frames,) or (frames, channels)) in order as they are written.
@@ -79,13 +96,16 @@ class OutputStream:
         self._thread.start()
 
     def _play(self):
-        failed = False
+        failed = started = False
         while True:
             chunk = self._queue.get()
             if chunk is None:
                 break
             if failed:
                 continue
+            if not started and on_start is not None:
+                on_start()
+            started = True
             if on_sound is not None:
                 on_sound(chunk, self._rate)
             try:
@@ -148,6 +168,8 @@ def _play_portaudio(path: str) -> bool:
 
 
 def _play_external(path: str) -> None:
+    if on_start is not None:
+        on_start()
     if sys.platform == "linux":
         for player in ["pw-play", "paplay", "aplay", "mpv"]:
             try:

@@ -52,7 +52,7 @@ _listed = False  # whether the models were asked for
 _switching = threading.Lock()  # "switch to neon and set the effort to high" are two commands at once
 # What a request about the agent's own model has in it
 ABOUT_MODEL = re.compile(r"\b(модел|эф+орт|усили|думай|умнее|поумнее|неон|гидроген|хайдро|карбон|опус|сон+ет"
-                         r"|model|effort|smarter|think|reasoning|hydrogen|neon|carbon|opus|sonnet)", re.IGNORECASE)
+                         r"|model|effort|smarter|think (?:\w+ )?(?:hard|deep|more|less|long|fast|quick)|thinking|reasoning|hydrogen|neon|carbon|opus|sonnet)", re.IGNORECASE)
 
 
 def _folders() -> str:
@@ -372,8 +372,15 @@ def _answer(turn: Turn):
     felt = {"feeling": feeling} if feeling else {}
     if turn.typed:
         app.conversations.add("assistant", chat=turn.chat, text=answer, **felt)
-    else:
-        app.say_sync(answer, cache=False, chat=turn.chat, **felt)
+        _ended()
+    else:  # the next request does not wait until it was said
+        _answered = time.time()
+        app.say(answer, cache=False, ended=_ended, chat=turn.chat, **felt)
+
+
+def _ended():
+    """An answer was shown, or said to its end."""
+    global _answered
     _answered = time.time()
     if app.asleep:
         _rest_later()

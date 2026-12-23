@@ -1,10 +1,12 @@
 """Speaking: holding, queuing and caching speech."""
+import json
 import threading
 import unittest
 from unittest import mock
 
 import numpy as np
 
+from audio.tts import playback
 from tests.helpers import api
 
 
@@ -62,6 +64,45 @@ class Speaking(unittest.TestCase):
             finish.set()
             speech.say_sync("6")
         self.assertEqual(heard, list("123456"))
+
+    def test_deaf_only_while_the_microphone_hears_it(self):
+        speech = api.speech
+        for echoes in (True, False):
+            heard = []
+
+            def play(*_, **__):
+                heard.append(speech.deaf)  # the voice is still being made
+                playback.on_start()
+                heard.append(speech.deaf)
+
+            with self.subTest(echoes), mock.patch.object(speech.tts, "enabled", True), \
+                    mock.patch.object(speech.tts, "say", play), mock.patch.object(playback, "on_start", speech._sound_begins), \
+                    mock.patch("api.speech.playback.reaches_microphone", return_value=echoes):
+                speech.say_sync("раз", cache=False)
+            self.assertEqual(heard, [False, echoes])
+            self.assertFalse(speech.deaf)
+
+    def test_nothing_is_played_in_silent_mode(self):
+        ended = mock.Mock()
+        with mock.patch.object(api.speech.tts, "enabled", False), mock.patch.object(api.speech, "_queued") as queued:
+            api.speech.say("раз", ended=ended)
+        queued.assert_not_called()
+        ended.assert_called_once()
+
+    def test_where_the_sound_goes(self):
+        def sink(name, port=None, mute=False, **properties):
+            return {"name": name, "mute": mute, "active_port": port and "used", "properties": properties,
+                    "ports": [{"name": "other", "type": "Headphones"}, {"name": "used", "type": port}] if port else []}
+
+        for output, reaches in ((sink("a", "Speaker"), True), (sink("a", "Headphones"), False),
+                                (sink("a", "Headset"), False), (sink("a", "Speaker", mute=True), False),
+                                (sink("a", **{"device.form_factor": "headphone"}), False), (sink("a"), True),
+                                (sink("b", "Headphones"), True)):  # the one used is not known
+            with self.subTest(output), mock.patch("audio.tts.playback.subprocess.run", side_effect=[
+                    mock.Mock(stdout="a\n"), mock.Mock(stdout=json.dumps([output]))]):
+                self.assertEqual(playback.reaches_microphone(), reaches)
+        with mock.patch("audio.tts.playback.subprocess.run", side_effect=FileNotFoundError):
+            self.assertTrue(playback.reaches_microphone())
 
     def test_speed(self):
         tts = api.config["audio"]["tts"]

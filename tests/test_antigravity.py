@@ -317,7 +317,7 @@ class Routing(unittest.TestCase):
 
     def test_question_detection_and_reset(self):
         session = mock.Mock(conversation="c1", ask=mock.Mock(return_value='Отправить письмо?» '))
-        with mock.patch.object(self.actions, "_session", session), mock.patch.object(api, "say_sync"):
+        with mock.patch.object(self.actions, "_session", session), mock.patch.object(api, "say"):
             self.actions._answer(self.actions.Turn("отправь письмо", api.conversations.current))
             self.assertTrue(self.actions._asked)
             self.actions._resume(None)
@@ -373,7 +373,7 @@ class AgentTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.chats = Conversations(api.events, mock.Mock(read=mock.Mock(return_value=None)), Path(directory.name))
-        for patcher in (mock.patch.object(self.actions, "_session", self.session), mock.patch.object(api, "say_sync"),
+        for patcher in (mock.patch.object(self.actions, "_session", self.session), mock.patch.object(api, "say"),
                         mock.patch.object(api.speech, "say"), mock.patch.object(api, "conversations", self.chats),
                         mock.patch.object(api, "note_sources", []), mock.patch.object(self.actions, "_answered", 0.0),
                         mock.patch.object(self.actions, "_asked", False)):
@@ -457,13 +457,13 @@ class Failures(AgentTest):
         with mock.patch.object(api, "note_sources", [broken, lambda request: "useful"]), \
                 self.assertLogs("plugin: antigravity", "ERROR"):
             self.assertEqual(self.sent("сколько я съел"), "сколько я съел\n[useful]")
-        api.say_sync.assert_called_once()
+        api.say.assert_called_once()
 
     def test_unexpected_error_is_answered(self):
         self.session.ask.side_effect = KeyError("result")
         with self.assertLogs("plugin: antigravity", "ERROR"):
             self.sent()
-        self.assertIn("Антигравити", api.say_sync.call_args.args[0])
+        self.assertIn("Антигравити", api.say.call_args.args[0])
 
 
 class Chats(AgentTest):

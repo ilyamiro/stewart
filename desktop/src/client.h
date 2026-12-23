@@ -53,6 +53,7 @@ public:
     Q_INVOKABLE void loadSettings();
     Q_INVOKABLE void setValue(const QString &key, const QVariant &value);
     Q_INVOKABLE void restartStewart();
+    Q_INVOKABLE void quitStewart();
 
     // Runs `stewart` independently of this app, with the conversation shown; false if it is not installed.
     Q_INVOKABLE bool startStewart();

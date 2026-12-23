@@ -1,7 +1,7 @@
 """
 Connects the desktop app (desktop/) through a Unix socket, one JSON object per line in both directions.
 
-Sent to the app, by `type`: "status" (speaking, thinking, working: the chat the agent thinks in, mic:
+Sent to the app, by `type`: "status" (speaking, deaf: it is not listening meanwhile, thinking, working: the chat the agent thinks in, mic:
 listening/asleep/off, agent: its model or null,
 models: those it can be switched to and microphones, as {value, title}, version), "chats", "chat", "message" (see api/conversations.py),
 "partial" (the speech heard so far), "stream" (the agent's answer so far in `chat`), "voice" (while the user speaks, its loudness in each of audio/input/loudness.py's
@@ -11,7 +11,7 @@ restart: whether some of them wait for a restart). On connecting it gets the sta
 
 Received: {"type": "send", "text"}, "stop" (the agent), "new_chat", {"type": "open_chat" / "delete_chat", "id"},
 {"type": "pin_chat", "id", "pinned"},
-"settings", {"type": "set", "key", "value"}, both answered with "settings", "restart", and from `stewart --phone`
+"settings", {"type": "set", "key", "value"}, both answered with "settings", "restart", "quit" (Stewart itself), and from `stewart --phone`
 {"type": "phone", "unpaired"} when what is for the phone changed (see app/phone.py, which serves the phone app).
 """
 import asyncio
@@ -44,7 +44,7 @@ class Server:
     def __init__(self, app):
         self.app = app
         self.api = app.api
-        self._status = {"speaking": False, "thinking": False, "working": None, "mic": "off", "agent": None, "models": [],
+        self._status = {"speaking": False, "deaf": False, "thinking": False, "working": None, "mic": "off", "agent": None, "models": [],
                         "microphones": [], "version": APP_VERSION}
         self._clients = set()
         self._loop = None
@@ -135,6 +135,8 @@ class Server:
                     self._settings(message)
                 case "restart":
                     self.app.restart()
+                case "quit":
+                    self.app.quit()
                 case "new_chat":
                     self.api.conversations.new()
                 case "open_chat":

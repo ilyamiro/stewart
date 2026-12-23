@@ -297,6 +297,11 @@ void Client::restartStewart()
     write({{u"type"_s, u"restart"_s}});
 }
 
+void Client::quitStewart()
+{
+    write({{u"type"_s, u"quit"_s}});
+}
+
 bool Client::startStewart()
 {
     QProcess stewart;

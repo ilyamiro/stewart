@@ -236,6 +236,12 @@ ApplicationWindow {
                         elide: Text.ElideRight
                         font.pixelSize: 14
                     }
+                    IconButton { // where the Start button is while Stewart is not running
+                        visible: Client.connected
+                        iconName: "power"
+                        text: "Stop Stewart"
+                        onClicked: Client.quitStewart()
+                    }
                 }
 
                 Item {

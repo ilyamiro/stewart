@@ -229,8 +229,12 @@ class AppAPI:
     def is_speaking(self, value: bool):
         self.speech.is_speaking = value
 
-    def say(self, text: str, no_audio=False, prosody=94, speaker=None):
-        self.speech.say(text, no_audio=no_audio, prosody=prosody, speaker=speaker)
+    @property
+    def deaf(self) -> bool:
+        return self.speech.deaf
+
+    def say(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True, ended=None, **fields):
+        self.speech.say(text, no_audio=no_audio, prosody=prosody, speaker=speaker, cache=cache, ended=ended, **fields)
 
     def say_sync(self, text: str, no_audio=False, prosody=94, speaker=None, cache=True, **fields):
         self.speech.say_sync(text, no_audio=no_audio, prosody=prosody, speaker=speaker, cache=cache, **fields)

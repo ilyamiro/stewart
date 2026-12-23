@@ -134,10 +134,15 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 - **Early Execution** (`app/early.py`, `settings.early-execution`, with Vosk, GigaAM and Parakeet): from the partial transcript, a command
   runs before the utterance ends once what follows it can only be another command (the next command is complete, or
   the next two words begin one). The last command and free-text (`continues`) commands wait for the end; a decision
-  must be repeated by a newer partial transcript; speech is held (`Speech.hold/release`) until the user stops talking.
+  must be repeated by a newer partial transcript, and commands must account for all said until then ("I think something is
+  wrong with the volume" runs none); speech is held (`Speech.hold/release`) until the user stops talking.
 - **Patience** (`app/patience.py`, `settings.patience`): the recognizer's silence only ends a request at once if voice
   commands account for all of it. Other speech is held for `patience` seconds (longer after the wake word alone or an
-  unfinished sentence), and what is said meanwhile is added to it.
+  unfinished sentence), and what is said meanwhile is added to it, also while it is still being transcribed.
+- **Stewart's own voice** (`Speech.deaf`): while its sound plays the microphone is taken for silent, so that it does not
+  hear itself, but only if the sound reaches the microphone: not in headphones or when muted
+  (`playback.reaches_microphone()`, asked of `pactl` for each sound). While the voice is still being synthesized
+  (`is_speaking`, but not yet `deaf`) it listens. What the user had said before the sound began is handled.
 - **Free speech for request handlers**: Vosk's restricted grammar turns every word outside the command vocabulary
   into one inside it ("создай файл идеи" → "удали файлы иди"). When a plugin registers a request handler
   (section 6), `App.listen()` therefore starts Vosk unrestricted, whatever `speech-mode-restricted` says,
@@ -152,7 +157,8 @@ Stewart is an extensible, low-latency voice assistant for Linux desktop environm
 - **Speaker Fallback**: If an invalid or foreign voice name is supplied, `SileroTTS` automatically falls back to a valid Russian speaker, preventing `ValueError` crashes.
 - **TTS Caching**: Audio clips are hashed using `engine={engine}|{text}|prosody={prosody}|speaker={speaker}` and stored in `~/.cache/stewart/tts/<hash>.wav` to eliminate engine collision: a phrase is cached when its file exists.
 - **One speaker**: `say`, `say_sync` and `play_sound` queue their sound for one speaker thread, so sounds play in the
-  order asked for and never overlap; `say` does not wait for it.
+  order asked for and never overlap; `say` does not wait for it, so the agent works on the next request while its last
+  answer is being said.
 - **Silent mode** (`audio.tts.enable` off, or "беззвучный режим" / "silent mode"): what is said is only shown, and no
   voice is loaded; turned off while Stewart runs, the voice is let go of. Asleep, it is after `speech.KEPT` seconds
   without speaking, and loaded again when something is said, such as a timer.
@@ -576,7 +582,8 @@ stewart-desktop  <- JSON lines ->  $XDG_RUNTIME_DIR/stewart.sock (app/server.py)
 - Settings (Ctrl+,): `utils/settings.py` describes them to the app and is the only place that writes them, keeping the
   comments and order of the YAML files. A running Stewart does this for the app through the socket and applies what is
   `live`; for the rest it counts as waiting for a restart until the values are those it started with, and `restart`
-  replaces the process by a new one with the same arguments and conversation. While Stewart is not running, the app
+  replaces the process by a new one with the same arguments and conversation; `quit`, the button in the upper right
+  corner, ends it. While Stewart is not running, the app
   starts `stewart --settings`, which answers the same messages on its standard input, and the chats' too. The app knows no setting
   itself, except the key of the agent's model and those of its window, face and voice visualizer (`desktop.*`). Its window is built
   on first open and kept afterwards, and closing the main window collapses it to the system tray (`src/tray.cpp`) while
